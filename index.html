@@ -2307,7 +2307,7 @@
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v61)</button>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v62)</button>
             </div>
           </div>
           <div class="dim-txt" style="font-size:0.68rem;">ซิงก์และโหลดเก็บออฟไลน์ให้อัตโนมัติทุกครั้งที่มีอินเทอร์เน็ต — กด "+ เลือกเพลงออฟไลน์" ที่หน้าแรกเพื่อหยิบใส่คิว</div>
@@ -3962,7 +3962,7 @@
     function applyPercGains(atTime = null) {
       if (!audioCtx || !percGainNodeL || !percGainNodeR) return;
       const now = audioCtx.currentTime;
-      const active = state.percEnabled && state.rightView === 'percussion' && !state.isDataPlaying;
+      const active = state.percEnabled && state.percPlaying && (state.rightView === 'percussion' || state.rightView === 'setup') && !state.isDataPlaying;
       const valL = active ? state.percGainL : 0;
       const valR = active ? state.percGainR : 0;
       if (atTime !== null && atTime > now) {
@@ -5924,7 +5924,7 @@
     function handleBarDownbeatTransitions(beatIndex, subStepIndex, time) {
       if (!(beatIndex === 0 && subStepIndex === 0)) return false;
       // Re-lock the groove to Beat 1 (only when Percussion is actively playing and rate >= 1)
-      if (state.percPlaying && state.rightView === 'percussion' && state.percRate >= 1) {
+      if (state.percPlaying && (state.rightView === 'percussion' || state.rightView === 'setup') && state.percRate >= 1) {
         const percBarSteps = getActivePercGrid().stepsPerBar;
         state.seqStepIndex = state.percBars === 2
           ? ((state.currentBarNumber - 1) % 2) * percBarSteps
@@ -5973,8 +5973,8 @@
 
     function schedulePercussionStep(stepIdx, time) {
       if (state.isDataPlaying || state.nextTempoCountInActive) return;
-      // Percussion sounds ONLY on the Percussion page AND ONLY after user presses PLAY PERC
-      if (state.rightView !== 'percussion' || !state.percPlaying || !state.percEnabled) return;
+      // Percussion plays only after user presses PLAY PERC, and stays playing when opening SETUP to tweak levels
+      if ((state.rightView !== 'percussion' && state.rightView !== 'setup') || !state.percPlaying || !state.percEnabled) return;
       percussionInstruments.forEach((inst) => {
         const lvl = inst.steps[stepIdx] || 0;
         if (lvl > 0) triggerPercussionLayer(inst, lvl, time);
@@ -6571,17 +6571,16 @@
         document.getElementById('view-percussion').classList.toggle('active', target === 'percussion');
         document.getElementById('view-setup').classList.toggle('active', target === 'setup');
         document.getElementById('rightPane').dataset.modeTheme = target;
-        // Leaving the percussion page always silences percussion; it never starts by itself
-        if (target !== 'percussion') setPercPlaying(false);
+        // Switching to METRONOME silences percussion; switching to SETUP keeps percussion running if already playing
+        if (target === 'metronome') setPercPlaying(false);
 
         if (target === 'percussion') {
           state.rightView = 'percussion';
           document.getElementById('rightViewTitle').textContent = 'PERCUSSION';
           engageAutoLinkedPercussionMode();
         } else if (target === 'setup') {
-          state.rightView = 'metronome';
+          state.rightView = 'setup';
           document.getElementById('rightViewTitle').textContent = 'SETUP';
-          setPercPlaying(false);
           applyPercGains();
         } else {
           state.rightView = 'metronome';
@@ -7724,7 +7723,7 @@
 
     function setPercPlaying(on) {
       on = Boolean(on);
-      if (on && state.rightView !== 'percussion') on = false;
+      if (on && state.rightView !== 'percussion' && state.rightView !== 'setup') on = false;
       if (state.percPlaying === on) { updatePercPlayButtonUI(); return; }
       state.percPlaying = on;
       const badge = document.getElementById('autoLinkBadge');
@@ -7930,7 +7929,7 @@
         transitionStatusEl.textContent = state.currentSongTitle || 'PLAYING';
       } else {
         modeBadgeEl.textContent = 'LIVE RUNNING';
-        transitionStatusEl.textContent = (state.rightView === 'percussion' && state.percPlaying) ? 'METRO + PERC PLAYING' : 'METRO RUNNING';
+        transitionStatusEl.textContent = ((state.rightView === 'percussion' || state.rightView === 'setup') && state.percPlaying) ? 'METRO + PERC PLAYING' : 'METRO RUNNING';
       }
     }
 
