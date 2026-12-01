@@ -2307,7 +2307,7 @@
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v58)</button>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v59)</button>
             </div>
           </div>
           <div class="dim-txt" style="font-size:0.68rem;">ซิงก์และโหลดเก็บออฟไลน์ให้อัตโนมัติทุกครั้งที่มีอินเทอร์เน็ต — กด "+ เลือกเพลงออฟไลน์" ที่หน้าแรกเพื่อหยิบใส่คิว</div>
@@ -2395,8 +2395,8 @@
               <input id="metroSubVolSlider" type="range" min="0" max="1.5" step="0.05" value="1" />
             </div>
             <div class="lr-box">
-              <div class="lr-head"><span class="dim-txt">VOICE COUNT 1–4</span><span id="voiceCountVolVal">100%</span></div>
-              <input id="voiceCountVolSlider" type="range" min="0" max="1.5" step="0.05" value="1" />
+              <div class="lr-head"><span class="dim-txt">COUNT-IN 1–4 (เสียงนับ)</span><span id="voiceCountVolVal">100%</span></div>
+              <input id="voiceCountVolSlider" type="range" min="0" max="2.5" step="0.05" value="1" />
             </div>
           </div>
         </div>
@@ -2516,7 +2516,15 @@
 
         <div class="section">
           <div class="section-head">
-            <span class="section-label">VOICE COUNT WAV SLOTS (1–4 · METRONOME ONLY)</span>
+            <span class="section-label">COUNT-IN 1–4 (เสียงนับเคาน์อิน 1-2-3-4)</span>
+            <button type="button" id="testVoiceCountAllBtn" class="btn-sm btn-live guard">▶ TEST 1-2-3-4</button>
+          </div>
+          <div class="lr-box">
+            <div class="lr-head">
+              <span class="dim-txt">ความดังเสียงนับ COUNT-IN 1–2–3–4 (0%–250%)</span>
+              <span id="voiceCountVolValSlot">100%</span>
+            </div>
+            <input id="voiceCountVolSliderSlot" type="range" min="0" max="2.5" step="0.05" value="1" />
           </div>
           <input id="voiceCountFileInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" style="display:none;" />
           <div class="row-4">
@@ -8563,13 +8571,14 @@
 
     function syncMetroAndPercLayerSliders() {
       const pairs = [
-        ['metroAccentVolSlider', 'metroAccentVolVal', state.metroAccentVol ?? 1.0],
-        ['metroBeatVolSlider',   'metroBeatVolVal',   state.metroBeatVol ?? 1.0],
-        ['metroSubVolSlider',    'metroSubVolVal',    state.metroSubVol ?? 1.0],
-        ['voiceCountVolSlider',  'voiceCountVolVal',  state.voiceCountVol ?? 1.0],
-        ['percVelSSlider',       'percVelSVal',       state.percVelS ?? 0.52],
-        ['percVelMSlider',       'percVelMVal',       state.percVelM ?? 0.84],
-        ['percVelHSlider',       'percVelHVal',       state.percVelH ?? 1.12]
+        ['metroAccentVolSlider',   'metroAccentVolVal',   state.metroAccentVol ?? 1.0],
+        ['metroBeatVolSlider',     'metroBeatVolVal',     state.metroBeatVol ?? 1.0],
+        ['metroSubVolSlider',      'metroSubVolVal',      state.metroSubVol ?? 1.0],
+        ['voiceCountVolSlider',    'voiceCountVolVal',    state.voiceCountVol ?? 1.0],
+        ['voiceCountVolSliderSlot','voiceCountVolValSlot',state.voiceCountVol ?? 1.0],
+        ['percVelSSlider',         'percVelSVal',         state.percVelS ?? 0.52],
+        ['percVelMSlider',         'percVelMVal',         state.percVelM ?? 0.84],
+        ['percVelHSlider',         'percVelHVal',         state.percVelH ?? 1.12]
       ];
       pairs.forEach(([sliderId, valId, v]) => {
         const s = document.getElementById(sliderId);
@@ -8580,13 +8589,14 @@
     }
 
     [
-      ['metroAccentVolSlider', 'metroAccentVolVal', 'metroAccentVol'],
-      ['metroBeatVolSlider',   'metroBeatVolVal',   'metroBeatVol'],
-      ['metroSubVolSlider',    'metroSubVolVal',    'metroSubVol'],
-      ['voiceCountVolSlider',  'voiceCountVolVal',  'voiceCountVol'],
-      ['percVelSSlider',       'percVelSVal',       'percVelS'],
-      ['percVelMSlider',       'percVelMVal',       'percVelM'],
-      ['percVelHSlider',       'percVelHVal',       'percVelH']
+      ['metroAccentVolSlider',    'metroAccentVolVal',    'metroAccentVol'],
+      ['metroBeatVolSlider',      'metroBeatVolVal',      'metroBeatVol'],
+      ['metroSubVolSlider',       'metroSubVolVal',       'metroSubVol'],
+      ['voiceCountVolSlider',     'voiceCountVolVal',     'voiceCountVol'],
+      ['voiceCountVolSliderSlot', 'voiceCountVolValSlot', 'voiceCountVol'],
+      ['percVelSSlider',          'percVelSVal',          'percVelS'],
+      ['percVelMSlider',          'percVelMVal',          'percVelM'],
+      ['percVelHSlider',          'percVelHVal',          'percVelH']
     ].forEach(([sliderId, valId, stateKey]) => {
       const s = document.getElementById(sliderId);
       const l = document.getElementById(valId);
@@ -8595,8 +8605,19 @@
         const v = Number(e.target.value);
         state[stateKey] = v;
         if (l) l.textContent = `${Math.round(v * 100)}%`;
+        if (stateKey === 'voiceCountVol') syncMetroAndPercLayerSliders();
       });
       s.addEventListener('change', () => persistConsolePreferences());
+    });
+
+    document.getElementById('testVoiceCountAllBtn')?.addEventListener('click', async () => {
+      await initAudioGraph();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      const beatSec = 60 / Math.max(30, Math.min(280, state.bpm || 120));
+      const base = audioCtx.currentTime + 0.03;
+      for (let i = 0; i < 4; i++) {
+        triggerVoiceCountBeat(i, base + i * beatSec);
+      }
     });
 
     document.getElementById('saveMetroLevelsBtn')?.addEventListener('click', async (e) => {
