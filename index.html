@@ -1868,7 +1868,8 @@
         <div class="section-head">
           <span class="section-label">QUEUE (<span id="setlistCountLabel">0</span>)</span>
           <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
-            <button type="button" id="addQueueSongsBtn" class="btn-sm btn-on guard">+ ADD SONGS</button>
+            <button type="button" id="openOfflinePickerBtn" class="btn-sm btn-on guard">+ เลือกเพลงออฟไลน์ (<span id="offlineSongCountBtn">0</span>)</button>
+            <button type="button" id="addQueueSongsBtn" class="btn-sm guard">+ ไฟล์เครื่อง</button>
             <button type="button" id="addQueueFolderBtn" class="btn-sm guard" title="Import entire folder / playlist from iPad Files">+ FOLDER</button>
             <button type="button" id="autoChainBtn" class="btn-sm guard">AUTO-NEXT: OFF</button>
             <input id="quickAddQueueInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" multiple style="display:none;" />
@@ -1876,23 +1877,6 @@
           </div>
         </div>
         <div id="liveQueueList" class="live-queue-list"></div>
-      </div>
-
-      <div class="section">
-        <div class="section-head" style="flex-wrap:wrap;gap:6px;">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span class="section-label">☁ GOOGLE DRIVE DATA (<span id="driveCountLabel">0</span>)</span>
-            <span id="driveOfflineBadge" class="tag" style="font-size:0.64rem;">OFFLINE 0/0</span>
-          </div>
-          <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
-            <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC</button>
-            <button type="button" id="driveCacheAllBtn" class="btn-sm guard" title="Pause or resume background offline caching">AUTO-CACHE: ON</button>
-          </div>
-        </div>
-        <input id="driveSearchInput" type="text" placeholder="ค้นหาเพลงดาต้าจาก Google Drive (ชื่อเพลง / คีย์ / BPM)..." style="width:100%;" />
-        <div id="driveLibraryList" class="drive-lib-list">
-          <div class="dim-txt" style="padding:6px;">กำลังเชื่อมต่อ Google Drive...</div>
-        </div>
       </div>
     </section>
 
@@ -2310,8 +2294,26 @@
         </div>
       </div>
 
-      <!-- ===== Right Tab 3: SETUP (Master Mixer, Custom TS, Tempo Map, WAV) ===== -->
+      <!-- ===== Right Tab 3: SETUP (Google Drive Sync, Master Mixer, Custom TS, Tempo Map, WAV) ===== -->
       <div id="view-setup" class="subview">
+        <div class="section">
+          <div class="section-head" style="flex-wrap:wrap;gap:6px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="section-label">☁ GOOGLE DRIVE SYNC &amp; OFFLINE (<span id="driveCountLabel">0</span>)</span>
+              <span id="driveOfflineBadge" class="tag" style="font-size:0.64rem;">OFFLINE 0/0</span>
+            </div>
+            <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+              <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
+              <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
+            </div>
+          </div>
+          <div class="dim-txt" style="font-size:0.68rem;">ซิงก์และโหลดเก็บออฟไลน์ให้อัตโนมัติทุกครั้งที่มีอินเทอร์เน็ต — กด "+ เลือกเพลงออฟไลน์" ที่หน้าแรกเพื่อหยิบใส่คิว</div>
+          <input id="driveSearchInput" type="text" placeholder="ค้นหาเพลงใน Google Drive (ชื่อเพลง / คีย์ / BPM)..." style="width:100%;" />
+          <div id="driveLibraryList" class="drive-lib-list">
+            <div class="dim-txt" style="padding:6px;">กำลังเชื่อมต่อ Google Drive...</div>
+          </div>
+        </div>
+
         <div class="section">
           <div class="section-head">
             <span class="section-label">MASTER OUTPUT MIXER (DATA / METRO / PERC / SFX)</span>
@@ -2656,6 +2658,20 @@
       <div style="display:flex;justify-content:flex-end;">
         <button type="button" id="iosInstallOkBtn" class="btn-sm btn-on">เข้าใจแล้ว</button>
       </div>
+    </div>
+  </div>
+
+  <div id="offlinePickerBackdrop" class="trim-modal-backdrop" style="z-index:72;" role="dialog" aria-modal="true" aria-label="Offline Song Library">
+    <div class="trim-modal" style="width:min(640px,95vw);max-height:86dvh;">
+      <div class="trim-modal-head">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="pane-title" style="color:var(--accent-hi);">คลังเพลงออฟไลน์ในเครื่อง</span>
+          <span id="offlinePickerCountBadge" class="tag data">0 เพลงพร้อมเล่น</span>
+        </div>
+        <button type="button" id="offlinePickerCloseBtn" class="btn-sm">ปิด</button>
+      </div>
+      <input id="offlinePickerSearchInput" type="text" placeholder="ค้นหาเพลงออฟไลน์ (ชื่อเพลง / คีย์ / BPM)..." style="width:100%;" />
+      <div id="offlinePickerList" class="drive-lib-list" style="max-height:58dvh;"></div>
     </div>
   </div>
 
@@ -6842,7 +6858,7 @@
         const empty = document.createElement('div');
         empty.className = 'live-queue-row';
         empty.style.cursor = 'default';
-        empty.innerHTML = '<span class="dim-txt">Queue is empty — click "+ ADD SONGS" to add audio files directly</span>';
+        empty.innerHTML = '<span class="dim-txt">คิวว่าง — กด "+ เลือกเพลงออฟไลน์" เพื่อเลือกเพลงที่โหลดเก็บไว้ในเครื่อง หรือ "+ ไฟล์เครื่อง"</span>';
         el.appendChild(empty);
         applyStageLockUI();
         return;
@@ -8740,7 +8756,10 @@
         });
       }
 
-      state.setlistItems = await getAllSetlistItemsFromDB();
+      // Start with a clean empty Queue on every app launch; offline songs remain cached in IndexedDB
+      await clearAndReplaceSetlistInDB([]);
+      state.setlistItems = [];
+      state.activeSetlistIndex = -1;
       renderSequencerGrid();
       renderSfxPads();
       refreshVoiceCountUI();
@@ -8750,6 +8769,7 @@
       renderSetlistQueueList();
       applyStageLockUI();
       initInstallAppPrompt();
+      initOfflineSongPicker();
       initGoogleDriveLibrary();
     })();
 
@@ -8860,6 +8880,161 @@
         badgeEl.textContent = `OFFLINE ${cachedCount}/${total}`;
         badgeEl.classList.toggle('data', total > 0 && cachedCount === total);
       }
+      refreshOfflineSongCountButton();
+    }
+
+    // ===== OFFLINE SONG PICKER MODAL (FRONT PAGE QUEUE) =====
+    let cachedOfflineSongsSnapshot = [];
+
+    async function loadAllOfflineSongsMeta() {
+      try {
+        const all = await getAllSongsFromDB();
+        cachedOfflineSongsSnapshot = all
+          .filter((s) => s && s.audioData)
+          .map((s) => ({
+            id: s.id,
+            title: s.title || (s.fileName || '').replace(/\.[^/.]+$/, '') || 'Untitled',
+            fileName: s.fileName || '',
+            songBpm: s.songBpm || 120
+          }))
+          .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }));
+      } catch (_) {
+        cachedOfflineSongsSnapshot = [];
+      }
+      const btnCnt = document.getElementById('offlineSongCountBtn');
+      if (btnCnt) btnCnt.textContent = String(cachedOfflineSongsSnapshot.length);
+      return cachedOfflineSongsSnapshot;
+    }
+
+    function refreshOfflineSongCountButton() {
+      loadAllOfflineSongsMeta().then(() => {
+        const bd = document.getElementById('offlinePickerBackdrop');
+        if (bd && bd.classList.contains('open')) renderOfflinePickerList();
+      }).catch(() => {});
+    }
+
+    function renderOfflinePickerList() {
+      const listEl = document.getElementById('offlinePickerList');
+      const badgeEl = document.getElementById('offlinePickerCountBadge');
+      if (!listEl) return;
+      const q = (document.getElementById('offlinePickerSearchInput')?.value || '').trim().toLowerCase();
+      const all = cachedOfflineSongsSnapshot;
+      if (badgeEl) badgeEl.textContent = `${all.length} เพลงพร้อมเล่น`;
+      listEl.innerHTML = '';
+
+      if (!all.length) {
+        const empty = document.createElement('div');
+        empty.className = 'dim-txt';
+        empty.style.padding = '12px';
+        empty.style.textAlign = 'center';
+        empty.textContent = 'ยังไม่มีเพลงออฟไลน์ในเครื่อง — เชื่อมต่ออินเทอร์เน็ตเพื่อให้ระบบโหลดจาก Google Drive อัตโนมัติ (ดูสถานะที่แท็บ SETUP) หรือกด "+ ไฟล์เครื่อง"';
+        listEl.appendChild(empty);
+        return;
+      }
+
+      const filtered = q
+        ? all.filter((s) => s.title.toLowerCase().includes(q) || s.fileName.toLowerCase().includes(q) || String(s.songBpm).includes(q))
+        : all;
+
+      if (!filtered.length) {
+        const none = document.createElement('div');
+        none.className = 'dim-txt';
+        none.style.padding = '10px';
+        none.textContent = `ไม่พบเพลงออฟไลน์ที่ตรงกับ "${q}"`;
+        listEl.appendChild(none);
+        return;
+      }
+
+      const queuedIds = new Set(state.setlistItems.map((i) => i.songId));
+      const slice = filtered.slice(0, 200);
+      slice.forEach((song) => {
+        const inQueue = queuedIds.has(song.id);
+        const row = document.createElement('div');
+        row.className = 'drive-row offline-ready';
+
+        const meta = document.createElement('div');
+        meta.className = 'drive-row-meta';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'drive-row-title';
+        titleEl.textContent = song.title;
+
+        const sub = document.createElement('div');
+        sub.className = 'drive-row-sub';
+        const bpmEl = document.createElement('span');
+        bpmEl.textContent = `${song.songBpm} BPM`;
+        const okEl = document.createElement('span');
+        okEl.style.color = '#4ade80';
+        okEl.style.fontWeight = '700';
+        okEl.textContent = inQueue ? '✓ IN QUEUE' : '✓ OFFLINE';
+        sub.append(bpmEl, okEl);
+        meta.append(titleEl, sub);
+
+        const btns = document.createElement('div');
+        btns.style.display = 'flex';
+        btns.style.gap = '4px';
+        btns.style.flexShrink = '0';
+
+        const addBtn = document.createElement('button');
+        addBtn.className = 'btn-sm btn-on';
+        addBtn.textContent = '+ คิว';
+        addBtn.addEventListener('click', async () => {
+          await addSetlistItemToDB({
+            queueId: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            songId: song.id,
+            title: song.title,
+            songBpm: song.songBpm || 120,
+            pitchSemitones: 0,
+            dataGainL: 1.0,
+            dataGainR: 1.0,
+            order: state.setlistItems.length
+          });
+          state.setlistItems = await getAllSetlistItemsFromDB();
+          renderSetlistQueueList();
+          renderOfflinePickerList();
+          notify(`เพิ่ม "${song.title}" เข้าคิวแล้ว ✓`);
+        });
+
+        const loadBtn = document.createElement('button');
+        loadBtn.className = 'btn-sm btn-go';
+        loadBtn.textContent = '▶ โหลด';
+        loadBtn.addEventListener('click', async () => {
+          haltDataPlaybackForLoad();
+          await recallSongById(song.id, -1, false);
+          document.getElementById('offlinePickerBackdrop')?.classList.remove('open');
+          notify(`โหลด "${song.title}" พร้อมเล่น ✓`);
+        });
+
+        btns.append(addBtn, loadBtn);
+        row.append(meta, btns);
+        listEl.appendChild(row);
+      });
+
+      if (filtered.length > 200) {
+        const more = document.createElement('div');
+        more.className = 'dim-txt';
+        more.style.padding = '6px';
+        more.style.textAlign = 'center';
+        more.textContent = `แสดง 200 จาก ${filtered.length} เพลง — พิมพ์ค้นหาด้านบนเพื่อกรอง`;
+        listEl.appendChild(more);
+      }
+    }
+
+    function initOfflineSongPicker() {
+      const bd = document.getElementById('offlinePickerBackdrop');
+      const openBtn = document.getElementById('openOfflinePickerBtn');
+      const closeBtn = document.getElementById('offlinePickerCloseBtn');
+      const searchEl = document.getElementById('offlinePickerSearchInput');
+      openBtn?.addEventListener('click', async () => {
+        await loadAllOfflineSongsMeta();
+        if (searchEl) searchEl.value = '';
+        renderOfflinePickerList();
+        bd?.classList.add('open');
+        setTimeout(() => searchEl?.focus(), 40);
+      });
+      closeBtn?.addEventListener('click', () => bd?.classList.remove('open'));
+      bd?.addEventListener('click', (e) => { if (e.target === bd) bd.classList.remove('open'); });
+      searchEl?.addEventListener('input', () => renderOfflinePickerList());
+      refreshOfflineSongCountButton();
     }
 
     async function downloadDriveFileToDB(item, silent = false) {
@@ -8869,10 +9044,14 @@
         driveState.cachedIds.add(songId);
         return existing;
       }
-      if (driveState.downloadingIds.has(item.id)) return null;
+      if (driveState.downloadingIds.has(item.id) && driveState.downloadingPromises?.has(item.id)) {
+        return driveState.downloadingPromises.get(item.id);
+      }
+      if (!driveState.downloadingPromises) driveState.downloadingPromises = new Map();
       driveState.downloadingIds.add(item.id);
       if (!silent) renderDriveLibraryList();
 
+      const task = (async () => {
       try {
         // Try Worker proxy first (guaranteed CORS + virus-scan bypass), fallback to direct usercontent
         let resp = null;
@@ -8921,8 +9100,12 @@
         return null;
       } finally {
         driveState.downloadingIds.delete(item.id);
+        driveState.downloadingPromises?.delete(item.id);
         renderDriveLibraryList();
       }
+      })();
+      driveState.downloadingPromises.set(item.id, task);
+      return task;
     }
 
     async function runDriveBackgroundCache() {
@@ -9136,10 +9319,17 @@
       await refreshDriveCachedIdSet();
       renderDriveLibraryList();
 
-      // 2. Automatically sync whenever online (on boot and whenever internet reconnects)
-      if (navigator.onLine) syncDriveCatalog(false);
+      // 2. Always auto-sync & auto-cache whenever connected to the internet (on boot & reconnect)
+      if (navigator.onLine) {
+        driveState.autoCacheEnabled = true;
+        if (cacheBtn) { cacheBtn.classList.add('btn-on'); cacheBtn.textContent = 'AUTO-CACHE: ON'; }
+        syncDriveCatalog(false);
+      }
       window.addEventListener('online', () => {
-        notify('เชื่อมต่ออินเทอร์เน็ตแล้ว — กำลังซิงก์เพลงจาก Google Drive อัตโนมัติ');
+        driveState.quotaHit = false;
+        driveState.autoCacheEnabled = true;
+        if (cacheBtn) { cacheBtn.classList.add('btn-on'); cacheBtn.textContent = 'AUTO-CACHE: ON'; }
+        notify('เชื่อมต่ออินเทอร์เน็ตแล้ว — กำลังซิงก์และโหลดเพลงออฟไลน์อัตโนมัติ');
         syncDriveCatalog(true);
       });
     }
