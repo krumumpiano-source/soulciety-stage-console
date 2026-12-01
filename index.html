@@ -2307,7 +2307,7 @@
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v59)</button>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v60)</button>
             </div>
           </div>
           <div class="dim-txt" style="font-size:0.68rem;">ซิงก์และโหลดเก็บออฟไลน์ให้อัตโนมัติทุกครั้งที่มีอินเทอร์เน็ต — กด "+ เลือกเพลงออฟไลน์" ที่หน้าแรกเพื่อหยิบใส่คิว</div>
@@ -6031,12 +6031,14 @@
         scheduleMetronomeNote(state.currentBeat, state.currentSubStep, state.nextNoteTime);
         if (state.isDataPlaying) break;
 
-        // Symmetric +/-2 BPM, once per main beat (never per subdivision step)
+        // Musical ending Ritardando (1-2 bars deceleration) & responsive Accelerando per main beat
         if (state.currentSubStep === 0) {
           if (state.expressionMode === 'ritard') {
-            setBpm(Math.max(30, state.bpm - 2), false, true);
+            const ritDrop = Math.max(6, Math.round(state.bpm * 0.14));
+            setBpm(Math.max(30, state.bpm - ritDrop), false, true);
           } else if (state.expressionMode === 'accel') {
-            setBpm(Math.min(280, state.bpm + 2), false, true);
+            const accelStep = Math.max(4, Math.round(state.bpm * 0.06));
+            setBpm(Math.min(280, state.bpm + accelStep), false, true);
           }
         }
 
@@ -6189,13 +6191,18 @@
     }
 
     ritardBtn.addEventListener('click', () => {
-      if (state.expressionMode === 'none') state.baseAnchorBpm = state.bpm;
-      state.expressionMode = state.expressionMode === 'ritard' ? 'none' : 'ritard';
+      if (!state.baseAnchorBpm) state.baseAnchorBpm = state.bpm;
+      const turningOn = state.expressionMode !== 'ritard';
+      state.expressionMode = turningOn ? 'ritard' : 'none';
+      if (turningOn && state.isRunning && !state.isDataPlaying) {
+        const firstDrop = Math.max(5, Math.round(state.bpm * 0.10));
+        setBpm(Math.max(30, state.bpm - firstDrop), false, true);
+      }
       refreshExpressionButtonsUI();
     });
 
     accelBtn.addEventListener('click', () => {
-      if (state.expressionMode === 'none') state.baseAnchorBpm = state.bpm;
+      if (!state.baseAnchorBpm) state.baseAnchorBpm = state.bpm;
       state.expressionMode = state.expressionMode === 'accel' ? 'none' : 'accel';
       refreshExpressionButtonsUI();
     });
@@ -6219,7 +6226,7 @@
         notify('HOLD ใช้ไม่ได้ขณะ Data Track กำลังเล่น');
         return;
       }
-      if (state.expressionMode === 'none') state.baseAnchorBpm = state.bpm;
+      if (!state.baseAnchorBpm) state.baseAnchorBpm = state.bpm;
       const wasHold = state.expressionMode === 'hold';
       state.expressionMode = wasHold ? 'none' : 'hold';
       if (wasHold) {
@@ -6230,13 +6237,16 @@
 
     aTempoBtn.addEventListener('click', () => {
       const wasHold = state.expressionMode === 'hold';
+      const targetBpm = state.baseAnchorBpm || state.songBpm || 120;
       state.expressionMode = 'none';
-      setBpm(state.baseAnchorBpm || state.songBpm || 120, false, true);
+      setBpm(targetBpm, false, true);
       if (wasHold) {
         resumeFromHoldAtBeat1();
-        transitionStatusEl.textContent = `A TEMPO · BEAT 1 (${state.bpm} BPM)`;
       }
       refreshExpressionButtonsUI();
+      transitionStatusEl.textContent = wasHold
+        ? `A TEMPO · BEAT 1 (${state.bpm} BPM)`
+        : `A TEMPO (${state.bpm} BPM)`;
     });
 
     function renderTempoMapList() {
@@ -8705,7 +8715,10 @@
         ? lsPrefs
         : (idbPrefs || lsPrefs);
       if (prefs) {
-        if (typeof prefs.bpm === 'number') state.bpm = prefs.bpm;
+        if (typeof prefs.bpm === 'number') {
+          state.bpm = prefs.bpm;
+          state.baseAnchorBpm = prefs.bpm;
+        }
         if (typeof prefs.beatsPerBar === 'number') state.beatsPerBar = prefs.beatsPerBar;
         if (typeof prefs.beatUnit === 'number') state.beatUnit = prefs.beatUnit;
         if (typeof prefs.subdivisionPattern === 'string' && SUBDIVISION_PATTERNS[prefs.subdivisionPattern]) {
