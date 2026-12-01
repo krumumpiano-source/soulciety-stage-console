@@ -2307,7 +2307,7 @@
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v60)</button>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v61)</button>
             </div>
           </div>
           <div class="dim-txt" style="font-size:0.68rem;">ซิงก์และโหลดเก็บออฟไลน์ให้อัตโนมัติทุกครั้งที่มีอินเทอร์เน็ต — กด "+ เลือกเพลงออฟไลน์" ที่หน้าแรกเพื่อหยิบใส่คิว</div>
@@ -7479,13 +7479,14 @@
 
     document.getElementById('mpcSavePadBtn').addEventListener('click', async (e) => {
       const idx = state.sfxSelectedPad;
+      const btn = e.currentTarget;
       const pad = sfxPads[idx];
       if (!pad) return;
       await persistSfxPadToDB(idx);
-      const btn = e.currentTarget;
-      btn.textContent = 'SAVED ✓';
+      if (btn) btn.textContent = 'SAVED ✓';
       transitionStatusEl.textContent = `PAD ${pad.code} SAVED (${Math.round((pad.level ?? 1) * 100)}%)`;
-      setTimeout(() => { btn.textContent = 'SAVE PAD'; }, 1400);
+      notify(`บันทึก PAD ${pad.code} แล้ว ✓`);
+      setTimeout(() => { if (btn) btn.textContent = 'SAVE PAD'; }, 1400);
       renderSfxPads();
     });
 
@@ -8631,11 +8632,12 @@
     });
 
     document.getElementById('saveMetroLevelsBtn')?.addEventListener('click', async (e) => {
-      await persistConsolePreferences();
       const btn = e.currentTarget;
-      btn.textContent = 'SAVED ✓';
+      await persistConsolePreferencesNow();
+      if (btn) btn.textContent = 'SAVED ✓';
       transitionStatusEl.textContent = 'METRONOME LEVELS SAVED';
-      setTimeout(() => { btn.textContent = 'SAVE LEVELS'; }, 1400);
+      notify('บันทึกความดังเมโทรนอมและเสียงนับ 1-2-3-4 แล้ว ✓');
+      setTimeout(() => { if (btn) btn.textContent = 'SAVE LEVELS'; }, 1400);
     });
 
     document.getElementById('resetMetroLevelsBtn')?.addEventListener('click', async () => {
@@ -8649,11 +8651,12 @@
     });
 
     document.getElementById('savePercLayersBtn')?.addEventListener('click', async (e) => {
-      await persistConsolePreferences();
       const btn = e.currentTarget;
-      btn.textContent = 'SAVED ✓';
+      await persistConsolePreferencesNow();
+      if (btn) btn.textContent = 'SAVED ✓';
       transitionStatusEl.textContent = `PERC LAYERS SAVED (S:${Math.round(state.percVelS * 100)}% M:${Math.round(state.percVelM * 100)}% H:${Math.round(state.percVelH * 100)}%)`;
-      setTimeout(() => { btn.textContent = 'SAVE LAYERS'; }, 1400);
+      notify('บันทึกความดัง Percussion Velocity Layers แล้ว ✓');
+      setTimeout(() => { if (btn) btn.textContent = 'SAVE LAYERS'; }, 1400);
     });
 
     document.getElementById('resetPercLayersBtn')?.addEventListener('click', async () => {
