@@ -1,0 +1,12 @@
+{
+  "name": "soulciety-drive-sync",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "vars": {
+    "DEFAULT_FOLDER_ID": "11r61JeYBQm9zPB-pHRdtozOrSBt7ksi0"
+  }
+}

@@ -1635,6 +1635,46 @@
       max-width: 92vw;
     }
 
+    .install-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: linear-gradient(90deg, #162230 0%, #1c1914 100%);
+      border-bottom: 1px solid var(--accent);
+      padding: 7px 14px;
+      font-size: 0.78rem;
+    }
+    .install-banner.show { display: flex; }
+
+    .drive-lib-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      max-height: 220px;
+      overflow-y: auto;
+      background: var(--well);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 4px;
+    }
+    .drive-row {
+      background: var(--panel-alt);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 5px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+    }
+    .drive-row.offline-ready { border-left: 3px solid #34c771; }
+    .drive-row-meta { min-width: 0; display: flex; flex-direction: column; gap: 1px; flex: 1; }
+    .drive-row-title { font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .drive-row-sub { font-family: var(--font-mono); font-size: 0.66rem; color: var(--ink-muted); display: flex; gap: 6px; align-items: center; }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition: none !important; }
     }
@@ -1650,11 +1690,23 @@
       <span id="transitionStatus" class="dim-txt">READY</span>
     </div>
     <div class="topbar-safety">
+      <button id="installAppBtn" class="btn-live" style="display:none;">⬇ ติดตั้งแอป</button>
       <button id="resyncBeat1Btn" class="guard">BEAT 1 SYNC</button>
       <button id="stageLockBtn">LOCK: OFF</button>
       <button id="panicMuteBtn" class="btn-panic">PANIC MUTE</button>
     </div>
   </header>
+
+  <div id="installAppBanner" class="install-banner" role="region" aria-label="Install App Recommendation">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <span class="tag linked">APP MODE</span>
+      <span><strong>แนะนำ:</strong> ติดตั้ง <strong>SoulCiety Stage Console</strong> ลงหน้าจอโฮม เพื่อใช้งานเต็มจอและเล่นแบบ <strong>ออฟไลน์ 100%</strong> บนเวที</span>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <button type="button" id="installBannerGoBtn" class="btn-sm btn-on">⬇ ติดตั้งลงหน้าจอโฮม</button>
+      <button type="button" id="installBannerDismissBtn" class="btn-sm">ไว้ทีหลัง</button>
+    </div>
+  </div>
 
   <div class="split-console">
     <!-- ==================== LEFT PANE: DATA TRACK ==================== -->
@@ -1824,6 +1876,23 @@
           </div>
         </div>
         <div id="liveQueueList" class="live-queue-list"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-head" style="flex-wrap:wrap;gap:6px;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="section-label">☁ GOOGLE DRIVE DATA (<span id="driveCountLabel">0</span>)</span>
+            <span id="driveOfflineBadge" class="tag" style="font-size:0.64rem;">OFFLINE 0/0</span>
+          </div>
+          <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+            <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC</button>
+            <button type="button" id="driveCacheAllBtn" class="btn-sm guard" title="Pause or resume background offline caching">AUTO-CACHE: ON</button>
+          </div>
+        </div>
+        <input id="driveSearchInput" type="text" placeholder="ค้นหาเพลงดาต้าจาก Google Drive (ชื่อเพลง / คีย์ / BPM)..." style="width:100%;" />
+        <div id="driveLibraryList" class="drive-lib-list">
+          <div class="dim-txt" style="padding:6px;">กำลังเชื่อมต่อ Google Drive...</div>
+        </div>
       </div>
     </section>
 
@@ -2573,6 +2642,23 @@
     </div>
   </div>
 
+  <div id="iosInstallBackdrop" class="trim-modal-backdrop" style="z-index:75;" role="dialog" aria-modal="true" aria-label="Install on iPad / iPhone">
+    <div class="trim-modal" style="width:min(460px,92vw);">
+      <div class="trim-modal-head">
+        <span class="pane-title" style="color:var(--accent-hi);">วิธีติดตั้งลงหน้าจอโฮม (iPad / iPhone)</span>
+        <button type="button" id="iosInstallCloseBtn" class="btn-sm">ปิด</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;font-size:0.84rem;line-height:1.5;color:var(--ink);">
+        <div><strong>1.</strong> เปิดเว็บนี้ด้วย <strong>Safari</strong> แล้วแตะปุ่ม <strong>แชร์ (Share ⬆️)</strong> ที่แถบด้านบนหรือด้านล่าง</div>
+        <div><strong>2.</strong> เลื่อนลงแล้วเลือก <strong>"เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)</strong></div>
+        <div><strong>3.</strong> กด <strong>"เพิ่ม" (Add)</strong> จากนั้นเปิดแอปจากไอคอนบนหน้าจอโฮม เพื่อใช้งานเต็มจอและ <strong>ออฟไลน์ 100%</strong></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;">
+        <button type="button" id="iosInstallOkBtn" class="btn-sm btn-on">เข้าใจแล้ว</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     // Non-blocking replacements for notify()/prompt() so the audio scheduler never freezes on stage
     function notify(msg, ms = 3600) {
@@ -3054,9 +3140,9 @@
     let pendingVoiceCountIdx = null;
     let pendingSampleTarget = null;
 
-    async function persistConsolePreferencesNow() {
-      if (window.__importedSettings) return; // imported backup pending reload: never overwrite it
-      await saveSettingToDB('console_prefs_v1', {
+    function buildConsolePrefsSnapshot() {
+      return {
+        savedAt: Date.now(),
         bpm: state.bpm,
         beatsPerBar: state.beatsPerBar,
         beatUnit: state.beatUnit,
@@ -3071,6 +3157,7 @@
         percVelS: state.percVelS,
         percVelM: state.percVelM,
         percVelH: state.percVelH,
+        percEnabled: state.percEnabled,
         route: state.route,
         gainL: state.gainL,
         gainR: state.gainR,
@@ -3089,17 +3176,32 @@
         tempoMapEnabled: state.tempoMapEnabled,
         tempoMapCues: state.tempoMapCues,
         autoHandoff: state.autoHandoff,
+        autoChainSongs: state.autoChainSongs,
+        nextCueBpm: state.nextCueBpm,
+        nextCueTs: state.nextCueTs,
         sfxGain: state.sfxGain,
         sfxRoute: state.sfxRoute,
         sfxFullLevel: state.sfxFullLevel,
-        activePresetKey: state.activePresetKey
-      });
+        sfxBank: state.sfxBank,
+        activePresetKey: state.activePresetKey,
+        driveAutoSync: typeof driveState !== 'undefined' ? driveState.autoCacheEnabled : true
+      };
     }
 
-    // Debounced writer: sliders fire dozens of events/sec, so coalesce IndexedDB writes
+    async function persistConsolePreferencesNow() {
+      if (window.__importedSettings) return; // imported backup pending reload: never overwrite it
+      const snap = buildConsolePrefsSnapshot();
+      try { localStorage.setItem('soulciety_prefs_v1', JSON.stringify(snap)); } catch (_) {}
+      await saveSettingToDB('console_prefs_v1', snap);
+    }
+
+    // Dual-layer persistence: instant synchronous localStorage + debounced IndexedDB write
     let persistTimer = null;
     let persistWaiters = [];
     function persistConsolePreferences() {
+      if (!window.__importedSettings) {
+        try { localStorage.setItem('soulciety_prefs_v1', JSON.stringify(buildConsolePrefsSnapshot())); } catch (_) {}
+      }
       return new Promise((res) => {
         persistWaiters.push(res);
         clearTimeout(persistTimer);
@@ -3109,16 +3211,44 @@
           persistTimer = null;
           try { await persistConsolePreferencesNow(); } catch (_) {}
           waiters.forEach((r) => r());
-        }, 350);
+        }, 250);
       });
     }
 
-    const LOOKAHEAD_MS = 25.0;
-    const SCHEDULE_AHEAD_SEC = 0.1;
+    const flushPrefsOnExit = () => {
+      if (!window.__importedSettings) {
+        try { localStorage.setItem('soulciety_prefs_v1', JSON.stringify(buildConsolePrefsSnapshot())); } catch (_) {}
+        persistConsolePreferencesNow().catch(() => {});
+      }
+    };
+    window.addEventListener('pagehide', flushPrefsOnExit);
+    window.addEventListener('beforeunload', flushPrefsOnExit);
+
+    const LOOKAHEAD_MS = 20.0;
+    const SCHEDULE_AHEAD_SEC = 0.14;
     let schedulerTimer = null;
+    let schedulerWorker = null;
+    let schedulerWorkerUrl = null;
+    function stopSchedulerTimer() {
+      if (schedulerTimer) { clearInterval(schedulerTimer); schedulerTimer = null; }
+      if (schedulerWorker) {
+        try { schedulerWorker.postMessage('stop'); schedulerWorker.terminate(); } catch (_) {}
+        schedulerWorker = null;
+      }
+    }
     function startSchedulerTimer() {
-      if (schedulerTimer) clearInterval(schedulerTimer);
-      schedulerTimer = setInterval(scheduler, LOOKAHEAD_MS);
+      stopSchedulerTimer();
+      try {
+        if (!schedulerWorkerUrl) {
+          const code = `let t=null;self.onmessage=(e)=>{if(e.data==='start'){clearInterval(t);t=setInterval(()=>self.postMessage('tick'),${LOOKAHEAD_MS});}else if(e.data==='stop'){clearInterval(t);t=null;}};`;
+          schedulerWorkerUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+        }
+        schedulerWorker = new Worker(schedulerWorkerUrl);
+        schedulerWorker.onmessage = () => scheduler();
+        schedulerWorker.postMessage('start');
+      } catch (_) {
+        schedulerTimer = setInterval(scheduler, LOOKAHEAD_MS);
+      }
     }
 
     let audioCtx = null;
@@ -3604,9 +3734,10 @@
     function refreshMetroSlotUI() {
       ['accent', 'beat', 'sub'].forEach((key) => {
         const cap = key[0].toUpperCase() + key.slice(1);
-        const hasWav = Boolean(metroSampleSlots[key].buffer);
-        document.getElementById(`slotStatus${cap}`).textContent = hasWav ? 'WAV' : 'SYNTH';
-        document.getElementById(`slotName${cap}`).textContent = metroSampleSlots[key].name;
+        const hasCustom = Boolean(metroSampleSlots[key].buffer);
+        const hasKit = Boolean(bundledMetroKits[state.metroSoundKit]?.[key]);
+        document.getElementById(`slotStatus${cap}`).textContent = hasCustom ? 'CUSTOM' : (hasKit ? `KIT ${state.metroSoundKit}` : 'SYNTH');
+        document.getElementById(`slotName${cap}`).textContent = hasCustom ? metroSampleSlots[key].name : `Kit ${state.metroSoundKit} ${cap}`;
       });
     }
 
@@ -3617,31 +3748,39 @@
         masterSafetyGain = audioCtx.createGain();
         masterSafetyGain.gain.setValueAtTime(state.panicMutedAll ? 0 : 1, audioCtx.currentTime);
         masterSafetyGain.connect(audioCtx.destination);
-        masterLimiterNode = audioCtx.createDynamicsCompressor();
-        masterLimiterNode.threshold.setValueAtTime(-1.5, audioCtx.currentTime);
-        masterLimiterNode.knee.setValueAtTime(3, audioCtx.currentTime);
-        masterLimiterNode.ratio.setValueAtTime(12, audioCtx.currentTime);
-        masterLimiterNode.attack.setValueAtTime(0.002, audioCtx.currentTime);
-        masterLimiterNode.release.setValueAtTime(0.08, audioCtx.currentTime);
-        masterLimiterNode.connect(masterSafetyGain);
+        // Independent L & R mono limiters so heavy Percussion on L never ducks/alters Metronome click on R
+        const makeMonoLimiter = () => {
+          const c = audioCtx.createDynamicsCompressor();
+          c.threshold.setValueAtTime(-1.5, audioCtx.currentTime);
+          c.knee.setValueAtTime(3, audioCtx.currentTime);
+          c.ratio.setValueAtTime(12, audioCtx.currentTime);
+          c.attack.setValueAtTime(0.002, audioCtx.currentTime);
+          c.release.setValueAtTime(0.08, audioCtx.currentTime);
+          return c;
+        };
+        const limiterL = makeMonoLimiter();
+        const limiterR = makeMonoLimiter();
         mergerNode = audioCtx.createChannelMerger(2);
-        mergerNode.connect(masterLimiterNode);
+        limiterL.connect(mergerNode, 0, 0);
+        limiterR.connect(mergerNode, 0, 1);
+        mergerNode.connect(masterSafetyGain);
+        masterLimiterNode = mergerNode;
         clickGainL = audioCtx.createGain();
         clickGainR = audioCtx.createGain();
-        clickGainL.connect(mergerNode, 0, 0);
-        clickGainR.connect(mergerNode, 0, 1);
+        clickGainL.connect(limiterL);
+        clickGainR.connect(limiterR);
         percGainNodeL = audioCtx.createGain();
         percGainNodeR = audioCtx.createGain();
-        percGainNodeL.connect(mergerNode, 0, 0);
-        percGainNodeR.connect(mergerNode, 0, 1);
+        percGainNodeL.connect(limiterL);
+        percGainNodeR.connect(limiterR);
         dataGainNodeL = audioCtx.createGain();
         dataGainNodeR = audioCtx.createGain();
-        dataGainNodeL.connect(mergerNode, 0, 0);
-        dataGainNodeR.connect(mergerNode, 0, 1);
+        dataGainNodeL.connect(limiterL);
+        dataGainNodeR.connect(limiterR);
         sfxGainNodeL = audioCtx.createGain();
         sfxGainNodeR = audioCtx.createGain();
-        sfxGainNodeL.connect(mergerNode, 0, 0);
-        sfxGainNodeR.connect(mergerNode, 0, 1);
+        sfxGainNodeL.connect(limiterL);
+        sfxGainNodeR.connect(limiterR);
         noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
         const data = noiseBuffer.getChannelData(0);
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -4144,7 +4283,6 @@
 
         refreshMetroSlotUI();
         refreshVoiceCountUI();
-        renderSequencerGrid();
         renderSfxPads();
         const results = await Promise.all([...cacheMap.values()]);
         const totalWavs = results.length;
@@ -4278,7 +4416,9 @@
     function getSixteenthDurationSec(stepIdx = state.seqStepIndex) {
       const g = getActivePercGrid();
       const rate = Math.max(0.25, Math.min(4.0, Number(state.percRate) || 1.0));
-      const baseStepSec = ((60.0 / state.bpm) / g.stepsPerBeat) / rate;
+      // Lock percussion bar duration to the exact master metronome bar duration (works in 4/4, 3/4, 6/8, 12/8)
+      const barDurSec = getQuarterNoteDurationSec() * state.beatsPerBar;
+      const baseStepSec = (barDurSec / g.stepsPerBar) / rate;
       // FL Studio-style Swing on even/odd step pairs (total pair duration stays 2 * baseStepSec)
       const swingPct = Math.max(0, Math.min(75, Number(state.percSwing) || 0));
       if (swingPct > 0 && g.stepsPerBeat % 2 === 0) {
@@ -4529,7 +4669,7 @@
         downbeatOffsetSec: trimStartSec,
         trimStartSec,
         trimEndSec,
-        pitchSemitones: 0,
+        pitchSemitones: song.pitchSemitones ?? 0,
         dataGainL: song.dataGainL ?? 1.0,
         dataGainR: song.dataGainR ?? 1.0
       };
@@ -4583,7 +4723,6 @@
       state.trimStartSec = preloaded.trimStartSec ?? preloaded.downbeatOffsetSec ?? 0;
       state.trimEndSec = preloaded.trimEndSec ?? Number(preloaded.buffer.duration.toFixed(2));
       state.downbeatOffsetSec = state.trimStartSec;
-      state.pitchSemitones = 0;
       state.dataSpeedBpmDelta = 0;
       state.dataGainL = preloaded.dataGainL;
       state.dataGainR = preloaded.dataGainR;
@@ -4602,6 +4741,7 @@
       document.getElementById('dataGainLVal').textContent = `${Math.round(state.dataGainL * 100)}%`;
       document.getElementById('dataGainRVal').textContent = `${Math.round(state.dataGainR * 100)}%`;
       resetTempKeyAndSpeed();
+      if (preloaded.pitchSemitones) setPitchSemitones(preloaded.pitchSemitones);
       applyDataGains();
       syncAllMixerSlidersUI();
       updateRClickSyncBadge();
@@ -4987,6 +5127,7 @@
       document.getElementById('offsetSecInput').value = state.trimStartSec.toFixed(3);
       relaunchDataAfterTrimChange();
       updateDataProgressMeter();
+      autoSaveLoadedSongMeta();
     });
 
     document.getElementById('setTrimOutBtn').addEventListener('click', () => {
@@ -4996,6 +5137,7 @@
       state.trimEndSec = Number(cur.toFixed(3));
       relaunchDataAfterTrimChange();
       updateDataProgressMeter();
+      autoSaveLoadedSongMeta();
     });
 
     // After the trim window changes while data is playing, restart from the same position inside the new window
@@ -5016,6 +5158,7 @@
       document.getElementById('offsetSecInput').value = state.trimStartSec.toFixed(3);
       updateDataProgressMeter();
       if (reRenderModal) renderTrimEditorCanvases();
+      autoSaveLoadedSongMeta();
       transitionStatusEl.textContent = `AUTO-TRIMMED (${formatClockTime(state.trimStartSec)}–${formatClockTime(state.trimEndSec)})`;
     }
 
@@ -5029,6 +5172,7 @@
       state.seekOffsetSec = 0;
       document.getElementById('offsetSecInput').value = '0.000';
       updateDataProgressMeter();
+      autoSaveLoadedSongMeta();
     });
 
     async function persistCurrentTrim() {
@@ -5685,8 +5829,8 @@
 
     function handleBarDownbeatTransitions(beatIndex, subStepIndex, time) {
       if (!(beatIndex === 0 && subStepIndex === 0)) return false;
-      // Re-lock the groove to Beat 1 (skipped for half-rate patterns, which intentionally span several bars)
-      if (state.percRate >= 1) {
+      // Re-lock the groove to Beat 1 (only when Percussion is actively playing and rate >= 1)
+      if (state.percPlaying && state.rightView === 'percussion' && state.percRate >= 1) {
         const percBarSteps = getActivePercGrid().stepsPerBar;
         state.seqStepIndex = state.percBars === 2
           ? ((state.currentBarNumber - 1) % 2) * percBarSteps
@@ -5815,7 +5959,12 @@
         }
       }
 
-      while (!state.isDataPlaying && state.rightView === 'percussion' && state.percPlaying && state.nextSeqStepTime < audioCtx.currentTime + SCHEDULE_AHEAD_SEC) {
+      // Cap percussion lookahead just before Beat 1 so handleBarDownbeatTransitions re-locks first (zero double-hit/drift)
+      const horizon = audioCtx.currentTime + SCHEDULE_AHEAD_SEC;
+      const percHorizon = (state.percRate >= 1 && state.currentBeat === 0 && state.currentSubStep === 0)
+        ? Math.min(horizon, state.nextNoteTime - 0.0005)
+        : horizon;
+      while (!state.isDataPlaying && state.rightView === 'percussion' && state.percPlaying && state.nextSeqStepTime < percHorizon) {
         const totalSteps = getPercTotalSteps();
         const curIdx = state.seqStepIndex % totalSteps;
         schedulePercussionStep(curIdx, state.nextSeqStepTime);
@@ -5863,7 +6012,7 @@
 
     let masterClockStarting = false;
     async function startMasterClock() {
-      if (masterClockStarting || (state.isRunning && schedulerTimer)) return;
+      if (masterClockStarting || (state.isRunning && (schedulerTimer || schedulerWorker))) return;
       masterClockStarting = true;
       try { await startMasterClockImpl(); } finally { masterClockStarting = false; }
     }
@@ -5871,8 +6020,10 @@
     async function startMasterClockImpl() {
       await initAudioGraph();
       if (audioCtx.state === 'suspended') await audioCtx.resume();
+      // Ensure bundled metronome/percussion WAVs are decoded before Beat 1 so sound never switches mid-bar
+      await ensureBundledSamplesLoaded();
       await requestScreenWakeLock();
-      const startTime = audioCtx.currentTime + 0.03;
+      const startTime = audioCtx.currentTime + 0.04;
       state.isRunning = true;
       state.currentBeat = 0; state.currentSubStep = 0; state.nextNoteTime = startTime;
       state.seqStepIndex = 0; state.nextSeqStepTime = startTime;
@@ -5892,7 +6043,7 @@
       state.expressionMode = 'none';
       refreshExpressionButtonsUI();
       stopDataSourceImmediate();
-      if (schedulerTimer) { clearInterval(schedulerTimer); schedulerTimer = null; }
+      stopSchedulerTimer();
       releaseScreenWakeLock();
       uiQueue.length = 0; seqUiQueue.length = 0;
       clearBeatLights(); highlightSequencerStep(-1);
@@ -6098,7 +6249,28 @@
       document.getElementById('dataGainRVal').textContent = '100%';
       applyDataGains();
       syncAllMixerSlidersUI();
+      persistConsolePreferences();
     });
+
+    let percGrooveSaveTimer = null;
+    function autoSaveActivePercGroove() {
+      clearTimeout(percGrooveSaveTimer);
+      percGrooveSaveTimer = setTimeout(async () => {
+        try {
+          const key = state.activePresetKey || 'samcha';
+          const snapshot = {};
+          percussionInstruments.forEach((i) => { snapshot[i.id] = [...i.steps]; });
+          if (key !== 'clear') {
+            groovePresets[key] = snapshot;
+            const savedAll = (await loadSettingFromDB('custom_perc_presets_v2')) || {};
+            savedAll[key] = snapshot;
+            await saveSettingToDB('custom_perc_presets_v2', savedAll);
+            await savePercPresetMetaToDB(key);
+          }
+          await saveSettingToDB('custom_perc_groove', percussionInstruments.map((i) => ({ id: i.id, steps: [...i.steps] })));
+        } catch (_) {}
+      }, 300);
+    }
 
     function shiftAllPercussionSteps(direction) {
       const len = state.activeStepLength;
@@ -6109,6 +6281,7 @@
         for (let i = 0; i < len; i++) inst.steps[i] = slice[i];
       });
       renderSequencerGrid();
+      autoSaveActivePercGroove();
     }
 
     shiftLeftBtn.addEventListener('click', () => shiftAllPercussionSteps(-1));
@@ -6125,31 +6298,57 @@
     metroSlotFileInput.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file || !pendingMetroSlotKey) return;
-      await initAudioGraph();
-      if (audioCtx.state === 'suspended') await audioCtx.resume();
-      metroSampleSlots[pendingMetroSlotKey].buffer = await audioCtx.decodeAudioData(await file.arrayBuffer());
-      metroSampleSlots[pendingMetroSlotKey].name = file.name;
+      const key = pendingMetroSlotKey;
       pendingMetroSlotKey = null;
-      refreshMetroSlotUI();
+      try {
+        await initAudioGraph();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        const raw = await file.arrayBuffer();
+        metroSampleSlots[key].buffer = await audioCtx.decodeAudioData(raw.slice(0));
+        metroSampleSlots[key].name = file.name;
+        await saveSettingToDB(`metro_slot_${key}`, { name: file.name, audioData: raw.slice(0) });
+        refreshMetroSlotUI();
+        notify(`บันทึกเสียง Metronome (${key.toUpperCase()}) เรียบร้อย ✓`);
+      } catch (_) {
+        notify('ไม่สามารถอ่านไฟล์เสียง Metronome นี้ได้');
+      }
     });
 
     document.querySelectorAll('[data-slot-test]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         await initAudioGraph();
         if (audioCtx.state === 'suspended') await audioCtx.resume();
-        triggerMetroSlotType(btn.dataset.slotTest, audioCtx.currentTime, 1.0);
+        await ensureBundledSamplesLoaded();
+        const slot = btn.dataset.slotTest;
+        const vol = slot === 'accent' ? (state.metroAccentVol ?? 1.0) : (slot === 'beat' ? (state.metroBeatVol ?? 1.0) : (state.metroSubVol ?? 1.0));
+        triggerMetroSlotType(slot, audioCtx.currentTime, vol);
       });
     });
 
     document.querySelectorAll('[data-slot-clr]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const key = btn.dataset.slotClr;
         const cap = key[0].toUpperCase() + key.slice(1);
         metroSampleSlots[key].buffer = null;
         metroSampleSlots[key].name = `Built-in ${cap}`;
+        await saveSettingToDB(`metro_slot_${key}`, null);
         refreshMetroSlotUI();
       });
     });
+
+    async function loadSavedMetroSlotsFromDB() {
+      for (const key of ['accent', 'beat', 'sub']) {
+        try {
+          const saved = await loadSettingFromDB(`metro_slot_${key}`);
+          if (saved && saved.audioData) {
+            await initAudioGraph();
+            metroSampleSlots[key].buffer = await audioCtx.decodeAudioData(saved.audioData.slice(0));
+            metroSampleSlots[key].name = saved.name || `Custom ${key}`;
+          }
+        } catch (_) {}
+      }
+      refreshMetroSlotUI();
+    }
 
     document.getElementById('quickPickFileBtn').addEventListener('click', () => {
       const inp = document.getElementById('dataFileInput');
@@ -6344,6 +6543,7 @@
       seqPageBar2Btn.classList.add('btn-on');
       seqPageBar1Btn.classList.remove('btn-on');
       renderSequencerGrid();
+      autoSaveActivePercGroove();
     });
 
     copyHalfBtn.addEventListener('click', () => {
@@ -6354,6 +6554,7 @@
         for (let i = 0; i < half; i++) inst.steps[off + i + half] = inst.steps[off + i];
       });
       renderSequencerGrid();
+      autoSaveActivePercGroove();
     });
 
     function applyStageLockUI() {
@@ -6395,6 +6596,7 @@
 
     function renderSequencerGrid() {
       ensure32StepsOnInstruments();
+      prevHighlightedSeqCells = [];
       sequencerGridEl.innerHTML = '';
       const g = getActivePercGrid();
       const visibleCount = g.stepsPerBar;
@@ -6487,6 +6689,7 @@
             const nv = inst.steps[absStep];
             btn.className = `${baseCls} ${nv ? 'lv' + nv : ''}`;
             btn.textContent = getStepLabel(nv, localStep);
+            autoSaveActivePercGroove();
           });
           row.appendChild(btn);
         }
@@ -6505,12 +6708,17 @@
       renderSequencerGrid();
     });
 
+    let prevHighlightedSeqCells = [];
     function highlightSequencerStep(activeStep) {
-      document.querySelectorAll('.beat-pad').forEach((cell) => {
-        cell.classList.toggle('now', Number(cell.dataset.step) === activeStep);
-      });
-      document.querySelectorAll('.pad-ruler-cell').forEach((cell) => {
-        cell.classList.toggle('now', Number(cell.dataset.rulerStep) === activeStep);
+      for (let i = 0; i < prevHighlightedSeqCells.length; i++) {
+        prevHighlightedSeqCells[i].classList.remove('now');
+      }
+      prevHighlightedSeqCells = [];
+      if (activeStep < 0) return;
+      const cells = sequencerGridEl.querySelectorAll(`.beat-pad[data-step="${activeStep}"], .pad-ruler-cell[data-ruler-step="${activeStep}"]`);
+      cells.forEach((cell) => {
+        cell.classList.add('now');
+        prevHighlightedSeqCells.push(cell);
       });
     }
 
@@ -6533,7 +6741,16 @@
       state.trimStartSec = song.trimStartSec ?? savedFileTrim?.trimStartSec ?? song.downbeatOffsetSec ?? autoTrim?.startSec ?? 0;
       state.trimEndSec = song.trimEndSec ?? savedFileTrim?.trimEndSec ?? autoTrim?.endSec ?? Number(decoded.duration.toFixed(3));
       state.downbeatOffsetSec = state.trimStartSec;
-      state.pitchSemitones = 0;
+      if (needAutoTrim && song.id && (song.trimStartSec == null || song.trimEndSec == null)) {
+        // Persist initial auto-trim/BPM back to DB so future loads open immediately
+        try {
+          song.trimStartSec = state.trimStartSec;
+          song.trimEndSec = state.trimEndSec;
+          song.downbeatOffsetSec = state.trimStartSec;
+          song.songBpm = state.songBpm;
+          await saveSongRecordToDB(song);
+        } catch (_) {}
+      }
       state.dataSpeedBpmDelta = 0;
       state.dataGainL = song.dataGainL ?? 1; state.dataGainR = song.dataGainR ?? 1;
       state.seekOffsetSec = 0; state.currentBarNumber = 1;
@@ -6549,6 +6766,7 @@
       document.getElementById('dataGainLVal').textContent = `${Math.round(state.dataGainL * 100)}%`;
       document.getElementById('dataGainRVal').textContent = `${Math.round(state.dataGainR * 100)}%`;
       resetTempKeyAndSpeed();
+      if (song.pitchSemitones) setPitchSemitones(song.pitchSemitones);
 
       document.getElementById('dataFileName').textContent = `${state.currentSongTitle} (${state.songBpm} BPM)`;
       document.getElementById('dataDurationLabel').textContent = `${decoded.duration.toFixed(1)}s`;
@@ -6760,8 +6978,8 @@
           else if (state.activeSetlistIndex > idx) state.activeSetlistIndex -= 1;
           state.preloadedNextSong = null;
           reconcileQueuedCue();
-          // Free the stored audio blob when no queue entry (or loaded deck) still uses the song
-          if (!state.setlistItems.some((i) => i.songId === entry.songId) && state.currentSongId !== entry.songId) {
+          // Free the stored audio blob when no queue entry (or loaded deck) still uses the song (keep Drive cache intact)
+          if (!String(entry.songId || '').startsWith('gdrive_') && !state.setlistItems.some((i) => i.songId === entry.songId) && state.currentSongId !== entry.songId) {
             try { await deleteSongFromDB(entry.songId); } catch (_) {}
           }
           renderSetlistQueueList();
@@ -6887,6 +7105,7 @@
       autoChainBtn.classList.toggle('btn-on', state.autoChainSongs);
       autoChainBtn.textContent = state.autoChainSongs ? 'AUTO-NEXT: ON' : 'AUTO-NEXT: OFF';
       renderLiveQueuePanel();
+      persistConsolePreferences();
     });
 
     async function persistSfxPadToDB(idx, overrideAudioData = undefined) {
@@ -7038,12 +7257,14 @@
       state.sfxBank = 'A';
       if (state.sfxSelectedPad >= 8) state.sfxSelectedPad -= 8;
       renderSfxPads();
+      persistConsolePreferences();
     });
 
     document.getElementById('mpcBankBBtn').addEventListener('click', () => {
       state.sfxBank = 'B';
       if (state.sfxSelectedPad < 8) state.sfxSelectedPad += 8;
       renderSfxPads();
+      persistConsolePreferences();
     });
 
     document.getElementById('sfxFullLevelBtn').addEventListener('click', () => {
@@ -7429,7 +7650,9 @@
       }
       await initAudioGraph();
       if (audioCtx.state === 'suspended') await audioCtx.resume();
-      // Join on the next main beat of the running clock so groove and metronome stay locked
+      await ensureBundledSamplesLoaded();
+      if (!state.isRunning || state.isDataPlaying) return;
+      // Join on the exact next unscheduled main beat of the running metronome (never clamp/shift phase!)
       const g = getActivePercGrid();
       const total = Math.max(1, getPercTotalSteps());
       let beat = state.currentBeat + (state.currentSubStep === 0 ? 0 : 1);
@@ -7440,9 +7663,16 @@
         const count = getActiveSubPattern().durations.length;
         for (let s = state.currentSubStep; s < count; s++) beatTime += getStepDurationSec(s);
       }
+      const beatDur = getQuarterNoteDurationSec();
+      while (beatTime < audioCtx.currentTime + 0.015) {
+        beatTime += beatDur;
+        beat += 1;
+        if (beat >= state.beatsPerBar) { beat = 0; barNum += 1; }
+      }
+      const stepInBar = Math.round((beat / state.beatsPerBar) * g.stepsPerBar) % g.stepsPerBar;
       const barOffset = state.percBars === 2 ? ((barNum - 1) % 2) * g.stepsPerBar : 0;
-      state.seqStepIndex = (barOffset + beat * g.stepsPerBeat) % total;
-      state.nextSeqStepTime = Math.max(audioCtx.currentTime + 0.02, beatTime);
+      state.seqStepIndex = (barOffset + stepInBar) % total;
+      state.nextSeqStepTime = beatTime;
       seqUiQueue.length = 0;
       setPercPlaying(true);
     });
@@ -7455,6 +7685,7 @@
       percEnableBtn.classList.toggle('btn-on', state.percEnabled);
       percEnableBtn.textContent = `PERC: ${state.percEnabled ? 'ON' : 'OFF'}`;
       applyPercGains();
+      persistConsolePreferences();
     });
 
     document.getElementById('percGainLSlider').addEventListener('input', (e) => {
@@ -7497,6 +7728,7 @@
       state.pitchSemitones = Math.max(-12, Math.min(12, Math.round(st || 0)));
       if (pitchSelectEl) pitchSelectEl.value = String(state.pitchSemitones);
       applyPitchRatioToActiveNodes();
+      autoSaveLoadedSongMeta();
     }
 
     function setDataSpeedBpmDelta(delta) {
@@ -7701,22 +7933,67 @@
       updateDataProgressMeter();
     });
 
+    let songMetaSaveTimer = null;
+    function autoSaveLoadedSongMeta() {
+      if (!state.currentSongId) return;
+      clearTimeout(songMetaSaveTimer);
+      songMetaSaveTimer = setTimeout(async () => {
+        try {
+          const song = await getSongByIdFromDB(state.currentSongId);
+          if (!song) return;
+          const cleanTitle = (state.currentSongTitle || song.title || 'Untitled').trim();
+          song.title = cleanTitle;
+          song.songBpm = state.songBpm;
+          song.trimStartSec = state.trimStartSec;
+          song.trimEndSec = state.trimEndSec;
+          song.downbeatOffsetSec = state.trimStartSec;
+          song.pitchSemitones = state.pitchSemitones || 0;
+          song.dataGainL = state.dataGainL;
+          song.dataGainR = state.dataGainR;
+          await saveSongRecordToDB(song);
+          if (state.currentFileName) {
+            await saveSettingToDB(`trim_by_file::${state.currentFileName}`, {
+              trimStartSec: state.trimStartSec,
+              trimEndSec: state.trimEndSec,
+              songBpm: state.songBpm
+            });
+          }
+          let queueChanged = false;
+          for (const item of state.setlistItems) {
+            if (item.songId === song.id) {
+              item.title = cleanTitle;
+              item.songBpm = state.songBpm;
+              item.pitchSemitones = song.pitchSemitones;
+              item.dataGainL = state.dataGainL;
+              item.dataGainR = state.dataGainR;
+              await addSetlistItemToDB(item);
+              queueChanged = true;
+            }
+          }
+          if (queueChanged) renderLiveQueuePanel();
+        } catch (_) {}
+      }, 350);
+    }
+
     songTitleInput.addEventListener('input', (e) => {
       state.currentSongTitle = e.target.value;
       if (state.dataBuffer) {
         document.getElementById('dataFileName').textContent = state.currentSongTitle.trim() || state.currentFileName || 'No Track Loaded';
       }
+      autoSaveLoadedSongMeta();
     });
     document.getElementById('songBpmInput').addEventListener('input', (e) => {
       state.songBpm = Math.max(30, Math.min(280, Number(e.target.value) || 120));
       populateDataSpeedDropdown();
       updatePlaybackRateIfPlaying();
       updateDataProgressMeter();
+      autoSaveLoadedSongMeta();
     });
     document.getElementById('offsetSecInput').addEventListener('input', (e) => {
       state.downbeatOffsetSec = Math.max(0, Number(e.target.value) || 0);
       state.trimStartSec = state.downbeatOffsetSec;
       updateDataProgressMeter();
+      autoSaveLoadedSongMeta();
     });
 
     armDataBtn.addEventListener('click', async () => {
@@ -7739,11 +8016,11 @@
 
     document.getElementById('dataGainLSlider').addEventListener('input', (e) => {
       state.dataGainL = Number(e.target.value);
-      applyDataGains(); syncAllMixerSlidersUI();
+      applyDataGains(); syncAllMixerSlidersUI(); persistConsolePreferences(); autoSaveLoadedSongMeta();
     });
     document.getElementById('dataGainRSlider').addEventListener('input', (e) => {
       state.dataGainR = Number(e.target.value);
-      applyDataGains(); syncAllMixerSlidersUI();
+      applyDataGains(); syncAllMixerSlidersUI(); persistConsolePreferences(); autoSaveLoadedSongMeta();
     });
 
     document.getElementById('playDataBtn').addEventListener('click', async () => {
@@ -7898,6 +8175,7 @@
       state.nextCueBpm = Math.max(30, Math.min(280, Math.round(Number(val) || 120)));
       if (nextCueBpmInput) nextCueBpmInput.value = state.nextCueBpm;
       updateNextCueButtonUI();
+      persistConsolePreferences();
     }
 
     if (nextCueBpmInput) {
@@ -7921,6 +8199,7 @@
       nextCueTsSelect.addEventListener('change', (e) => {
         state.nextCueTs = e.target.value || 'SAME';
         updateNextCueButtonUI();
+        persistConsolePreferences();
       });
     }
 
@@ -8091,8 +8370,9 @@
         if (audioCtx.state === 'suspended') await audioCtx.resume();
         await ensureBundledSamplesLoaded();
         if (!state.isRunning) {
-          triggerMetroSlotType('accent', audioCtx.currentTime, 1.0);
+          triggerMetroSlotType('accent', audioCtx.currentTime, state.metroAccentVol ?? 1.0);
         }
+        refreshMetroSlotUI();
       });
     });
 
@@ -8150,31 +8430,31 @@
 
     document.getElementById('setupDataLSlider').addEventListener('input', (e) => {
       state.dataGainL = Number(e.target.value);
-      applyDataGains(); syncAllMixerSlidersUI();
+      applyDataGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
     });
     document.getElementById('setupDataRSlider').addEventListener('input', (e) => {
       state.dataGainR = Number(e.target.value);
-      applyDataGains(); syncAllMixerSlidersUI();
+      applyDataGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
     });
     document.getElementById('setupMetroLSlider').addEventListener('input', (e) => {
       state.gainL = Number(e.target.value);
-      applyClickGains(); syncAllMixerSlidersUI();
+      applyClickGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
     });
     document.getElementById('setupMetroRSlider').addEventListener('input', (e) => {
       state.gainR = Number(e.target.value);
-      applyClickGains(); syncAllMixerSlidersUI();
+      applyClickGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
     });
     document.getElementById('setupPercLSlider').addEventListener('input', (e) => {
       state.percGainL = Number(e.target.value);
-      applyPercGains(); syncAllMixerSlidersUI();
+      applyPercGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
     });
     document.getElementById('setupPercRSlider').addEventListener('input', (e) => {
       state.percGainR = Number(e.target.value);
-      applyPercGains(); syncAllMixerSlidersUI();
+      applyPercGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
     });
     document.getElementById('setupSfxSlider').addEventListener('input', (e) => {
       state.sfxGain = Number(e.target.value);
-      applySfxGains(); syncAllMixerSlidersUI();
+      applySfxGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
     });
     document.getElementById('saveMasterMixerBtn').addEventListener('click', async () => {
       await persistConsolePreferences();
@@ -8307,7 +8587,16 @@
     }
 
     (async function bootApp() {
-      const prefs = await loadSettingFromDB('console_prefs_v1');
+      let idbPrefs = null;
+      let lsPrefs = null;
+      try { idbPrefs = await loadSettingFromDB('console_prefs_v1'); } catch (_) {}
+      try {
+        const rawLs = localStorage.getItem('soulciety_prefs_v1');
+        if (rawLs) lsPrefs = JSON.parse(rawLs);
+      } catch (_) {}
+      const prefs = (lsPrefs && (!idbPrefs || (lsPrefs.savedAt || 0) > (idbPrefs.savedAt || 0)))
+        ? lsPrefs
+        : (idbPrefs || lsPrefs);
       if (prefs) {
         if (typeof prefs.bpm === 'number') state.bpm = prefs.bpm;
         if (typeof prefs.beatsPerBar === 'number') state.beatsPerBar = prefs.beatsPerBar;
@@ -8329,6 +8618,7 @@
         if (typeof prefs.percVelS === 'number') state.percVelS = prefs.percVelS;
         if (typeof prefs.percVelM === 'number') state.percVelM = prefs.percVelM;
         if (typeof prefs.percVelH === 'number') state.percVelH = prefs.percVelH;
+        if (typeof prefs.percEnabled === 'boolean') state.percEnabled = prefs.percEnabled;
         if (typeof prefs.route === 'string') state.route = prefs.route;
         if (typeof prefs.gainL === 'number') state.gainL = prefs.gainL;
         if (typeof prefs.gainR === 'number') state.gainR = prefs.gainR;
@@ -8348,15 +8638,26 @@
         if (typeof prefs.tempoMapEnabled === 'boolean') state.tempoMapEnabled = prefs.tempoMapEnabled;
         if (Array.isArray(prefs.tempoMapCues)) state.tempoMapCues = prefs.tempoMapCues;
         if (typeof prefs.autoHandoff === 'boolean') state.autoHandoff = prefs.autoHandoff;
-        // Always start AUTO-NEXT OFF on every app launch for stage safety
-        state.autoChainSongs = false;
+        if (typeof prefs.autoChainSongs === 'boolean') state.autoChainSongs = prefs.autoChainSongs;
+        if (typeof prefs.nextCueBpm === 'number') state.nextCueBpm = Math.max(30, Math.min(280, Math.round(prefs.nextCueBpm)));
+        if (typeof prefs.nextCueTs === 'string') state.nextCueTs = prefs.nextCueTs;
         if (typeof prefs.sfxGain === 'number') state.sfxGain = prefs.sfxGain;
         if (typeof prefs.sfxRoute === 'string') state.sfxRoute = prefs.sfxRoute;
         if (typeof prefs.sfxFullLevel === 'boolean') state.sfxFullLevel = prefs.sfxFullLevel;
+        if (prefs.sfxBank === 'A' || prefs.sfxBank === 'B') state.sfxBank = prefs.sfxBank;
         if (typeof prefs.activePresetKey === 'string' && prefs.activePresetKey !== 'clear' && groovePresets[prefs.activePresetKey]) {
           state.activePresetKey = prefs.activePresetKey;
         }
+        if (typeof prefs.driveAutoSync === 'boolean' && typeof driveState !== 'undefined') {
+          driveState.autoCacheEnabled = prefs.driveAutoSync;
+        }
       }
+
+      percEnableBtn.classList.toggle('btn-on', state.percEnabled);
+      percEnableBtn.textContent = `PERC: ${state.percEnabled ? 'ON' : 'OFF'}`;
+      if (nextCueBpmInput) nextCueBpmInput.value = state.nextCueBpm;
+      if (nextCueTsSelect) nextCueTsSelect.value = state.nextCueTs || 'SAME';
+      updateNextCueButtonUI();
 
       autoHandoffBtn.classList.toggle('btn-on', state.autoHandoff);
       autoHandoffBtn.textContent = state.autoHandoff ? 'AUTO HANDOFF: ON' : 'AUTO HANDOFF: OFF';
@@ -8443,12 +8744,405 @@
       renderSequencerGrid();
       renderSfxPads();
       refreshVoiceCountUI();
-      loadSavedVoiceCountsFromDB().catch(() => {}).then(() => loadSavedSfxPadsFromDB()).catch(() => {});
+      loadSavedVoiceCountsFromDB().catch(() => {}).then(() => loadSavedMetroSlotsFromDB()).then(() => loadSavedSfxPadsFromDB()).catch(() => {});
       updateModeBadge();
       await refreshSavedSongsList();
       renderSetlistQueueList();
       applyStageLockUI();
+      initInstallAppPrompt();
+      initGoogleDriveLibrary();
     })();
+
+    // ===== PWA AUTOMATIC INSTALL PROMPT (iPad Safari + Chrome/Edge/Android) =====
+    let deferredInstallPrompt = null;
+    function isRunningStandalonePwa() {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    function initInstallAppPrompt() {
+      const btn = document.getElementById('installAppBtn');
+      const banner = document.getElementById('installAppBanner');
+      const goBtn = document.getElementById('installBannerGoBtn');
+      const dismissBtn = document.getElementById('installBannerDismissBtn');
+      const iosModal = document.getElementById('iosInstallBackdrop');
+      const closeIos = () => iosModal?.classList.remove('open');
+      document.getElementById('iosInstallCloseBtn')?.addEventListener('click', closeIos);
+      document.getElementById('iosInstallOkBtn')?.addEventListener('click', closeIos);
+
+      if (isRunningStandalonePwa()) return;
+
+      const showInstallUI = () => {
+        if (isRunningStandalonePwa()) return;
+        if (btn) btn.style.display = '';
+        if (banner && !sessionStorage.getItem('soulciety_install_dismissed')) {
+          banner.classList.add('show');
+        }
+      };
+
+      const triggerInstall = async () => {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          try {
+            const choice = await deferredInstallPrompt.userChoice;
+            if (choice?.outcome === 'accepted') {
+              if (banner) banner.classList.remove('show');
+              if (btn) btn.style.display = 'none';
+            }
+          } catch (_) {}
+          deferredInstallPrompt = null;
+        } else {
+          // iPad / iPhone Safari or browsers without beforeinstallprompt: show clear visual guide
+          iosModal?.classList.add('open');
+        }
+      };
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        showInstallUI();
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        if (banner) banner.classList.remove('show');
+        if (btn) btn.style.display = 'none';
+        notify('ติดตั้ง SoulCiety Stage Console เรียบร้อย ✓');
+      });
+
+      btn?.addEventListener('click', triggerInstall);
+      goBtn?.addEventListener('click', triggerInstall);
+      dismissBtn?.addEventListener('click', () => {
+        banner?.classList.remove('show');
+        try { sessionStorage.setItem('soulciety_install_dismissed', '1'); } catch (_) {}
+      });
+
+      // Automatically surface install recommendation on non-standalone devices (especially iPad Safari)
+      setTimeout(showInstallUI, 1200);
+    }
+
+    // ===== GOOGLE DRIVE AUTOMATIC DATA TRACK SYNC & OFFLINE LIBRARY =====
+    const DRIVE_SYNC_API = 'https://soulciety-drive-sync.krumum-piano.workers.dev';
+    const DRIVE_FOLDER_ID = '11r61JeYBQm9zPB-pHRdtozOrSBt7ksi0';
+
+    const driveState = {
+      files: [],
+      cachedIds: new Set(),
+      downloadingIds: new Set(),
+      syncing: false,
+      autoCacheEnabled: true,
+      bgRunning: false,
+      quotaHit: false
+    };
+
+    async function refreshDriveCachedIdSet() {
+      try {
+        const db = await openStageDatabase();
+        const keys = await new Promise((res, rej) => {
+          const tx = db.transaction('songs', 'readonly');
+          const req = tx.objectStore('songs').getAllKeys();
+          req.onsuccess = () => res(req.result || []);
+          req.onerror = () => rej(req.error);
+        });
+        driveState.cachedIds = new Set(keys.filter((k) => typeof k === 'string' && k.startsWith('gdrive_')));
+      } catch (_) {}
+    }
+
+    function updateDriveBadges() {
+      const cntEl = document.getElementById('driveCountLabel');
+      const badgeEl = document.getElementById('driveOfflineBadge');
+      const total = driveState.files.length;
+      let cachedCount = 0;
+      for (const f of driveState.files) {
+        if (driveState.cachedIds.has(`gdrive_${f.id}`)) cachedCount++;
+      }
+      if (cntEl) cntEl.textContent = String(total);
+      if (badgeEl) {
+        badgeEl.textContent = `OFFLINE ${cachedCount}/${total}`;
+        badgeEl.classList.toggle('data', total > 0 && cachedCount === total);
+      }
+    }
+
+    async function downloadDriveFileToDB(item, silent = false) {
+      const songId = `gdrive_${item.id}`;
+      const existing = await getSongByIdFromDB(songId);
+      if (existing && existing.audioData) {
+        driveState.cachedIds.add(songId);
+        return existing;
+      }
+      if (driveState.downloadingIds.has(item.id)) return null;
+      driveState.downloadingIds.add(item.id);
+      if (!silent) renderDriveLibraryList();
+
+      try {
+        // Try Worker proxy first (guaranteed CORS + virus-scan bypass), fallback to direct usercontent
+        let resp = null;
+        try {
+          resp = await fetch(`${DRIVE_SYNC_API}/download?id=${encodeURIComponent(item.id)}`);
+          if (!resp.ok) resp = null;
+        } catch (_) { resp = null; }
+        if (!resp) {
+          resp = await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(item.id)}&export=download&confirm=t`);
+        }
+        if (!resp || !resp.ok) throw new Error(`HTTP ${resp ? resp.status : 'NET'}`);
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html')) throw new Error('Drive returned HTML instead of audio');
+        const raw = await resp.arrayBuffer();
+        if (raw.byteLength < 2048) throw new Error('Audio payload too small');
+
+        const savedTrim = await loadSettingFromDB(`trim_by_file::${item.name}`);
+        const record = {
+          id: songId,
+          driveFileId: item.id,
+          title: item.title || item.name.replace(/\.[^/.]+$/, ''),
+          fileName: item.name,
+          audioData: raw,
+          songBpm: savedTrim?.songBpm || item.bpmHint || 120,
+          downbeatOffsetSec: savedTrim?.trimStartSec ?? null,
+          trimStartSec: savedTrim?.trimStartSec ?? null,
+          trimEndSec: savedTrim?.trimEndSec ?? null,
+          pitchSemitones: 0,
+          dataGainL: 1.0,
+          dataGainR: 1.0
+        };
+        await saveSongRecordToDB(record);
+        driveState.cachedIds.add(songId);
+        updateDriveBadges();
+        return record;
+      } catch (err) {
+        if (err && err.name === 'QuotaExceededError') {
+          driveState.quotaHit = true;
+          driveState.autoCacheEnabled = false;
+          const btn = document.getElementById('driveCacheAllBtn');
+          if (btn) { btn.textContent = 'AUTO-CACHE: FULL'; btn.classList.remove('btn-on'); }
+          notify('พื้นที่แคชบนอุปกรณ์เต็ม — เพลงที่โหลดไว้แล้วเล่นออฟไลน์ได้ปกติ', 6000);
+        } else if (!silent) {
+          notify(`โหลดเพลง "${item.title}" ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)`, 5000);
+        }
+        return null;
+      } finally {
+        driveState.downloadingIds.delete(item.id);
+        renderDriveLibraryList();
+      }
+    }
+
+    async function runDriveBackgroundCache() {
+      if (driveState.bgRunning || !driveState.autoCacheEnabled || driveState.quotaHit || !navigator.onLine) return;
+      driveState.bgRunning = true;
+      try {
+        for (const item of driveState.files) {
+          if (!driveState.autoCacheEnabled || driveState.quotaHit || !navigator.onLine) break;
+          if (driveState.cachedIds.has(`gdrive_${item.id}`)) continue;
+          // Pause background downloading while live audio is running to guarantee zero stage stutter
+          while ((state.isRunning || state.isDataPlaying) && driveState.autoCacheEnabled && navigator.onLine) {
+            await new Promise((r) => setTimeout(r, 1500));
+          }
+          if (!driveState.autoCacheEnabled || driveState.quotaHit || !navigator.onLine) break;
+          await downloadDriveFileToDB(item, true);
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      } finally {
+        driveState.bgRunning = false;
+      }
+    }
+
+    function renderDriveLibraryList() {
+      const el = document.getElementById('driveLibraryList');
+      if (!el) return;
+      const q = (document.getElementById('driveSearchInput')?.value || '').trim().toLowerCase();
+      el.innerHTML = '';
+
+      if (!driveState.files.length) {
+        const empty = document.createElement('div');
+        empty.className = 'dim-txt';
+        empty.style.padding = '6px';
+        empty.textContent = navigator.onLine
+          ? (driveState.syncing ? 'กำลังดึงรายชื่อเพลงจาก Google Drive...' : 'กด ↻ SYNC เพื่อดึงเพลงจาก Google Drive')
+          : 'ออฟไลน์ — ยังไม่มีแคชรายชื่อเพลง (เชื่อมต่อเน็ตครั้งแรกเพื่อซิงก์อัตโนมัติ)';
+        el.appendChild(empty);
+        updateDriveBadges();
+        return;
+      }
+
+      const filtered = q
+        ? driveState.files.filter((f) => f.title.toLowerCase().includes(q) || f.name.toLowerCase().includes(q))
+        : driveState.files;
+
+      const MAX_VISIBLE = 120;
+      const slice = filtered.slice(0, MAX_VISIBLE);
+
+      if (!slice.length) {
+        const none = document.createElement('div');
+        none.className = 'dim-txt';
+        none.style.padding = '6px';
+        none.textContent = `ไม่พบเพลงที่ตรงกับ "${q}"`;
+        el.appendChild(none);
+        return;
+      }
+
+      slice.forEach((item) => {
+        const songId = `gdrive_${item.id}`;
+        const isCached = driveState.cachedIds.has(songId);
+        const isDl = driveState.downloadingIds.has(item.id);
+
+        const row = document.createElement('div');
+        row.className = `drive-row ${isCached ? 'offline-ready' : ''}`;
+
+        const meta = document.createElement('div');
+        meta.className = 'drive-row-meta';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'drive-row-title';
+        titleEl.textContent = item.title;
+
+        const sub = document.createElement('div');
+        sub.className = 'drive-row-sub';
+        if (item.bpmHint) {
+          const b = document.createElement('span');
+          b.textContent = `${item.bpmHint} BPM`;
+          sub.appendChild(b);
+        }
+        const st = document.createElement('span');
+        st.style.fontWeight = '700';
+        if (isDl) { st.style.color = '#fbbf24'; st.textContent = '⬇ LOADING...'; }
+        else if (isCached) { st.style.color = '#4ade80'; st.textContent = '✓ OFFLINE'; }
+        else { st.style.color = '#7aa3f0'; st.textContent = '☁ DRIVE'; }
+        sub.appendChild(st);
+        meta.append(titleEl, sub);
+
+        const btns = document.createElement('div');
+        btns.style.display = 'flex';
+        btns.style.gap = '4px';
+        btns.style.flexShrink = '0';
+
+        const loadBtn = document.createElement('button');
+        loadBtn.className = 'btn-sm btn-go guard';
+        loadBtn.textContent = '▶';
+        loadBtn.title = 'Load track to deck';
+        loadBtn.addEventListener('click', async () => {
+          const rec = await downloadDriveFileToDB(item, false);
+          if (!rec) return;
+          haltDataPlaybackForLoad();
+          await recallSongById(rec.id, -1, false);
+          notify(`โหลด "${rec.title}" พร้อมเล่น ✓`);
+        });
+
+        const addQBtn = document.createElement('button');
+        addQBtn.className = 'btn-sm btn-on guard';
+        addQBtn.textContent = '+Q';
+        addQBtn.title = 'Add to Queue';
+        addQBtn.addEventListener('click', async () => {
+          const rec = await downloadDriveFileToDB(item, false);
+          if (!rec) return;
+          await addSetlistItemToDB({
+            queueId: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            songId: rec.id,
+            title: rec.title,
+            songBpm: rec.songBpm || 120,
+            pitchSemitones: 0,
+            dataGainL: 1.0,
+            dataGainR: 1.0,
+            order: state.setlistItems.length
+          });
+          state.setlistItems = await getAllSetlistItemsFromDB();
+          renderSetlistQueueList();
+          notify(`เพิ่ม "${rec.title}" เข้าคิวแล้ว ✓`);
+        });
+
+        btns.append(loadBtn, addQBtn);
+        row.append(meta, btns);
+        el.appendChild(row);
+      });
+
+      if (filtered.length > MAX_VISIBLE) {
+        const more = document.createElement('div');
+        more.className = 'dim-txt';
+        more.style.padding = '6px';
+        more.style.textAlign = 'center';
+        more.textContent = `แสดง ${MAX_VISIBLE} จาก ${filtered.length} เพลง — พิมพ์ค้นหาด้านบนเพื่อกรอง`;
+        el.appendChild(more);
+      }
+      updateDriveBadges();
+      applyStageLockUI();
+    }
+
+    async function syncDriveCatalog(forceNoCache = false) {
+      if (driveState.syncing || !navigator.onLine) return;
+      driveState.syncing = true;
+      const syncBtn = document.getElementById('driveSyncNowBtn');
+      if (syncBtn) syncBtn.textContent = '↻ SYNCING...';
+      try {
+        let data = null;
+        try {
+          const url = `${DRIVE_SYNC_API}/list?folderId=${encodeURIComponent(DRIVE_FOLDER_ID)}${forceNoCache ? '&nocache=1' : ''}`;
+          const resp = await fetch(url);
+          if (resp.ok) data = await resp.json();
+        } catch (_) { data = null; }
+        if (!data || !Array.isArray(data.files)) {
+          const fallbackResp = await fetch(`./drive-catalog.json?t=${Date.now()}`);
+          if (!fallbackResp.ok) throw new Error(`HTTP ${fallbackResp.status}`);
+          data = await fallbackResp.json();
+        }
+        if (Array.isArray(data.files)) {
+          driveState.files = data.files;
+          await saveSettingToDB('drive_catalog_v1', { syncedAt: Date.now(), files: data.files });
+          try { localStorage.setItem('soulciety_drive_catalog_v1', JSON.stringify(data.files)); } catch (_) {}
+          await refreshDriveCachedIdSet();
+          renderDriveLibraryList();
+          if (forceNoCache) notify(`ซิงก์ Google Drive สำเร็จ: พบ ${data.files.length} เพลง ✓`);
+          runDriveBackgroundCache();
+        }
+      } catch (_) {
+        if (forceNoCache) notify('ซิงก์ Google Drive ไม่สำเร็จ — ใช้รายการแคชในเครื่องแทน');
+      } finally {
+        driveState.syncing = false;
+        if (syncBtn) syncBtn.textContent = '↻ SYNC';
+        renderDriveLibraryList();
+      }
+    }
+
+    async function initGoogleDriveLibrary() {
+      const searchEl = document.getElementById('driveSearchInput');
+      searchEl?.addEventListener('input', () => renderDriveLibraryList());
+
+      document.getElementById('driveSyncNowBtn')?.addEventListener('click', () => {
+        if (!navigator.onLine) return notify('ขณะนี้ออฟไลน์ — เชื่อมต่อเน็ตเพื่อซิงก์เพลงใหม่');
+        syncDriveCatalog(true);
+      });
+
+      const cacheBtn = document.getElementById('driveCacheAllBtn');
+      if (cacheBtn) {
+        cacheBtn.classList.toggle('btn-on', driveState.autoCacheEnabled);
+        cacheBtn.textContent = driveState.autoCacheEnabled ? 'AUTO-CACHE: ON' : 'AUTO-CACHE: OFF';
+        cacheBtn.addEventListener('click', () => {
+          driveState.quotaHit = false;
+          driveState.autoCacheEnabled = !driveState.autoCacheEnabled;
+          cacheBtn.classList.toggle('btn-on', driveState.autoCacheEnabled);
+          cacheBtn.textContent = driveState.autoCacheEnabled ? 'AUTO-CACHE: ON' : 'AUTO-CACHE: OFF';
+          persistConsolePreferences();
+          if (driveState.autoCacheEnabled) runDriveBackgroundCache();
+        });
+      }
+
+      // 1. Restore cached catalog immediately so offline use works instantly
+      let savedCat = null;
+      try { savedCat = await loadSettingFromDB('drive_catalog_v1'); } catch (_) {}
+      if (savedCat && Array.isArray(savedCat.files)) {
+        driveState.files = savedCat.files;
+      } else {
+        try {
+          const ls = localStorage.getItem('soulciety_drive_catalog_v1');
+          if (ls) driveState.files = JSON.parse(ls);
+        } catch (_) {}
+      }
+      await refreshDriveCachedIdSet();
+      renderDriveLibraryList();
+
+      // 2. Automatically sync whenever online (on boot and whenever internet reconnects)
+      if (navigator.onLine) syncDriveCatalog(false);
+      window.addEventListener('online', () => {
+        notify('เชื่อมต่ออินเทอร์เน็ตแล้ว — กำลังซิงก์เพลงจาก Google Drive อัตโนมัติ');
+        syncDriveCatalog(true);
+      });
+    }
   </script>
 </body>
 </html>

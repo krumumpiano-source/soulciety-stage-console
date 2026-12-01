@@ -1,0 +1,65 @@
+name: Sync Google Drive Data Catalog
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch Google Drive folder listing
+        run: |
+          node -e '
+          const fs = require("fs");
+          const FOLDER_ID = "11r61JeYBQm9zPB-pHRdtozOrSBt7ksi0";
+          const AUDIO_EXT_RE = /\.(mp3|wav|m4a|aac|flac|aif|aiff|ogg|opus|caf|mp4)$/i;
+          const decode = (s) => s
+            .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+            .replace(/&quot;/g, "\"").replace(/&#39;/g, "\x27")
+            .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+            .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+          const parseBpm = (f) => {
+            const b = f.replace(/\.[^/.]+$/, "").trim();
+            const m = b.match(/(?:^|[\s\-_()])(\d{2,3})(?:\s*bpm)?\s*$/i);
+            if (m) { const n = Number(m[1]); if (n >= 40 && n <= 240) return n; }
+            return null;
+          };
+          (async () => {
+            const res = await fetch(`https://drive.google.com/embeddedfolderview?id=${FOLDER_ID}#list`);
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            const html = await res.text();
+            const re = /id="entry-([a-zA-Z0-9_-]+)"[\s\S]*?<div class="flip-entry-title">([^<]+)<\/div>/g;
+            const files = [], seen = new Set();
+            let m;
+            while ((m = re.exec(html)) !== null) {
+              const id = m[1], name = decode(m[2]).trim();
+              if (!id || !name || seen.has(id) || !AUDIO_EXT_RE.test(name)) continue;
+              seen.add(id);
+              files.push({ id, name, title: name.replace(/\.[^/.]+$/, "").trim() || name, bpmHint: parseBpm(name) });
+            }
+            files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+            let prevFiles = [];
+            try { prevFiles = JSON.parse(fs.readFileSync("drive-catalog.json", "utf8")).files || []; } catch (_) {}
+            if (JSON.stringify(prevFiles) === JSON.stringify(files)) {
+              console.log("No catalog changes (" + files.length + " files)");
+              return;
+            }
+            fs.writeFileSync("drive-catalog.json", JSON.stringify({ folderId: FOLDER_ID, count: files.length, updatedAt: new Date().toISOString(), files }, null, 2) + "\n");
+            console.log("Updated drive-catalog.json with " + files.length + " files");
+          })();
+          '
+      - name: Commit & push if changed
+        run: |
+          if [ -n "$(git status --porcelain drive-catalog.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add drive-catalog.json
+            git commit -m "chore: sync Google Drive data catalog"
+            git push
+          fi

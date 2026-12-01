@@ -1,8 +1,9 @@
-const CACHE_NAME = 'soulciety-stage-console-v53';
+const CACHE_NAME = 'soulciety-stage-console-v55';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './manifest.json',
+  './drive-catalog.json',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
