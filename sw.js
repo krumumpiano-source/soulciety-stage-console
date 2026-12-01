@@ -1,9 +1,12 @@
-const CACHE_NAME = 'soulciety-stage-console-v56';
-const ASSETS_TO_CACHE = [
+const CACHE_NAME = 'soulciety-stage-console-v57';
+const SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './drive-catalog.json',
+  './drive-catalog.json'
+];
+const ASSETS_TO_CACHE = [
+  ...SHELL_ASSETS,
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
@@ -67,9 +70,23 @@ const ASSETS_TO_CACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(ASSETS_TO_CACHE))
+      .then(async (cache) => {
+        // Bypass HTTP cache for app shell so iOS/iPadOS PWAs never re-cache stale HTML
+        await Promise.all(
+          ASSETS_TO_CACHE.map((url) => {
+            const isShell = SHELL_ASSETS.includes(url);
+            return cache.add(isShell ? new Request(url, { cache: 'reload' }) : url);
+          })
+        );
+      })
       .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -85,8 +102,52 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function fetchWithTimeout(request, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
+    fetch(request)
+      .then((res) => {
+        clearTimeout(timer);
+        resolve(res);
+      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
+}
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
+  const reqUrl = new URL(event.request.url);
+  const isSameOrigin = reqUrl.origin === self.location.origin;
+  const isNavigation =
+    event.request.mode === 'navigate' ||
+    (isSameOrigin && (reqUrl.pathname.endsWith('/') || reqUrl.pathname.endsWith('/index.html')));
+
+  // Network-first (with short 2.5s timeout) for HTML navigation so installed PWAs update immediately when online,
+  // while still launching instantly offline from CacheStorage.
+  if (isNavigation) {
+    event.respondWith(
+      fetchWithTimeout(new Request(event.request, { cache: 'no-cache' }), 2500)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, clone.clone());
+              cache.put('./index.html', clone);
+            });
+          }
+          return networkResponse;
+        })
+        .catch(() =>
+          caches.match(event.request, { ignoreSearch: true })
+            .then((hit) => hit || caches.match('./index.html'))
+        )
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
@@ -110,10 +171,7 @@ self.addEventListener('fetch', (event) => {
       }
       return networkFetch.then((res) => {
         if (res) return res;
-        // Only page navigations may fall back to the app shell; assets must fail honestly
-        return event.request.mode === 'navigate'
-          ? caches.match('./index.html')
-          : Response.error();
+        return Response.error();
       });
     })
   );

@@ -2305,6 +2305,7 @@
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v57)</button>
             </div>
           </div>
           <div class="dim-txt" style="font-size:0.68rem;">ซิงก์และโหลดเก็บออฟไลน์ให้อัตโนมัติทุกครั้งที่มีอินเทอร์เน็ต — กด "+ เลือกเพลงออฟไลน์" ที่หน้าแรกเพื่อหยิบใส่คิว</div>
@@ -2736,10 +2737,56 @@
       try { if (s) s.release(); } catch (_) {}
     }
 
+    let swRegistrationRef = null;
+    let swReloadScheduled = false;
+
+    async function forceCheckAppUpdate(manualTrigger = false) {
+      if (!navigator.onLine) {
+        if (manualTrigger && typeof showToast === 'function') {
+          showToast('ขณะนี้ออฟไลน์อยู่ — เชื่อมต่ออินเทอร์เน็ตเพื่ออัปเดตแอป');
+        }
+        return;
+      }
+      try {
+        if (swRegistrationRef) {
+          await swRegistrationRef.update();
+          if (swRegistrationRef.waiting) {
+            swRegistrationRef.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+        }
+        if (manualTrigger) {
+          if (typeof showToast === 'function') showToast('กำลังโหลดแอปเวอร์ชันล่าสุด...');
+          // Clear app-shell CacheStorage only (IndexedDB songs & settings remain untouched)
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+          const url = new URL(window.location.href);
+          url.searchParams.set('v', String(Date.now()));
+          window.location.replace(url.toString());
+        }
+      } catch (_) {
+        if (manualTrigger) window.location.reload();
+      }
+    }
+
     if ('serviceWorker' in navigator) {
+      const hadInitialController = Boolean(navigator.serviceWorker.controller);
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadInitialController || swReloadScheduled) return;
+        const isPlayingAudio = Boolean((typeof state !== 'undefined') && (state.isRunning || state.isDataPlaying));
+        if (!isPlayingAudio) {
+          swReloadScheduled = true;
+          window.location.reload();
+        } else if (typeof showToast === 'function') {
+          showToast('อัปเดตเวอร์ชันใหม่พร้อมแล้ว — กด "🔄 อัปเดตแอป" ในหน้า SETUP เมื่อจบเพลง');
+        }
+      });
+
       window.addEventListener('load', async () => {
         try {
-          const reg = await navigator.serviceWorker.register('./sw.js');
+          const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+          swRegistrationRef = reg;
           const badge = document.getElementById('offlineReadyBadge');
           const markReady = () => {
             if (badge) {
@@ -2749,10 +2796,30 @@
           };
           if (navigator.serviceWorker.controller || reg.active) markReady();
           navigator.serviceWorker.ready.then(markReady);
+          if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          reg.addEventListener('updatefound', () => {
+            const nw = reg.installing;
+            if (!nw) return;
+            nw.addEventListener('statechange', () => {
+              if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+                nw.postMessage({ type: 'SKIP_WAITING' });
+              }
+            });
+          });
+          if (navigator.onLine) reg.update().catch(() => {});
         } catch (_) {}
         if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
       });
+
+      window.addEventListener('online', () => {
+        if (swRegistrationRef) swRegistrationRef.update().catch(() => {});
+      });
     }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const btn = document.getElementById('checkAppUpdateBtn');
+      if (btn) btn.addEventListener('click', () => forceCheckAppUpdate(true));
+    });
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
@@ -2760,6 +2827,7 @@
         if (audioCtx && audioCtx.state !== 'running' && (state.isRunning || state.isDataPlaying)) {
           audioCtx.resume().catch(() => {});
         }
+        if (navigator.onLine && swRegistrationRef) swRegistrationRef.update().catch(() => {});
       } else {
         persistConsolePreferencesNow().catch(() => {});
       }
