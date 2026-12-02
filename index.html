@@ -2313,7 +2313,7 @@
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v63)</button>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v64)</button>
             </div>
           </div>
           <div class="dim-txt" style="font-size:0.68rem;">ซิงก์และโหลดเก็บออฟไลน์ให้อัตโนมัติทุกครั้งที่มีอินเทอร์เน็ต — กด "+ เลือกเพลงออฟไลน์" ที่หน้าแรกเพื่อหยิบใส่คิว</div>
@@ -3109,6 +3109,7 @@
       activePresetKey: 'samcha',
       bpm: 120,
       baseAnchorBpm: 120,
+      seamBridgeBpm: null,
       expressionMode: 'none',
       beatsPerBar: 4,
       beatUnit: 4,
@@ -4472,7 +4473,10 @@
     }
 
     function getQuarterNoteDurationSec() {
-      const baseQuarter = 60.0 / state.bpm;
+      const activeBpm = (Number.isFinite(state.seamBridgeBpm) && state.seamBridgeBpm >= 30)
+        ? state.seamBridgeBpm
+        : state.bpm;
+      const baseQuarter = 60.0 / activeBpm;
       if (state.beatUnit === 8) return baseQuarter * 0.5;
       if (state.beatUnit === 2) return baseQuarter * 2.0;
       if (state.beatUnit === 16) return baseQuarter * 0.25;
@@ -5881,7 +5885,8 @@
       }
     }
 
-    function applyNextCueTempoNow() {
+    function applyNextCueTempoNow(useSmoothBridge = false) {
+      const prevBpm = Math.max(30, Math.min(280, Math.round(state.bpm || 120)));
       const targetBpm = Math.max(30, Math.min(280, Math.round(state.nextCueBpm || 120)));
       if (state.nextCueTs && state.nextCueTs !== 'SAME') {
         const [beats, unit] = state.nextCueTs.split('/').map(Number);
@@ -5890,6 +5895,12 @@
           state.beatUnit = unit;
           buildBeatLeds();
         }
+      }
+      // Smooth seam bridge: average previous and target BPM for Beat 1 -> Beat 2 so faster/slower transitions glide naturally
+      if (useSmoothBridge && Math.abs(targetBpm - prevBpm) >= 4) {
+        state.seamBridgeBpm = Math.round((prevBpm + targetBpm) / 2);
+      } else {
+        state.seamBridgeBpm = null;
       }
       setBpm(targetBpm, true);
     }
@@ -5957,7 +5968,7 @@
       if (state.armNextTempoCountIn) {
         state.armNextTempoCountIn = false;
         state.countInArmedExit = false;
-        applyNextCueTempoNow();
+        applyNextCueTempoNow(true);
         state.voiceCountState = 'counting';
         state.voiceCountBeatsLeft = Math.min(4, state.beatsPerBar);
         state.nextTempoCountInActive = true;
@@ -6078,6 +6089,7 @@
         state.currentSubStep += 1;
         if (state.currentSubStep >= subCount) {
           state.currentSubStep = 0;
+          if (state.seamBridgeBpm !== null) state.seamBridgeBpm = null;
           state.currentBeat += 1;
           if (state.currentBeat >= state.beatsPerBar) {
             state.currentBeat = 0;
@@ -6169,6 +6181,7 @@
       state.voiceCountBeatsLeft = 0;
       state.armNextTempoCountIn = false;
       state.nextTempoCountInActive = false;
+      state.seamBridgeBpm = null;
       updateVoiceCountButtonUI();
       state.expressionMode = 'none';
       refreshExpressionButtonsUI();
