@@ -2690,6 +2690,119 @@
       outline: 2px solid #ffffff;
       z-index: 5;
     }
+
+    /* ===== MPC PAD LONG-PRESS EDITOR MODAL ===== */
+    #mpcPadEditorBackdrop .trim-modal {
+      width: min(760px, 95vw);
+      max-height: 92dvh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 14px;
+    }
+    .pad-ed-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    @media (max-width: 640px) {
+      .pad-ed-grid { grid-template-columns: 1fr; }
+    }
+    .pad-ed-card {
+      background: rgba(10, 13, 18, 0.72);
+      border: 1px solid #263140;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pad-ed-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pad-ed-label {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      color: #9fb0c3;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .pad-ed-val {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: #f0a13a;
+    }
+    .pad-ed-seg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      width: 100%;
+    }
+    .pad-ed-seg button {
+      min-height: 36px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 800;
+      border-radius: 8px;
+      border: 1px solid #2e3b4e;
+      background: #141a24;
+      color: #9fb0c3;
+      cursor: pointer;
+    }
+    .pad-ed-seg button.active {
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.28) 0%, rgba(14, 116, 144, 0.34) 100%);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+    .pad-ed-wave-wrap {
+      position: relative;
+      width: 100%;
+      height: 112px;
+      background: #070a0f;
+      border: 1px solid #263140;
+      border-radius: 8px;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #padEdWaveCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: ew-resize;
+    }
+    .pad-ed-wave-empty {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.78rem;
+      color: #64748b;
+      pointer-events: none;
+      text-align: center;
+      padding: 8px;
+    }
+    .pad-ed-trim-sliders {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .pad-ed-trim-box {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
     .perc-pad-meta-bar {
       display: flex;
       align-items: center;
@@ -3074,7 +3187,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.8.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.9.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -3930,7 +4043,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.8.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.9.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4103,6 +4216,99 @@ OFF</button>
     </div>
   </div>
 
+  <!-- ==================== MPC PAD LONG-PRESS EDITOR MODAL ==================== -->
+  <div id="mpcPadEditorBackdrop" class="trim-modal-backdrop" style="z-index:calc(var(--z-modal) + 6);" role="dialog" aria-modal="true" aria-label="MPC Pad Editor">
+    <div class="trim-modal">
+      <div class="trim-modal-head">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="pane-title" style="color:#f0a13a;">🎹 MPC PAD EDITOR</span>
+          <span id="padEdCodeBadge" class="tag data">A1</span>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" id="padEdTestBtn" class="btn-sm btn-on">▶ ทดสอบเสียง</button>
+          <button type="button" id="padEdSaveCloseBtn" class="btn-sm btn-on">💾 บันทึก &amp; ปิด</button>
+          <button type="button" id="padEdCloseBtn" class="btn-sm">ปิด</button>
+        </div>
+      </div>
+
+      <div class="pad-ed-grid">
+        <div class="pad-ed-card">
+          <span class="pad-ed-label">ชื่อแพด (PAD NAME)</span>
+          <input id="padEdName" type="text" maxlength="20" placeholder="ตั้งชื่อแพด..." style="width:100%;min-height:36px;padding:6px 10px;border-radius:8px;border:1px solid #2e3b4e;background:#0b0f16;color:#f8fafc;font-weight:700;" />
+        </div>
+        <div class="pad-ed-card">
+          <span class="pad-ed-label">ช่องสัญญาณออก (OUTPUT CHANNEL)</span>
+          <div class="pad-ed-seg">
+            <button type="button" id="padEdRouteL" data-pad-route="L">L ซ้าย</button>
+            <button type="button" id="padEdRouteLR" data-pad-route="LR">L+R คู่</button>
+            <button type="button" id="padEdRouteR" data-pad-route="R">R ขวา</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pad-ed-grid">
+        <div class="pad-ed-card">
+          <div class="pad-ed-row">
+            <span class="pad-ed-label">🔊 ความดังเบา (VOLUME)</span>
+            <span id="padEdLevelVal" class="pad-ed-val">100%</span>
+          </div>
+          <input id="padEdLevel" type="range" min="0" max="2" step="0.02" value="1" data-default="1" />
+        </div>
+        <div class="pad-ed-card">
+          <div class="pad-ed-row">
+            <span class="pad-ed-label">🎵 ระดับเสียงสูงต่ำ (PITCH)</span>
+            <span id="padEdTuneVal" class="pad-ed-val" style="color:#38bdf8;">0 ST</span>
+          </div>
+          <input id="padEdTune" type="range" min="-12" max="12" step="1" value="0" data-default="0" />
+        </div>
+      </div>
+
+      <div class="pad-ed-card">
+        <div class="pad-ed-row">
+          <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;">
+            <span class="pad-ed-label">📂 ไฟล์ SAMPLING</span>
+            <span id="padEdFileName" style="font-size:0.78rem;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">—</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" id="padEdLoadBtn" class="btn-sm btn-on">📂 โหลดไฟล์ Sampling</button>
+            <button type="button" id="padEdResetBtn" class="btn-sm">↺ รีเซ็ต / ล้าง</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pad-ed-card">
+        <div class="pad-ed-row">
+          <span class="pad-ed-label">✂ ทริมหัวท้าย SAMPLING (ลากเส้นเขียว/แดงบนคลื่นเสียง หรือใช้สไลด์)</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span id="padEdTrimLenVal" class="pad-ed-val" style="color:#34c7b6;">LEN 0.00s</span>
+            <button type="button" id="padEdAutoTrimBtn" class="btn-sm btn-on">✂ AUTO TRIM</button>
+            <button type="button" id="padEdResetTrimBtn" class="btn-sm">↺ FULL</button>
+          </div>
+        </div>
+        <div class="pad-ed-wave-wrap">
+          <canvas id="padEdWaveCanvas"></canvas>
+          <div id="padEdWaveEmpty" class="pad-ed-wave-empty">โหลดไฟล์ Sampling เพื่อดูคลื่นเสียงและทริมหัวท้าย</div>
+        </div>
+        <div class="pad-ed-trim-sliders">
+          <div class="pad-ed-trim-box">
+            <div class="pad-ed-row">
+              <span class="pad-ed-label" style="color:#4ade80;">IN หัว</span>
+              <span id="padEdTrimStartVal" class="pad-ed-val" style="color:#4ade80;">0.000s</span>
+            </div>
+            <input id="padEdTrimStartSlider" type="range" min="0" max="1" step="0.001" value="0" />
+          </div>
+          <div class="pad-ed-trim-box">
+            <div class="pad-ed-row">
+              <span class="pad-ed-label" style="color:#f87171;">OUT ท้าย</span>
+              <span id="padEdTrimEndVal" class="pad-ed-val" style="color:#f87171;">0.000s</span>
+            </div>
+            <input id="padEdTrimEndSlider" type="range" min="0" max="1" step="0.001" value="1" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== FULL-SCREEN PERCUSSION GROOVE STUDIO MODAL (HOLD PAD TO EDIT) ==================== -->
   <div id="percEditorModalBackdrop" class="trim-modal-backdrop" style="z-index:calc(var(--z-modal) + 5);" role="dialog" aria-modal="true" aria-label="Percussion Groove Pad Studio">
     <div class="trim-modal">
@@ -4213,7 +4419,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.8.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.9.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4232,7 +4438,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.8.0';
+    const APP_VERSION = '2.9.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -6093,14 +6299,8 @@ OFF</button>
       }
 
       if (!pad.buffer && !pad.synth) {
-        // Empty Bank B pad: open Program Edit so user can load a WAV right away
-        state.sfxSelectedPad = padIdx;
-        if (!state.sfxEditMode) {
-          state.sfxEditMode = true;
-          const editBtn = document.getElementById('sfxEditModeBtn');
-          if (editBtn) { editBtn.classList.add('btn-on'); editBtn.textContent = 'DONE'; }
-        }
-        renderSfxPads();
+        // Empty pad: open MPC Pad Editor modal right away so user can load a sample
+        if (typeof openMpcPadEditor === 'function') openMpcPadEditor(padIdx);
         return;
       }
 
@@ -6122,6 +6322,19 @@ OFF</button>
 
       const finalVel = state.sfxFullLevel ? 1.0 : Math.max(0.3, Math.min(1.0, velocity));
       const padGainAmt = Math.max(0, Math.min(2.0, (pad.level ?? 1.0) * finalVel));
+      const effRoute = (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? pad.route : (state.sfxRoute || 'L');
+      const connectPadBusToRoute = (node) => {
+        if (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') {
+          const masterScale = Math.max(0, Number(state.sfxGain ?? 0.85));
+          node.gain.setValueAtTime(padGainAmt * masterScale, now);
+          if (effRoute === 'L' || effRoute === 'LR') node.connect(limiterL);
+          if (effRoute === 'R' || effRoute === 'LR') node.connect(limiterR);
+        } else {
+          node.gain.setValueAtTime(padGainAmt, now);
+          node.connect(sfxGainNodeL);
+          node.connect(sfxGainNodeR);
+        }
+      };
 
       if (pad.buffer) {
         const src = audioCtx.createBufferSource();
@@ -6129,24 +6342,32 @@ OFF</button>
         const rate = Math.pow(2, (pad.tune || 0) / 12);
         src.playbackRate.setValueAtTime(rate, now);
         const isLoop = pad.mode === 'loop';
+        const bufDur = Math.max(0.01, pad.buffer.duration || 0.01);
+        const tStart = Math.max(0, Math.min(bufDur - 0.01, Number(pad.trimStart) || 0));
+        const tEnd = (Number(pad.trimEnd) > tStart + 0.01) ? Math.min(bufDur, Number(pad.trimEnd)) : bufDur;
+        const playDur = Math.max(0.01, tEnd - tStart);
         src.loop = isLoop;
+        if (isLoop) {
+          src.loopStart = tStart;
+          src.loopEnd = tEnd;
+        }
 
         const voiceGain = audioCtx.createGain();
-        voiceGain.gain.setValueAtTime(padGainAmt, now);
         src.connect(voiceGain);
-        voiceGain.connect(sfxGainNodeL);
-        voiceGain.connect(sfxGainNodeR);
+        connectPadBusToRoute(voiceGain);
 
-        registerSfxNode(src, padIdx, pad.muteGrp || 0, voiceGain, pad.buffer.duration / rate, isLoop);
-        src.start(now);
+        registerSfxNode(src, padIdx, pad.muteGrp || 0, voiceGain, playDur / rate, isLoop);
+        if (isLoop) {
+          src.start(now, tStart);
+        } else {
+          src.start(now, tStart, playDur);
+        }
         return;
       }
 
-      // Built-in stage synth SFX fallbacks (routed through a per-pad bus so level/mute-group/hold all work)
+      // Built-in stage synth SFX fallbacks (routed through a per-pad bus so level/mute-group/hold/route all work)
       const synthBus = audioCtx.createGain();
-      synthBus.gain.setValueAtTime(padGainAmt, now);
-      synthBus.connect(sfxGainNodeL);
-      synthBus.connect(sfxGainNodeR);
+      connectPadBusToRoute(synthBus);
       const scheduleBusCleanup = (sec) => setTimeout(() => { try { synthBus.disconnect(); } catch (_) {} }, Math.ceil(sec * 1000) + 150);
       if (pad.synth === 'airhorn') {
         [392, 493.88, 587.33, 783.99].forEach((freq) => {
@@ -9840,6 +10061,9 @@ OFF</button>
         level: pad.level ?? 1.0,
         tune: pad.tune || 0,
         color: pad.color || 'amber',
+        route: pad.route || '',
+        trimStart: Number(pad.trimStart) || 0,
+        trimEnd: Number(pad.trimEnd) || 0,
         audioData
       });
     }
@@ -9926,12 +10150,13 @@ OFF</button>
         num.textContent = pad.code;
 
         const modeTag = pad.mode === 'hold' ? 'HOLD' : (pad.mode === 'loop' ? 'LOOP' : '1-SHOT');
-        const grpTag = pad.muteGrp > 0 ? `·M${pad.muteGrp}` : '';
+        const routeTag = (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? ` · ${pad.route}` : '';
+        const tuneTag = (pad.tune && Number(pad.tune) !== 0) ? ` · ${Number(pad.tune) > 0 ? '+' : ''}${pad.tune}ST` : '';
         const lvlPct = Math.round((pad.level ?? 1.0) * 100);
         const lvlTag = lvlPct !== 100 ? ` · ${lvlPct}%` : '';
         const meta = document.createElement('span');
         meta.className = 'sfx-pad-meta';
-        meta.textContent = isEmpty ? 'EMPTY' : `${modeTag}${grpTag}${lvlTag}`;
+        meta.textContent = isEmpty ? 'HOLD/TAP' : `${modeTag}${routeTag}${tuneTag}${lvlTag}`;
         top.append(num, meta);
 
         const title = document.createElement('div');
@@ -9960,6 +10185,27 @@ OFF</button>
               triggerSfxPad(idx, Math.max(0.3, Math.min(1, touchVel + jitter)));
             }, periodMs);
             sfxRepeatTimers.set(e.pointerId, timer);
+          } else if (padRef && (padRef.buffer || padRef.synth)) {
+            // Long-press any MPC Pad to open full Pad Editor Modal (name, volume, L/R channel, pitch, load sample, manual+auto trim)
+            const holdDelay = padRef.mode === 'hold' ? 850 : 520;
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const holdTimer = setTimeout(() => {
+              sfxHoldEditTimers.delete(e.pointerId);
+              if (!sfxHeld.has(e.pointerId)) return;
+              sfxHeld.delete(e.pointerId);
+              stopSfxPadVoices(idx, 0.02);
+              if (typeof openMpcPadEditor === 'function') openMpcPadEditor(idx);
+            }, holdDelay);
+            sfxHoldEditTimers.set(e.pointerId, { timer: holdTimer, startX, startY });
+          }
+        });
+        el.addEventListener('pointermove', (e) => {
+          const rec = sfxHoldEditTimers.get(e.pointerId);
+          if (!rec) return;
+          if (Math.hypot(e.clientX - rec.startX, e.clientY - rec.startY) > 16) {
+            clearTimeout(rec.timer);
+            sfxHoldEditTimers.delete(e.pointerId);
           }
         });
 
@@ -9981,6 +10227,9 @@ OFF</button>
         if (saved.level !== undefined) sfxPads[i].level = Number(saved.level);
         if (saved.tune !== undefined) sfxPads[i].tune = Number(saved.tune) || 0;
         if (saved.color) sfxPads[i].color = saved.color;
+        if (saved.route !== undefined) sfxPads[i].route = saved.route || '';
+        if (saved.trimStart !== undefined) sfxPads[i].trimStart = Number(saved.trimStart) || 0;
+        if (saved.trimEnd !== undefined) sfxPads[i].trimEnd = Number(saved.trimEnd) || 0;
         if (saved.audioData) {
           try {
             await initAudioGraph();
@@ -10004,9 +10253,12 @@ OFF</button>
         sfxPads[idx].buffer = decoded;
         sfxPads[idx].fileName = file.name;
         sfxPads[idx].name = file.name.replace(/\.[^/.]+$/, '').slice(0, 18).toUpperCase();
+        sfxPads[idx].trimStart = 0;
+        sfxPads[idx].trimEnd = Number(decoded.duration.toFixed(3));
         if (sfxPads[idx].color === 'steel') sfxPads[idx].color = 'cyan';
         await persistSfxPadToDB(idx, raw.slice(0));
         renderSfxPads();
+        if (typeof refreshMpcPadEditorUI === 'function' && mpcPadEditorIdx === idx) refreshMpcPadEditorUI();
       } catch (_) {
         notify(`ไม่สามารถถอดรหัสไฟล์เสียง "${file.name}" ได้`, 5000);
       }
@@ -10183,8 +10435,14 @@ OFF</button>
 
     document.getElementById('sfxStopAllBtn').addEventListener('click', () => { sfxHeld.clear(); stopAllSfx(); });
 
+    const sfxHoldEditTimers = new Map(); // pointerId -> { timer, startX, startY }
+
     // Window-level release per pointerId so multi-touch HOLD pads release independently
     const releaseHeldSfxPointer = (e) => {
+      if (sfxHoldEditTimers.has(e.pointerId)) {
+        clearTimeout(sfxHoldEditTimers.get(e.pointerId).timer);
+        sfxHoldEditTimers.delete(e.pointerId);
+      }
       if (sfxRepeatTimers.has(e.pointerId)) { clearInterval(sfxRepeatTimers.get(e.pointerId)); sfxRepeatTimers.delete(e.pointerId); }
       if (!sfxHeld.has(e.pointerId)) return;
       const padIdx = sfxHeld.get(e.pointerId);
@@ -10203,6 +10461,350 @@ OFF</button>
       syncAllMixerSlidersUI();
       persistConsolePreferences();
     });
+
+    // ==================== MPC PAD LONG-PRESS EDITOR MODAL CONTROLLER ====================
+    let mpcPadEditorIdx = -1;
+    let padEdWaveDragMode = null; // 'start' | 'end' | null
+
+    function drawPadEditorWaveform(pad) {
+      const canvas = document.getElementById('padEdWaveCanvas');
+      const emptyEl = document.getElementById('padEdWaveEmpty');
+      if (!canvas) return;
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      const w = Math.max(240, canvas.clientWidth || 560);
+      const h = Math.max(80, canvas.clientHeight || 112);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.fillStyle = '#070a0f';
+      ctx.fillRect(0, 0, w, h);
+
+      // Center zero line
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+
+      if (!pad || !pad.buffer) {
+        if (emptyEl) emptyEl.style.display = 'flex';
+        ctx.restore();
+        return;
+      }
+      if (emptyEl) emptyEl.style.display = 'none';
+
+      const buf = pad.buffer;
+      const dur = Math.max(0.01, buf.duration);
+      const ch0 = buf.getChannelData(0);
+      const ch1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
+      const samplesPerPx = Math.max(1, Math.floor(ch0.length / w));
+
+      const tStart = Math.max(0, Math.min(dur - 0.01, Number(pad.trimStart) || 0));
+      const tEnd = (Number(pad.trimEnd) > tStart + 0.01) ? Math.min(dur, Number(pad.trimEnd)) : dur;
+      const startX = (tStart / dur) * w;
+      const endX = (tEnd / dur) * w;
+
+      // Draw waveform bars
+      for (let x = 0; x < w; x++) {
+        const s0 = Math.floor((x / w) * ch0.length);
+        const s1 = Math.min(ch0.length, s0 + samplesPerPx);
+        let peak = 0;
+        const step = Math.max(1, Math.floor((s1 - s0) / 32));
+        for (let i = s0; i < s1; i += step) {
+          let v = Math.abs(ch0[i]);
+          if (ch1) v = Math.max(v, Math.abs(ch1[i]));
+          if (v > peak) peak = v;
+        }
+        const barH = Math.max(1.5, peak * (h * 0.88));
+        const inRegion = x >= startX && x <= endX;
+        ctx.fillStyle = inRegion ? '#38bdf8' : 'rgba(100, 116, 139, 0.35)';
+        ctx.fillRect(x, (h - barH) / 2, 1.2, barH);
+      }
+
+      // Shaded trimmed-out areas
+      ctx.fillStyle = 'rgba(2, 6, 14, 0.58)';
+      if (startX > 0) ctx.fillRect(0, 0, startX, h);
+      if (endX < w) ctx.fillRect(endX, 0, w - endX, h);
+
+      // IN (Head) marker - green
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(startX, 0); ctx.lineTo(startX, h); ctx.stroke();
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(Math.max(0, Math.min(w - 28, startX)), 0, 28, 16);
+      ctx.fillStyle = '#052e16';
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText('IN', Math.max(4, Math.min(w - 22, startX + 6)), 12);
+
+      // OUT (Tail) marker - red
+      ctx.strokeStyle = '#f87171';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(endX, 0); ctx.lineTo(endX, h); ctx.stroke();
+      ctx.fillStyle = '#f87171';
+      ctx.fillRect(Math.max(0, Math.min(w - 32, endX - 32)), h - 16, 32, 16);
+      ctx.fillStyle = '#450a0a';
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText('OUT', Math.max(4, Math.min(w - 28, endX - 28)), h - 4);
+
+      ctx.restore();
+    }
+
+    function refreshMpcPadEditorUI() {
+      if (mpcPadEditorIdx < 0 || !sfxPads[mpcPadEditorIdx]) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      document.getElementById('padEdCodeBadge').textContent = `PAD ${pad.code}`;
+      document.getElementById('padEdName').value = pad.name || '';
+
+      const effRoute = (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? pad.route : (state.sfxRoute || 'L');
+      ['L', 'LR', 'R'].forEach((r) => {
+        const b = document.getElementById(`padEdRoute${r}`);
+        if (b) b.classList.toggle('active', effRoute === r);
+      });
+
+      const lvl = pad.level ?? 1.0;
+      document.getElementById('padEdLevel').value = lvl;
+      document.getElementById('padEdLevelVal').textContent = `${Math.round(lvl * 100)}%`;
+
+      const tune = Number(pad.tune || 0);
+      document.getElementById('padEdTune').value = tune;
+      document.getElementById('padEdTuneVal').textContent = `${tune > 0 ? '+' : ''}${tune} ST`;
+
+      const hasBuf = Boolean(pad.buffer);
+      const dur = hasBuf ? Math.max(0.01, pad.buffer.duration) : 0;
+      document.getElementById('padEdFileName').textContent = hasBuf
+        ? `${pad.fileName || 'Custom Sample'} (${dur.toFixed(2)}s)`
+        : (pad.synth ? `Built-in Synth (${pad.synth}) — โหลดไฟล์เสียงมาแทนที่ได้` : 'ยังไม่มีไฟล์เสียง (กดโหลดไฟล์ Sampling)');
+      document.getElementById('padEdResetBtn').textContent = pad.bundledUrl ? '↺ คืนค่าเริ่มต้น' : '🗑 ล้างแพด';
+
+      const sSlider = document.getElementById('padEdTrimStartSlider');
+      const eSlider = document.getElementById('padEdTrimEndSlider');
+      const autoBtn = document.getElementById('padEdAutoTrimBtn');
+      const fullBtn = document.getElementById('padEdResetTrimBtn');
+
+      if (hasBuf) {
+        const tStart = Math.max(0, Math.min(dur - 0.01, Number(pad.trimStart) || 0));
+        const tEnd = (Number(pad.trimEnd) > tStart + 0.01) ? Math.min(dur, Number(pad.trimEnd)) : dur;
+        pad.trimStart = Number(tStart.toFixed(3));
+        pad.trimEnd = Number(tEnd.toFixed(3));
+
+        sSlider.disabled = false; eSlider.disabled = false;
+        autoBtn.disabled = false; fullBtn.disabled = false;
+        sSlider.max = dur.toFixed(3); eSlider.max = dur.toFixed(3);
+        sSlider.value = pad.trimStart; eSlider.value = pad.trimEnd;
+        document.getElementById('padEdTrimStartVal').textContent = `${pad.trimStart.toFixed(3)}s`;
+        document.getElementById('padEdTrimEndVal').textContent = `${pad.trimEnd.toFixed(3)}s`;
+        document.getElementById('padEdTrimLenVal').textContent = `LEN ${Math.max(0.01, pad.trimEnd - pad.trimStart).toFixed(2)}s`;
+      } else {
+        sSlider.disabled = true; eSlider.disabled = true;
+        autoBtn.disabled = true; fullBtn.disabled = true;
+        sSlider.max = 1; eSlider.max = 1; sSlider.value = 0; eSlider.value = 1;
+        document.getElementById('padEdTrimStartVal').textContent = '0.000s';
+        document.getElementById('padEdTrimEndVal').textContent = '0.000s';
+        document.getElementById('padEdTrimLenVal').textContent = 'NO SAMPLE';
+      }
+
+      requestAnimationFrame(() => drawPadEditorWaveform(pad));
+    }
+
+    function openMpcPadEditor(idx) {
+      if (idx < 0 || !sfxPads[idx]) return;
+      mpcPadEditorIdx = idx;
+      state.sfxSelectedPad = idx;
+      const bd = document.getElementById('mpcPadEditorBackdrop');
+      if (bd) bd.classList.add('open');
+      refreshMpcPadEditorUI();
+    }
+
+    function closeMpcPadEditor() {
+      const bd = document.getElementById('mpcPadEditorBackdrop');
+      if (bd) bd.classList.remove('open');
+      mpcPadEditorIdx = -1;
+      renderSfxPads();
+    }
+
+    document.getElementById('padEdCloseBtn').addEventListener('click', closeMpcPadEditor);
+    document.getElementById('padEdSaveCloseBtn').addEventListener('click', async () => {
+      if (mpcPadEditorIdx >= 0) {
+        await persistSfxPadToDB(mpcPadEditorIdx);
+        notify(`บันทึก PAD ${sfxPads[mpcPadEditorIdx].code} แล้ว ✓`, 2000);
+      }
+      closeMpcPadEditor();
+    });
+    document.getElementById('mpcPadEditorBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'mpcPadEditorBackdrop') closeMpcPadEditor();
+    });
+
+    document.getElementById('padEdTestBtn').addEventListener('click', () => {
+      if (mpcPadEditorIdx >= 0) triggerSfxPad(mpcPadEditorIdx, 1.0);
+    });
+
+    document.getElementById('padEdName').addEventListener('input', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      sfxPads[mpcPadEditorIdx].name = e.target.value.slice(0, 20);
+      renderSfxPads();
+    });
+    document.getElementById('padEdName').addEventListener('change', async () => {
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+
+    ['L', 'LR', 'R'].forEach((r) => {
+      document.getElementById(`padEdRoute${r}`).addEventListener('click', async () => {
+        if (mpcPadEditorIdx < 0) return;
+        sfxPads[mpcPadEditorIdx].route = r;
+        refreshMpcPadEditorUI();
+        renderSfxPads();
+        await persistSfxPadToDB(mpcPadEditorIdx);
+      });
+    });
+
+    document.getElementById('padEdLevel').addEventListener('input', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      const v = Number(e.target.value);
+      sfxPads[mpcPadEditorIdx].level = v;
+      document.getElementById('padEdLevelVal').textContent = `${Math.round(v * 100)}%`;
+      renderSfxPads();
+    });
+    document.getElementById('padEdLevel').addEventListener('change', async () => {
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+
+    document.getElementById('padEdTune').addEventListener('input', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      const v = Number(e.target.value) || 0;
+      sfxPads[mpcPadEditorIdx].tune = v;
+      document.getElementById('padEdTuneVal').textContent = `${v > 0 ? '+' : ''}${v} ST`;
+      renderSfxPads();
+    });
+    document.getElementById('padEdTune').addEventListener('change', async () => {
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+
+    document.getElementById('padEdLoadBtn').addEventListener('click', () => {
+      if (mpcPadEditorIdx < 0) return;
+      pendingSfxPadIdx = mpcPadEditorIdx;
+      const inp = document.getElementById('sfxFileInput');
+      inp.value = '';
+      inp.click();
+    });
+
+    document.getElementById('padEdResetBtn').addEventListener('click', async () => {
+      if (mpcPadEditorIdx < 0) return;
+      const idx = mpcPadEditorIdx;
+      const pad = sfxPads[idx];
+      const def = SFX_DEFAULT_PADS[idx];
+      pad.buffer = pad.bundledBuffer || null;
+      pad.fileName = pad.bundledBuffer ? 'bundled' : '';
+      pad.name = def.name;
+      pad.level = def.level ?? 1.0;
+      pad.tune = def.tune || 0;
+      pad.route = '';
+      pad.trimStart = 0;
+      pad.trimEnd = pad.buffer ? Number(pad.buffer.duration.toFixed(3)) : 0;
+      await persistSfxPadToDB(idx, null);
+      refreshMpcPadEditorUI();
+      renderSfxPads();
+      notify(`รีเซ็ต PAD ${pad.code} แล้ว`, 2000);
+    });
+
+    function updatePadTrimValues(newStart, newEnd, persist = false) {
+      if (mpcPadEditorIdx < 0) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      if (!pad || !pad.buffer) return;
+      const dur = Math.max(0.02, pad.buffer.duration);
+      const minGap = Math.min(0.02, dur * 0.25);
+      let s = Math.max(0, Math.min(dur - minGap, Number(newStart) || 0));
+      let e = Math.max(s + minGap, Math.min(dur, Number(newEnd) || dur));
+      pad.trimStart = Number(s.toFixed(3));
+      pad.trimEnd = Number(e.toFixed(3));
+      document.getElementById('padEdTrimStartSlider').value = pad.trimStart;
+      document.getElementById('padEdTrimEndSlider').value = pad.trimEnd;
+      document.getElementById('padEdTrimStartVal').textContent = `${pad.trimStart.toFixed(3)}s`;
+      document.getElementById('padEdTrimEndVal').textContent = `${pad.trimEnd.toFixed(3)}s`;
+      document.getElementById('padEdTrimLenVal').textContent = `LEN ${(pad.trimEnd - pad.trimStart).toFixed(2)}s`;
+      drawPadEditorWaveform(pad);
+      if (persist) persistSfxPadToDB(mpcPadEditorIdx);
+    }
+
+    document.getElementById('padEdTrimStartSlider').addEventListener('input', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      updatePadTrimValues(Number(e.target.value), pad.trimEnd || pad.buffer?.duration || 1, false);
+    });
+    document.getElementById('padEdTrimStartSlider').addEventListener('change', async () => {
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+
+    document.getElementById('padEdTrimEndSlider').addEventListener('input', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      updatePadTrimValues(pad.trimStart || 0, Number(e.target.value), false);
+    });
+    document.getElementById('padEdTrimEndSlider').addEventListener('change', async () => {
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+
+    document.getElementById('padEdAutoTrimBtn').addEventListener('click', async () => {
+      if (mpcPadEditorIdx < 0) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      if (!pad || !pad.buffer) return;
+      const auto = detectTightWaveformTrim(pad.buffer);
+      updatePadTrimValues(auto.startSec, auto.endSec, true);
+      notify(`✂ AUTO TRIM: ${auto.startSec.toFixed(3)}s – ${auto.endSec.toFixed(3)}s`, 2200);
+    });
+
+    document.getElementById('padEdResetTrimBtn').addEventListener('click', async () => {
+      if (mpcPadEditorIdx < 0) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      if (!pad || !pad.buffer) return;
+      updatePadTrimValues(0, pad.buffer.duration, true);
+    });
+
+    // Touch/Mouse drag directly on Pad Waveform Canvas to adjust IN / OUT handles
+    const padEdWaveCanvas = document.getElementById('padEdWaveCanvas');
+    const applyPadWavePointer = (clientX) => {
+      if (mpcPadEditorIdx < 0 || !padEdWaveDragMode) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      if (!pad || !pad.buffer) return;
+      const rect = padEdWaveCanvas.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      const sec = ratio * pad.buffer.duration;
+      if (padEdWaveDragMode === 'start') {
+        updatePadTrimValues(sec, pad.trimEnd || pad.buffer.duration, false);
+      } else {
+        updatePadTrimValues(pad.trimStart || 0, sec, false);
+      }
+    };
+    padEdWaveCanvas.addEventListener('pointerdown', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      if (!pad || !pad.buffer) return;
+      e.preventDefault();
+      try { padEdWaveCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      const rect = padEdWaveCanvas.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      const dur = Math.max(0.01, pad.buffer.duration);
+      const startRatio = (Number(pad.trimStart) || 0) / dur;
+      const endRatio = ((Number(pad.trimEnd) || dur) / dur);
+      padEdWaveDragMode = Math.abs(ratio - startRatio) <= Math.abs(ratio - endRatio) ? 'start' : 'end';
+      applyPadWavePointer(e.clientX);
+    });
+    padEdWaveCanvas.addEventListener('pointermove', (e) => {
+      if (!padEdWaveDragMode) return;
+      e.preventDefault();
+      applyPadWavePointer(e.clientX);
+    });
+    const finishPadWaveDrag = async () => {
+      if (!padEdWaveDragMode) return;
+      padEdWaveDragMode = null;
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    };
+    padEdWaveCanvas.addEventListener('pointerup', finishPadWaveDrag);
+    padEdWaveCanvas.addEventListener('pointercancel', finishPadWaveDrag);
 
     document.getElementById('saveSongToDbBtn').addEventListener('click', async () => {
       if (!state.currentAudioArrayBuffer) return notify('SELECT AUDIO FIRST');
