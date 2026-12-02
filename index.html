@@ -1302,6 +1302,12 @@
       background: #241c11;
     }
 
+    .live-queue-row.loaded {
+      border-color: #2c6294;
+      border-left: 3px solid #60a5fa;
+      background: #131c28;
+    }
+
     .live-queue-meta {
       min-width: 0;
       display: flex;
@@ -2307,7 +2313,7 @@
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v62)</button>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v63)</button>
             </div>
           </div>
           <div class="dim-txt" style="font-size:0.68rem;">ซิงก์และโหลดเก็บออฟไลน์ให้อัตโนมัติทุกครั้งที่มีอินเทอร์เน็ต — กด "+ เลือกเพลงออฟไลน์" ที่หน้าแรกเพื่อหยิบใส่คิว</div>
@@ -3108,6 +3114,7 @@
       beatUnit: 4,
       subdivision: 1,
       subdivisionPattern: 'quarter',
+      pendingSubdivisionPattern: null,
       accentBeat1: true,
       metroSoundKit: 1,
       metroAccentVol: 1.0,
@@ -5783,6 +5790,9 @@
 
     function triggerMetroSlotType(slotType, time, gainScale = 1.0) {
       if (!audioCtx) return;
+      const safeTime = Math.max(audioCtx.currentTime, Number.isFinite(time) ? time : audioCtx.currentTime);
+      const safeScale = Math.max(0, Number.isFinite(gainScale) ? gainScale : 1.0);
+      if (safeScale <= 0.0001) return;
       const customBuf = metroSampleSlots[slotType]?.buffer;
       const bundledBuf = bundledMetroKits[state.metroSoundKit]?.[slotType];
       const activeBuf = customBuf || bundledBuf;
@@ -5790,11 +5800,11 @@
         const src = audioCtx.createBufferSource();
         src.buffer = activeBuf;
         const g = audioCtx.createGain();
-        g.gain.setValueAtTime(gainScale, time);
+        g.gain.setValueAtTime(safeScale, safeTime);
         src.connect(g);
         g.connect(clickGainL);
         g.connect(clickGainR);
-        src.start(time);
+        src.start(safeTime);
         return;
       }
 
@@ -5806,13 +5816,13 @@
       const osc = audioCtx.createOscillator();
       const env = audioCtx.createGain();
       osc.type = slotType === 'accent' ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(freq, time);
-      osc.frequency.exponentialRampToValueAtTime(freq * 0.55, time + duration);
-      env.gain.setValueAtTime(0.0001, time);
-      env.gain.linearRampToValueAtTime(peakGain * gainScale, time + 0.002);
-      env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+      osc.frequency.setValueAtTime(freq, safeTime);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.55, safeTime + duration);
+      env.gain.setValueAtTime(0.0001, safeTime);
+      env.gain.linearRampToValueAtTime(Math.max(0.0002, peakGain * safeScale), safeTime + 0.002);
+      env.gain.exponentialRampToValueAtTime(0.0001, safeTime + duration);
       osc.connect(env); env.connect(clickGainL); env.connect(clickGainR);
-      osc.start(time); osc.stop(time + duration + 0.01);
+      osc.start(safeTime); osc.stop(safeTime + duration + 0.01);
     }
 
     function refreshVoiceCountUI() {
@@ -6027,8 +6037,29 @@
         }
       }
 
-      while (!state.isDataPlaying && state.nextNoteTime < audioCtx.currentTime + SCHEDULE_AHEAD_SEC) {
-        scheduleMetronomeNote(state.currentBeat, state.currentSubStep, state.nextNoteTime);
+      // Self-heal metronome clock if audioCtx jumped ahead (e.g. tab resume or brief hiccup)
+      if (!Number.isFinite(state.nextNoteTime) || state.nextNoteTime < audioCtx.currentTime - 1.0) {
+        state.nextNoteTime = audioCtx.currentTime + 0.02;
+        state.currentSubStep = 0;
+      }
+
+      let safetySteps = 0;
+      while (!state.isDataPlaying && state.nextNoteTime < audioCtx.currentTime + SCHEDULE_AHEAD_SEC && safetySteps < 16) {
+        safetySteps += 1;
+        // Apply queued subdivision switch cleanly at the exact main-beat boundary (zero phase shift!)
+        if (state.currentSubStep === 0 && state.pendingSubdivisionPattern && SUBDIVISION_PATTERNS[state.pendingSubdivisionPattern]) {
+          state.subdivisionPattern = state.pendingSubdivisionPattern;
+          state.subdivision = SUBDIVISION_PATTERNS[state.subdivisionPattern].durations.length;
+          state.pendingSubdivisionPattern = null;
+          applySubdivisionPatternUI();
+        }
+
+        const subCount = Math.max(1, getActiveSubPattern().durations.length);
+        if (state.currentSubStep >= subCount || state.currentSubStep < 0) state.currentSubStep = 0;
+
+        try {
+          scheduleMetronomeNote(state.currentBeat, state.currentSubStep, state.nextNoteTime);
+        } catch (_) {}
         if (state.isDataPlaying) break;
 
         // Musical ending Ritardando (1-2 bars deceleration) & responsive Accelerando per main beat
@@ -6042,8 +6073,8 @@
           }
         }
 
-        const subCount = getActiveSubPattern().durations.length;
-        state.nextNoteTime += getStepDurationSec(state.currentSubStep);
+        const stepDur = getStepDurationSec(state.currentSubStep);
+        state.nextNoteTime += (Number.isFinite(stepDur) && stepDur > 0.015) ? stepDur : 0.05;
         state.currentSubStep += 1;
         if (state.currentSubStep >= subCount) {
           state.currentSubStep = 0;
@@ -6060,11 +6091,14 @@
       const percHorizon = (state.percRate >= 1 && state.currentBeat === 0 && state.currentSubStep === 0)
         ? Math.min(horizon, state.nextNoteTime - 0.0005)
         : horizon;
-      while (!state.isDataPlaying && state.rightView === 'percussion' && state.percPlaying && state.nextSeqStepTime < percHorizon) {
+      let percSafety = 0;
+      while (!state.isDataPlaying && (state.rightView === 'percussion' || state.rightView === 'setup') && state.percPlaying && state.nextSeqStepTime < percHorizon && percSafety < 24) {
+        percSafety += 1;
         const totalSteps = getPercTotalSteps();
         const curIdx = state.seqStepIndex % totalSteps;
-        schedulePercussionStep(curIdx, state.nextSeqStepTime);
-        state.nextSeqStepTime += getSixteenthDurationSec(curIdx);
+        try { schedulePercussionStep(curIdx, state.nextSeqStepTime); } catch (_) {}
+        const seqDur = getSixteenthDurationSec(curIdx);
+        state.nextSeqStepTime += (Number.isFinite(seqDur) && seqDur > 0.01) ? seqDur : 0.05;
         state.seqStepIndex = (curIdx + 1) % totalSteps;
       }
       flushUiQueues();
@@ -6957,7 +6991,7 @@
         const isPreloaded = state.preloadedNextSong && state.preloadedNextSong.setlistIdx === idx;
 
         const row = document.createElement('div');
-        row.className = `live-queue-row ${isCurrent && state.isDataPlaying ? 'playing' : ''} ${isCued ? 'cued' : ''}`;
+        row.className = `live-queue-row ${isCurrent && state.isDataPlaying ? 'playing' : (isCurrent ? 'loaded' : '')} ${isCued ? 'cued' : ''}`;
         row.draggable = !state.stageLocked && window.matchMedia('(pointer: fine)').matches;
         row.dataset.idx = idx;
 
@@ -6991,6 +7025,7 @@
         leftWrap.style.alignItems = 'center';
         leftWrap.style.gap = '6px';
         leftWrap.style.minWidth = '0';
+        leftWrap.style.flex = '1';
 
         const grip = document.createElement('span');
         grip.className = 'drag-grip';
@@ -6999,10 +7034,29 @@
 
         const meta = document.createElement('div');
         meta.className = 'live-queue-meta';
+        meta.style.flex = '1';
+        meta.style.cursor = 'pointer';
+        meta.title = 'แตะชื่อเพลงเพื่อโหลดดู Waveform';
+        meta.addEventListener('click', async () => {
+          if (state.isDataPlaying) {
+            if (isCurrent) {
+              updateDataProgressMeter();
+            } else {
+              notify('กำลังเล่นเพลงอยู่ — กด CUE เพื่อคิวต่อ หรือหยุดเพลงก่อนเพื่อโหลดดู Wave');
+            }
+            return;
+          }
+          const ok = await recallSongById(entry.songId, idx, false);
+          if (ok) {
+            updateDataProgressMeter();
+            notify(`โหลด "${entry.title}" แสดง Waveform แล้ว ✓`);
+          }
+        });
         let pillText = '';
         let pillColor = '';
         if (isCurrent && state.isDataPlaying) { pillText = '● PLAYING'; pillColor = '#4ade80'; }
         else if (isCued) { pillText = '→ CUED BEAT 1'; pillColor = '#fbbf24'; }
+        else if (isCurrent) { pillText = '● LOADED'; pillColor = '#60a5fa'; }
         else if (isPreloaded && state.autoChainSongs) { pillText = 'NEXT READY ✓'; pillColor = '#60a5fa'; }
 
         const titleEl = document.createElement('div');
@@ -8485,12 +8539,13 @@
     }, { once: true });
 
     function applySubdivisionPatternUI() {
-      const pat = getActiveSubPattern();
-      state.subdivision = pat.durations.length;
+      const displayKey = state.pendingSubdivisionPattern || state.subdivisionPattern;
+      const pat = SUBDIVISION_PATTERNS[displayKey] || getActiveSubPattern();
+      state.subdivision = getActiveSubPattern().durations.length;
       const lbl = document.getElementById('subLabel');
       if (lbl) lbl.textContent = pat.name;
       document.querySelectorAll('#subPresets button').forEach((b) => {
-        b.classList.toggle('btn-on', b.dataset.subPattern === state.subdivisionPattern);
+        b.classList.toggle('btn-on', b.dataset.subPattern === displayKey);
       });
     }
 
@@ -8498,9 +8553,15 @@
       btn.addEventListener('click', () => {
         const key = btn.dataset.subPattern;
         if (!SUBDIVISION_PATTERNS[key]) return;
-        state.subdivisionPattern = key;
-        state.subdivision = SUBDIVISION_PATTERNS[key].durations.length;
-        state.currentSubStep = 0;
+        // If running mid-beat, defer switch to exact next main beat so main tempo never drifts or freezes
+        if (state.isRunning && !state.isDataPlaying && state.currentSubStep !== 0) {
+          state.pendingSubdivisionPattern = key;
+        } else {
+          state.pendingSubdivisionPattern = null;
+          state.subdivisionPattern = key;
+          state.subdivision = SUBDIVISION_PATTERNS[key].durations.length;
+          state.currentSubStep = 0;
+        }
         applySubdivisionPatternUI();
         persistConsolePreferences();
       });
@@ -9019,6 +9080,24 @@
       }).catch(() => {});
     }
 
+    async function ensureSongInQueue(song) {
+      const existingIdx = state.setlistItems.findIndex((i) => i.songId === song.id);
+      if (existingIdx >= 0) return existingIdx;
+      await addSetlistItemToDB({
+        queueId: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        songId: song.id,
+        title: song.title,
+        songBpm: song.songBpm || 120,
+        pitchSemitones: 0,
+        dataGainL: 1.0,
+        dataGainR: 1.0,
+        order: state.setlistItems.length
+      });
+      state.setlistItems = await getAllSetlistItemsFromDB();
+      renderSetlistQueueList();
+      return state.setlistItems.findIndex((i) => i.songId === song.id);
+    }
+
     function renderOfflinePickerList() {
       const listEl = document.getElementById('offlinePickerList');
       const badgeEl = document.getElementById('offlinePickerCountBadge');
@@ -9084,18 +9163,10 @@
         addBtn.className = 'btn-sm btn-on';
         addBtn.textContent = '+ คิว';
         addBtn.addEventListener('click', async () => {
-          await addSetlistItemToDB({
-            queueId: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            songId: song.id,
-            title: song.title,
-            songBpm: song.songBpm || 120,
-            pitchSemitones: 0,
-            dataGainL: 1.0,
-            dataGainR: 1.0,
-            order: state.setlistItems.length
-          });
-          state.setlistItems = await getAllSetlistItemsFromDB();
-          renderSetlistQueueList();
+          const qIdx = await ensureSongInQueue(song);
+          if (!state.dataBuffer && !state.isDataPlaying && qIdx >= 0) {
+            await recallSongById(song.id, qIdx, false);
+          }
           renderOfflinePickerList();
           notify(`เพิ่ม "${song.title}" เข้าคิวแล้ว ✓`);
         });
@@ -9105,9 +9176,10 @@
         loadBtn.textContent = '▶ โหลด';
         loadBtn.addEventListener('click', async () => {
           haltDataPlaybackForLoad();
-          await recallSongById(song.id, -1, false);
+          const qIdx = await ensureSongInQueue(song);
+          await recallSongById(song.id, qIdx, false);
           document.getElementById('offlinePickerBackdrop')?.classList.remove('open');
-          notify(`โหลด "${song.title}" พร้อมเล่น ✓`);
+          notify(`โหลด "${song.title}" ลงคิวและแสดง Waveform แล้ว ✓`);
         });
 
         btns.append(addBtn, loadBtn);
@@ -9310,8 +9382,9 @@
           const rec = await downloadDriveFileToDB(item, false);
           if (!rec) return;
           haltDataPlaybackForLoad();
-          await recallSongById(rec.id, -1, false);
-          notify(`โหลด "${rec.title}" พร้อมเล่น ✓`);
+          const qIdx = await ensureSongInQueue(rec);
+          await recallSongById(rec.id, qIdx, false);
+          notify(`โหลด "${rec.title}" ลงคิวพร้อมเล่น ✓`);
         });
 
         const addQBtn = document.createElement('button');
