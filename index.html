@@ -2590,7 +2590,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.7.1</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.8.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -2743,8 +2743,8 @@
 
       <div class="section data-output-sec">
         <div class="section-head" style="gap:6px;flex-wrap:wrap;">
-          <span class="section-label">DATA OUTPUT (L / R MIXER)</span>
-          <button id="resetDataGain100Btn" class="btn-sm guard">L/R 100%</button>
+          <span class="section-label">DATA OUTPUT (L / R · 2× TAP RESET)</span>
+          <button id="resetDataGain100Btn" class="btn-sm guard" style="display:none;">L/R 100%</button>
         </div>
         <div class="lr-pair">
           <div class="lr-box">
@@ -3269,7 +3269,7 @@ OFF</button>
             <div class="section-head">
               <span class="section-label">METRONOME VOICE LEVELS</span>
               <div style="display:flex;gap:4px;">
-                <button type="button" id="resetMetroLevelsBtn" class="btn-sm guard">RESET</button>
+                <button type="button" id="resetMetroLevelsBtn" class="btn-sm guard" style="display:none;">RESET</button>
                 <button type="button" id="saveMetroLevelsBtn" class="btn-sm btn-on guard">SAVE LEVELS</button>
               </div>
             </div>
@@ -3299,7 +3299,7 @@ OFF</button>
             <div class="section-head">
               <span class="section-label">PERCUSSION VELOCITY LAYERS (GLOBAL S / M / H)</span>
               <div style="display:flex;gap:4px;">
-                <button type="button" id="resetPercLayersBtn" class="btn-sm guard">RESET</button>
+                <button type="button" id="resetPercLayersBtn" class="btn-sm guard" style="display:none;">RESET</button>
                 <button type="button" id="savePercLayersBtn" class="btn-sm btn-on guard">SAVE LAYERS</button>
               </div>
             </div>
@@ -3469,7 +3469,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v1.7.1</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v1.8.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3644,7 +3644,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v1.7.1</span>
+          <span id="updateModalVerBadge" class="tag data">v1.8.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -3663,7 +3663,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.7.1';
+    const APP_VERSION = '1.8.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -10308,6 +10308,8 @@ OFF</button>
       const track = document.getElementById('bpmVerticalFader');
       if (!track) return;
       let dragging = false;
+      let lastTapTs = 0;
+      let lastTapY = 0;
       const updateFromPointer = (clientY) => {
         const rect = track.getBoundingClientRect();
         const pad = 16;
@@ -10320,6 +10322,18 @@ OFF</button>
       };
       track.addEventListener('pointerdown', (e) => {
         if (state.stageLocked) return;
+        const nowTs = performance.now();
+        if ((nowTs - lastTapTs) < 340 && Math.abs(e.clientY - lastTapY) < 28) {
+          lastTapTs = 0;
+          dragging = false;
+          track.classList.remove('dragging');
+          syncVerticalBpmFaderUI(120);
+          requestBpmChange(120);
+          if (typeof notify === 'function') notify('รีเซ็ตความเร็วเมโทรนอมเป็น 120 BPM', 1800);
+          return;
+        }
+        lastTapTs = nowTs;
+        lastTapY = e.clientY;
         dragging = true;
         track.classList.add('dragging');
         track.setPointerCapture(e.pointerId);
@@ -10337,6 +10351,37 @@ OFF</button>
       track.addEventListener('pointerup', endDrag);
       track.addEventListener('pointercancel', endDrag);
       syncVerticalBpmFaderUI(state.bpm || 120);
+    })();
+
+    // Universal double-tap / double-click reset to default value for all range sliders
+    (function initUniversalSliderDoubleTapReset() {
+      const tapState = new WeakMap();
+      function resetRangeToDefault(el) {
+        if (!el || el.disabled) return;
+        const defVal = el.dataset.defaultValue !== undefined ? el.dataset.defaultValue : el.defaultValue;
+        if (defVal === undefined || defVal === '') return;
+        el.value = defVal;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      document.addEventListener('pointerdown', (e) => {
+        const el = e.target;
+        if (!el || el.tagName !== 'INPUT' || el.type !== 'range' || el.disabled) return;
+        const nowTs = performance.now();
+        const prev = tapState.get(el);
+        if (prev && (nowTs - prev.ts) < 340 && Math.abs(e.clientX - prev.x) < 28 && Math.abs(e.clientY - prev.y) < 28) {
+          e.preventDefault();
+          tapState.delete(el);
+          resetRangeToDefault(el);
+          return;
+        }
+        tapState.set(el, { ts: nowTs, x: e.clientX, y: e.clientY });
+      }, true);
+      document.addEventListener('dblclick', (e) => {
+        const el = e.target;
+        if (!el || el.tagName !== 'INPUT' || el.type !== 'range' || el.disabled) return;
+        resetRangeToDefault(el);
+      });
     })();
     document.querySelectorAll('[data-bpm-delta]').forEach((b) => b.addEventListener('click', () => requestBpmChange((state.pendingBpm || state.bpm) + Number(b.dataset.bpmDelta))));
 
