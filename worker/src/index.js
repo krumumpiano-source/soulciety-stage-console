@@ -4,18 +4,49 @@ const VALID_ID_RE = /^[a-zA-Z0-9_-]{10,80}$/;
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Range'
+  'Access-Control-Allow-Headers': 'Content-Type, Range',
+  'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges, ETag'
 };
 
 function decodeHtmlEntities(str) {
   return str
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+    .replace(/&#(\d+);/g, (_, n) => {
+      const cp = Number(n);
+      return cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => {
+      const cp = parseInt(h, 16);
+      return cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&amp;/g, '&');
+}
+
+function parseDriveEntries(html) {
+  const files = [];
+  const seen = new Set();
+  const chunks = html.split('id="entry-');
+  for (let i = 1; i < chunks.length; i++) {
+    const chunk = chunks[i];
+    const idMatch = chunk.match(/^([a-zA-Z0-9_-]+)"/);
+    const titleMatch = chunk.match(/<div class="flip-entry-title">([^<]+)<\/div>/);
+    if (!idMatch || !titleMatch) continue;
+    const id = idMatch[1];
+    const name = decodeHtmlEntities(titleMatch[1]).trim();
+    if (!id || !name || seen.has(id)) continue;
+    if (!AUDIO_EXT_RE.test(name)) continue;
+    seen.add(id);
+    files.push({
+      id,
+      name,
+      title: name.replace(/\.[^/.]+$/, '').trim() || name,
+      bpmHint: parseBpmHint(name)
+    });
+  }
+  return files;
 }
 
 function parseBpmHint(fileName) {
@@ -55,6 +86,12 @@ export default {
       if (!VALID_ID_RE.test(folderId)) {
         return jsonResponse({ error: 'Invalid folderId' }, 400);
       }
+      if (env.ALLOWED_FOLDER_IDS) {
+        const allowed = new Set(String(env.ALLOWED_FOLDER_IDS).split(',').map((s) => s.trim()).filter(Boolean));
+        if (allowed.size && !allowed.has(folderId)) {
+          return jsonResponse({ error: 'Folder not permitted' }, 403);
+        }
+      }
 
       try {
         const embedUrl = `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(folderId)}#list`;
@@ -65,23 +102,7 @@ export default {
           return jsonResponse({ error: `Drive folder fetch failed (${upstream.status})` }, 502);
         }
         const html = await upstream.text();
-        const entryRe = /id="entry-([a-zA-Z0-9_-]+)"[\s\S]*?<div class="flip-entry-title">([^<]+)<\/div>/g;
-        const files = [];
-        const seen = new Set();
-        let m;
-        while ((m = entryRe.exec(html)) !== null) {
-          const id = m[1];
-          const name = decodeHtmlEntities(m[2]).trim();
-          if (!id || !name || seen.has(id)) continue;
-          if (!AUDIO_EXT_RE.test(name)) continue;
-          seen.add(id);
-          files.push({
-            id,
-            name,
-            title: name.replace(/\.[^/.]+$/, '').trim() || name,
-            bpmHint: parseBpmHint(name)
-          });
-        }
+        const files = parseDriveEntries(html);
         files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
         const noCache = url.searchParams.get('nocache') === '1';
         return jsonResponse({
@@ -103,7 +124,8 @@ export default {
 
       try {
         const dlUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
-        const reqHeaders = { 'User-Agent': 'Mozilla/5.0 (compatible; SoulCietyStageConsole/1.0)' };
+        const baseHeaders = { 'User-Agent': 'Mozilla/5.0 (compatible; SoulCietyStageConsole/1.0)' };
+        const reqHeaders = { ...baseHeaders };
         const range = request.headers.get('Range');
         if (range) reqHeaders['Range'] = range;
 
@@ -115,8 +137,12 @@ export default {
 
         // Handle Google Drive virus-scan confirmation page for large files (>100MB)
         const ct = (upstream.headers.get('content-type') || '').toLowerCase();
-        if (upstream.ok && ct.includes('text/html')) {
-          const html = await upstream.text();
+        if ((upstream.ok || upstream.status === 206) && ct.includes('text/html')) {
+          // Always fetch full confirmation page via GET without Range so HEAD/Range never miss uuid
+          const confirmPageResp = (request.method === 'HEAD' || range)
+            ? await fetch(dlUrl, { method: 'GET', headers: baseHeaders, redirect: 'follow' })
+            : upstream;
+          const html = await confirmPageResp.text();
           const uuidMatch = html.match(/name="uuid"\s+value="([^"]+)"/);
           if (uuidMatch) {
             const confirmedUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t&uuid=${encodeURIComponent(uuidMatch[1])}`;
@@ -131,7 +157,8 @@ export default {
         }
 
         if (!upstream.ok && upstream.status !== 206) {
-          return jsonResponse({ error: `Drive download failed (${upstream.status})` }, upstream.status);
+          const safeStatus = (upstream.status >= 400 && upstream.status <= 599) ? upstream.status : 502;
+          return jsonResponse({ error: `Drive download failed (${upstream.status})` }, safeStatus);
         }
 
         const outHeaders = new Headers(CORS_HEADERS);

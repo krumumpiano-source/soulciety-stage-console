@@ -20,10 +20,11 @@ jobs:
           const FOLDER_ID = "11r61JeYBQm9zPB-pHRdtozOrSBt7ksi0";
           const AUDIO_EXT_RE = /\.(mp3|wav|m4a|aac|flac|aif|aiff|ogg|opus|caf|mp4)$/i;
           const decode = (s) => s
-            .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+            .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
             .replace(/&quot;/g, "\"").replace(/&#39;/g, "\x27")
-            .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-            .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+            .replace(/&#(\d+);/g, (_, n) => { const c = Number(n); return c >= 0 && c <= 0x10FFFF ? String.fromCodePoint(c) : ""; })
+            .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => { const c = parseInt(h, 16); return c >= 0 && c <= 0x10FFFF ? String.fromCodePoint(c) : ""; })
+            .replace(/&amp;/g, "&");
           const parseBpm = (f) => {
             const b = f.replace(/\.[^/.]+$/, "").trim();
             const m = b.match(/(?:^|[\s\-_()])(\d{2,3})(?:\s*bpm)?\s*$/i);
@@ -34,14 +35,19 @@ jobs:
             const res = await fetch(`https://drive.google.com/embeddedfolderview?id=${FOLDER_ID}#list`);
             if (!res.ok) throw new Error("HTTP " + res.status);
             const html = await res.text();
-            const re = /id="entry-([a-zA-Z0-9_-]+)"[\s\S]*?<div class="flip-entry-title">([^<]+)<\/div>/g;
             const files = [], seen = new Set();
-            let m;
-            while ((m = re.exec(html)) !== null) {
-              const id = m[1], name = decode(m[2]).trim();
+            const chunks = html.split("id=\"entry-");
+            for (let i = 1; i < chunks.length; i++) {
+              const idM = chunks[i].match(/^([a-zA-Z0-9_-]+)"/);
+              const titleM = chunks[i].match(/<div class="flip-entry-title">([^<]+)<\/div>/);
+              if (!idM || !titleM) continue;
+              const id = idM[1], name = decode(titleM[1]).trim();
               if (!id || !name || seen.has(id) || !AUDIO_EXT_RE.test(name)) continue;
               seen.add(id);
               files.push({ id, name, title: name.replace(/\.[^/.]+$/, "").trim() || name, bpmHint: parseBpm(name) });
+            }
+            if (files.length === 0) {
+              throw new Error("Drive returned 0 audio files; aborting to prevent catalog wipe");
             }
             files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
             let prevFiles = [];

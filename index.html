@@ -1851,6 +1851,44 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition: none !important; }
     }
+
+    /* ===== IPAD LAYOUT: ONE SCREEN, NO PAGE SCROLL, KEY CONTROLS ON TOP ===== */
+    html, body { height: 100dvh; overflow: hidden; }
+    body { display: flex; flex-direction: column; }
+    .split-console {
+      flex: 1 1 auto;
+      min-height: 0;
+      height: auto;
+      overflow: hidden;
+      grid-template-rows: minmax(0, 1fr);
+    }
+    @media (max-width: 900px) {
+      .split-console { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+    }
+    .pane {
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    /* Left pane: play/cue + queue (song picker) right under now-playing */
+    .pane-data > * { order: 5; }
+    .pane-data > .pane-head { order: 0; }
+    .pane-data > .section:first-of-type { order: 1; }
+    .pane-data > .data-transport-grid { order: 2; }
+    .pane-data > .data-row-arm { order: 3; }
+    .pane-data > .data-queue-sec { order: 4; }
+    .pane-data .live-queue-list { max-height: 34dvh; }
+    .pane-data .data-transport-grid .btn-hero { min-height: 64px; }
+    /* Right pane: metronome play/count/beat1/tap on top, then BPM */
+    .clock-sec { display: flex; flex-direction: column; gap: 8px; }
+    .clock-sec > .transport-grid { order: 0; }
+    .clock-sec > .clock-hero { order: 1; }
+    .clock-sec > #bpmSlider { order: 2; }
+    .clock-sec > #beatLeds { order: 3; }
+    .clock-sec > .next-cue-bar { order: 4; }
+    .clock-sec > .bpm-keypad-box { order: 5; }
+    .clock-sec .transport-grid .btn-hero { min-height: 64px; }
   </style>
 </head>
 <body>
@@ -1884,7 +1922,7 @@
 
   <main class="split-console">
     <!-- ==================== LEFT PANE: DATA TRACK ==================== -->
-    <section class="pane" aria-label="Data Track Player">
+    <section class="pane pane-data" aria-label="Data Track Player">
       <div class="pane-head">
         <h2 class="pane-title" style="margin:0;">DATA TRACK</h2>
         <div style="display:flex;gap:5px;align-items:center;">
@@ -1953,7 +1991,7 @@
         <button id="cueTrimStartBtn" class="btn-hero btn-arm guard" title="djay Pro CUE: หยุดและกรอกลับไปจุดเริ่มเพลงตามมาร์คตัดหัว (IN) ทันที">⏮ CUE (START)</button>
       </div>
 
-      <div class="row-3">
+      <div class="row-3 data-row-arm">
         <button id="armDataBtn" class="btn-arm guard" aria-pressed="false">ARM NEXT BAR</button>
         <button id="nextSetlistBtn" class="btn-next guard">NEXT SONG</button>
         <button id="autoHandoffBtn" class="btn-on guard" aria-pressed="true">AUTO HANDOFF: ON</button>
@@ -2040,7 +2078,7 @@
         </div>
       </div>
 
-      <div class="section">
+      <div class="section data-queue-sec">
         <div class="section-head">
           <span class="section-label">QUEUE (<span id="setlistCountLabel">0</span>)</span>
           <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
@@ -2071,7 +2109,7 @@
       </div>
 
       <!-- ===== MASTER CLOCK (Always Visible) ===== -->
-      <div class="section">
+      <div class="section clock-sec">
         <div class="clock-hero">
           <div class="bpm-wrap">
             <div id="bpmDisplay" class="bpm-big guard" role="button" tabindex="0" aria-label="Current BPM, press Enter or click to open BPM keypad" title="Tap or press Enter to open BPM Keypad">120</div>
@@ -2312,14 +2350,16 @@
             </div>
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="sfxFullLevelBtn" class="btn-sm btn-on guard" aria-pressed="true" title="MPC Full Level: ON = 100% velocity, OFF = touch-position velocity">FULL LVL</button>
+              <button type="button" id="sfxRepeatBtn" class="btn-sm guard" aria-pressed="false" title="MPC Note Repeat: hold a 1-shot pad to retrigger it at the selected rate at the current BPM">NOTE REPEAT</button>
+              <select id="sfxRepeatRate" class="guard" aria-label="Note Repeat Rate" style="font-size:11px;"><option value="2">1/8</option><option value="4" selected>1/16</option><option value="8">1/32</option><option value="6">1/16T</option></select>
               <button type="button" id="sfxRouteBtn" class="btn-sm guard">OUT: L</button>
               <button type="button" id="sfxEditModeBtn" class="btn-sm guard" aria-pressed="false">PROG EDIT</button>
               <button type="button" id="sfxStopAllBtn" class="btn-sm btn-panic">■ STOP ALL</button>
             </div>
           </div>
           <div class="lr-box">
-            <div class="lr-head"><span class="l-txt">MASTER SFX LEVEL</span><span id="sfxGainVal">100%</span></div>
-            <input id="sfxGainSlider" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="Master SFX Pad Level" />
+            <div class="lr-head"><span class="l-txt">MASTER SFX LEVEL</span><span id="sfxGainVal">85%</span></div>
+            <input id="sfxGainSlider" type="range" min="0" max="1.5" step="0.05" value="0.85" aria-label="Master SFX Pad Level" />
           </div>
           <div id="sfxPadGrid" class="sfx-grid"></div>
           <div id="mpcEditPanel" class="mpc-edit-panel">
@@ -2564,8 +2604,8 @@
             </div>
           </div>
           <div class="lr-box">
-            <div class="lr-head"><span class="l-txt">SFX VOLUME</span><span id="setupSfxVal">100%</span></div>
-            <input id="setupSfxSlider" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="Master Mixer SFX Volume" />
+            <div class="lr-head"><span class="l-txt">SFX VOLUME</span><span id="setupSfxVal">85%</span></div>
+            <input id="setupSfxSlider" type="range" min="0" max="1.5" step="0.05" value="0.85" aria-label="Master Mixer SFX Volume" />
           </div>
         </div>
 
@@ -2622,18 +2662,26 @@
           </div>
           <div class="row-3">
             <div class="lr-box">
-              <div class="lr-head"><span style="color:#4f8de0;">SOFT (S)</span><span id="percVelSVal">52%</span></div>
-              <input id="percVelSSlider" type="range" min="0" max="1.5" step="0.02" value="0.52" aria-label="Percussion Soft Velocity Level" />
+              <div class="lr-head"><span style="color:#4f8de0;">SOFT (S)</span><span id="percVelSVal">72%</span></div>
+              <input id="percVelSSlider" type="range" min="0" max="1.5" step="0.02" value="0.72" aria-label="Percussion Soft Velocity Level" />
             </div>
             <div class="lr-box">
-              <div class="lr-head"><span style="color:#34c771;">MEDIUM (M)</span><span id="percVelMVal">84%</span></div>
-              <input id="percVelMSlider" type="range" min="0" max="1.5" step="0.02" value="0.84" aria-label="Percussion Medium Velocity Level" />
+              <div class="lr-head"><span style="color:#34c771;">MEDIUM (M)</span><span id="percVelMVal">90%</span></div>
+              <input id="percVelMSlider" type="range" min="0" max="1.5" step="0.02" value="0.9" aria-label="Percussion Medium Velocity Level" />
             </div>
             <div class="lr-box">
-              <div class="lr-head"><span style="color:#f08843;">HARD (H)</span><span id="percVelHVal">112%</span></div>
-              <input id="percVelHSlider" type="range" min="0" max="1.5" step="0.02" value="1.12" aria-label="Percussion Hard Velocity Level" />
+              <div class="lr-head"><span style="color:#f08843;">HARD (H)</span><span id="percVelHVal">100%</span></div>
+              <input id="percVelHSlider" type="range" min="0" max="1.5" step="0.02" value="1" aria-label="Percussion Hard Velocity Level" />
             </div>
           </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head">
+            <span class="section-label">PERCUSSION HUMANIZE (TIMING)</span>
+            <span id="percHumanVal">3 ms</span>
+          </div>
+          <input id="percHumanSlider" type="range" min="0" max="12" step="1" value="3" aria-label="Percussion Humanize Timing Milliseconds" />
         </div>
 
         <div class="section">
@@ -3403,9 +3451,9 @@
       metroBeatVol: 1.0,
       metroSubVol: 1.0,
       voiceCountVol: 1.0,
-      percVelS: 0.52,
-      percVelM: 0.84,
-      percVelH: 1.12,
+      percVelS: 0.72,
+      percVelM: 0.90,
+      percVelH: 1.0,
       voiceCountState: 'idle',
       voiceCountBeatsLeft: 0,
       nextCueBpm: 120,
@@ -3466,7 +3514,7 @@
       autoChainSongs: false,
       preloadedNextSong: null,
       queuedManualNextSong: null,
-      sfxGain: 1.0,
+      sfxGain: 0.85,
       sfxRoute: 'L',
       sfxEditMode: false,
       sfxBank: 'A',
@@ -3497,6 +3545,7 @@
     const sfxPads = SFX_DEFAULT_PADS.map((p) => ({ ...p, buffer: null, bundledBuffer: null }));
     let pendingSfxPadIdx = null;
     const sfxHeld = new Map(); // pointerId -> padIdx for true multi-touch HOLD support
+    const sfxRepeatTimers = new Map(); // pointerId -> Note Repeat interval
     const activeSfxVoices = new Set();
     let sfxProgressRafId = null;
 
@@ -4210,11 +4259,11 @@
         // Independent L & R mono limiters so heavy Percussion on L never ducks/alters Metronome click on R
         const makeMonoLimiter = () => {
           const c = audioCtx.createDynamicsCompressor();
-          c.threshold.setValueAtTime(-1.5, audioCtx.currentTime);
-          c.knee.setValueAtTime(3, audioCtx.currentTime);
-          c.ratio.setValueAtTime(12, audioCtx.currentTime);
-          c.attack.setValueAtTime(0.002, audioCtx.currentTime);
-          c.release.setValueAtTime(0.08, audioCtx.currentTime);
+          c.threshold.setValueAtTime(-2.5, audioCtx.currentTime);
+          c.knee.setValueAtTime(6, audioCtx.currentTime);
+          c.ratio.setValueAtTime(8, audioCtx.currentTime);
+          c.attack.setValueAtTime(0.003, audioCtx.currentTime);
+          c.release.setValueAtTime(0.16, audioCtx.currentTime);
           return c;
         };
         const limiterL = makeMonoLimiter();
@@ -4796,68 +4845,135 @@
       activeChingVoices.clear();
     }
 
-    function triggerPercussionLayer(inst, layerLevel, time) {
+    // ===== MPC-style velocity engine =====
+    // Step level 1/2/3 = soft/medium/hard base velocity; values >= 4 are treated as raw MIDI velocity (4..127).
+    const PERC_LEVEL_VEL = { 1: 38, 2: 82, 3: 116 };
+    const PERC_LAYER_CENTER = { 1: 30, 2: 80, 3: 122 };
+    // Choke groups: playing this instrument cuts the listed instruments' ringing voices
+    const PERC_CHOKES = {
+      chub: ['ching', 'chab'], ching: ['ching'], chab: ['chab'],
+      conga_hi_m: ['conga_hi'], conga_lo_m: ['conga_lo'], bongo_hi_m: ['bongo_hi'], bongo_lo_m: ['bongo_lo'],
+      conga_hi: ['conga_hi_m'], conga_lo: ['conga_lo_m'], bongo_hi: ['bongo_hi_m'], bongo_lo: ['bongo_lo_m']
+    };
+    const percActiveVoices = new Map(); // inst.id -> Set of { src, gain }
+    const percHandToggle = {};          // inst.id -> alternating hand (L/R) flag
+
+    function chokePercVoices(ids, time) {
+      ids.forEach((id) => {
+        const set = percActiveVoices.get(id);
+        if (!set) return;
+        set.forEach((v) => {
+          try {
+            v.gain.gain.cancelScheduledValues(time);
+            v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), time);
+            v.gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.014);
+            v.src.stop(time + 0.02);
+          } catch (_) {}
+        });
+        set.clear();
+      });
+    }
+
+    // Continuous velocity -> layer weights (equal-power crossfade between neighbouring sample layers)
+    function percLayerWeights(v) {
+      const c = PERC_LAYER_CENTER;
+      if (v <= c[1]) return [[1, 1]];
+      if (v >= c[3]) return [[3, 1]];
+      const [a, b, lo, hi] = v < c[2] ? [1, 2, c[1], c[2]] : [2, 3, c[2], c[3]];
+      const x = (v - lo) / (hi - lo);
+      return [[a, Math.cos(x * Math.PI / 2)], [b, Math.sin(x * Math.PI / 2)]];
+    }
+
+    function percVelTrim(v) {
+      const s = state.percVelS ?? 0.72, m = state.percVelM ?? 0.9, h = state.percVelH ?? 1;
+      const c = PERC_LAYER_CENTER;
+      if (v <= c[1]) return s * (0.6 + 0.4 * Math.max(0, v) / c[1]);
+      if (v >= c[3]) return h;
+      if (v < c[2]) return s + (m - s) * (v - c[1]) / (c[2] - c[1]);
+      return m + (h - m) * (v - c[2]) / (c[3] - c[2]);
+    }
+
+    function triggerPercussionLayer(inst, layerLevel, time, rawVel = null) {
       if (!audioCtx || !state.percEnabled || layerLevel <= 0) return;
       if (state.isDataPlaying) return;
 
-      // Chub (closed ching) immediately chokes any ringing Ching (open ching)
-      if (inst.id === 'chub') {
-        chokeActiveChingVoices(time);
-      }
+      // Choke groups (hi-hat style): e.g. CHUB closes CHING/CHAB, CHAB re-hit cuts previous CHAB, mute tones cut open tones
+      const chokeIds = PERC_CHOKES[inst.id];
+      if (chokeIds) chokePercVoices(chokeIds, time);
 
-      const customBuffer = inst.buffers[layerLevel];
-      if (customBuffer) {
-        const src = audioCtx.createBufferSource();
-        src.buffer = customBuffer;
-        // Subtle natural pitch humanization on hand drums to prevent robotic repetition
-        if (inst.id.startsWith('conga') || inst.id.startsWith('bongo')) {
-          src.detune.setValueAtTime((Math.random() - 0.5) * 14, time);
-        }
-        const gainNode = audioCtx.createGain();
-        const velCurve = layerLevel === 1
-          ? (state.percVelS ?? 0.52)
-          : layerLevel === 2
-            ? (state.percVelM ?? 0.84)
-            : (state.percVelH ?? 1.12);
-        const instVol = inst.gain ?? 1.0;
-        const microDyn = 0.96 + Math.random() * 0.08;
-        gainNode.gain.setValueAtTime(velCurve * instVol * microDyn, time);
-        src.connect(gainNode);
-        gainNode.connect(percGainNodeL);
-        gainNode.connect(percGainNodeR);
+      // 1. Continuous velocity (1..127) with human scatter - wider for soft touches
+      const baseVel = rawVel != null ? rawVel : (layerLevel >= 4 ? Math.min(127, layerLevel) : (PERC_LEVEL_VEL[layerLevel] || 82));
+      const scatter = baseVel < 55 ? 14 : baseVel < 100 ? 9 : 5;
+      const vel = Math.max(1, Math.min(127, baseVel + (Math.random() * 2 - 1) * scatter));
+      const vn = vel / 127;
 
-        if (inst.id === 'ching') {
-          const voice = { src, gain: gainNode };
-          activeChingVoices.add(voice);
-          src.onended = () => {
-            activeChingVoices.delete(voice);
-            try { src.disconnect(); gainNode.disconnect(); } catch (_) {}
-          };
-        } else {
-          src.onended = () => {
-            try { src.disconnect(); gainNode.disconnect(); } catch (_) {}
-          };
-        }
+      // 2. Alternating-hand feel (no alternate samples exist, so L/R hand differ subtly in tone/level)
+      percHandToggle[inst.id] = !percHandToggle[inst.id];
+      const hand = percHandToggle[inst.id] ? 1 : -1;
+      const handGain = 1 + hand * 0.025;
+      const handCents = hand * 5;
+      const tuneCents = inst.tune || 0; // per-instrument tuning (cents)
 
-        src.start(time);
+      const trim = percVelTrim(vel);
+      const instVol = inst.gain ?? 1.0;
+      const cutoff = 1500 + Math.pow(vn, 1.6) * 17500;
+
+      const weights = percLayerWeights(vel).filter(([lvl]) => inst.buffers[lvl]);
+      if (!weights.length) {
+        // Minimal synth fallback while WAVs finish decoding
+        const velScale = 0.15 + 0.85 * vn;
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime((inst.id.includes('lo') ? 140 : 420) * Math.pow(2, tuneCents / 1200), time);
+        osc.frequency.exponentialRampToValueAtTime(80, time + 0.12);
+        env.gain.setValueAtTime(0.001, time);
+        env.gain.linearRampToValueAtTime(0.4 * velScale, time + 0.004);
+        env.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
+        osc.connect(env); env.connect(percGainNodeL); env.connect(percGainNodeR);
+        osc.onended = () => { try { osc.disconnect(); env.disconnect(); } catch (_) {} };
+        osc.start(time); osc.stop(time + 0.13);
         return;
       }
+      // If the crossfaded layers share one buffer (ching/chab/gong) play it once
+      let plan = weights;
+      if (plan.length === 2 && inst.buffers[plan[0][0]] === inst.buffers[plan[1][0]]) plan = [[plan[0][0], 1]];
 
-      // Minimal synth fallback while WAVs finish decoding
-      const velScale = layerLevel === 1 ? 0.35 : layerLevel === 2 ? 0.72 : 1.0;
-      const osc = audioCtx.createOscillator();
-      const env = audioCtx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(inst.id.includes('lo') ? 140 : 420, time);
-      osc.frequency.exponentialRampToValueAtTime(80, time + 0.12);
-      env.gain.setValueAtTime(0.001, time);
-      env.gain.linearRampToValueAtTime(0.4 * velScale, time + 0.004);
-      env.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
-      osc.connect(env); env.connect(percGainNodeL); env.connect(percGainNodeR);
-      osc.onended = () => { try { osc.disconnect(); env.disconnect(); } catch (_) {} };
-      osc.start(time); osc.stop(time + 0.13);
+      const tone = audioCtx.createBiquadFilter();
+      tone.type = 'lowpass';
+      tone.frequency.setValueAtTime(cutoff, time);
+      tone.Q.setValueAtTime(0.5, time);
+      const hitGain = audioCtx.createGain();
+      hitGain.gain.setValueAtTime(trim * instVol * handGain, time);
+      tone.connect(hitGain);
+      hitGain.connect(percGainNodeL);
+      hitGain.connect(percGainNodeR);
+
+      const voiceSet = percActiveVoices.get(inst.id) || new Set();
+      percActiveVoices.set(inst.id, voiceSet);
+      const voice = { src: null, gain: hitGain };
+      let remaining = plan.length;
+      plan.forEach(([lvl, w]) => {
+        const src = audioCtx.createBufferSource();
+        src.buffer = inst.buffers[lvl];
+        const humanCents = (Math.random() - 0.5) * (inst.id.startsWith('conga') || inst.id.startsWith('bongo') ? 20 : 8);
+        src.detune.setValueAtTime(tuneCents + handCents + humanCents - (vn < 0.4 ? 6 : 0), time);
+        const layerGain = audioCtx.createGain();
+        layerGain.gain.setValueAtTime(w, time);
+        src.connect(layerGain);
+        layerGain.connect(tone);
+        if (!voice.src) voice.src = src; // choke stops the primary; the shared hitGain fade silences the rest
+        src.onended = () => {
+          try { src.disconnect(); layerGain.disconnect(); } catch (_) {}
+          if (--remaining === 0) {
+            voiceSet.delete(voice);
+            try { tone.disconnect(); hitGain.disconnect(); } catch (_) {}
+          }
+        };
+        src.start(time);
+      });
+      voiceSet.add(voice);
     }
-
     function getQuarterNoteDurationSec() {
       const baseQuarter = 60.0 / state.bpm;
       if (state.beatUnit === 8) return baseQuarter * 0.5;
@@ -5556,6 +5672,7 @@
       state.dataPlayableDurationSec = remainingPlayableSec;
       state.dataSourceEndTime = scheduledTime + remainingPlayableSec;
       state.isDataPlaying = true;
+      if (state.deferredSongBpm) { state.deferredSongBpm = false; if (state.expressionMode === 'none') setBpm(Math.max(30, Math.min(280, (state.songBpm || 120) + (state.dataSpeedBpmDelta || 0))), false); }
       setPercPlaying(false); // data never hands back to a self-starting percussion
       state.armDataNextBar = false;
       state.exitToLiveNextBar = false;
@@ -6569,7 +6686,13 @@
       if ((state.rightView !== 'percussion' && state.rightView !== 'setup') || !state.percPlaying || !state.percEnabled) return;
       percussionInstruments.forEach((inst) => {
         const lvl = inst.steps[stepIdx] || 0;
-        if (lvl > 0) triggerPercussionLayer(inst, lvl, time);
+        if (lvl > 0) {
+          // MPC-style humanize: random push/pull, soft hits lag slightly (never earlier than "now")
+          const hm = (state.percHumanMs || 0) / 1000;
+          const off = hm ? (Math.random() * 2 - 1) * hm + (lvl === 1 ? hm * 0.35 : lvl === 3 ? -hm * 0.15 : 0) : 0;
+          const t2 = audioCtx ? Math.max(audioCtx.currentTime + 0.002, time + off) : time;
+          triggerPercussionLayer(inst, lvl, t2);
+        }
       });
       seqUiQueue.push({ time, stepIdx });
     }
@@ -7337,7 +7460,10 @@
     document.getElementById('metroBeat1Btn')?.addEventListener('click', resyncDownbeatToBeat1);
     stageLockBtn.addEventListener('click', () => { state.stageLocked = !state.stageLocked; applyStageLockUI(); });
 
+    // Step values: 0 = off, 1/2/3 = S/M/H shortcuts, 4..127 = raw MIDI velocity (MPC-style, set by long-press + drag)
+    function stepVelClass(v) { return v <= 0 ? '' : (v <= 3 ? 'lv' + v : (v <= 55 ? 'lv1' : (v <= 100 ? 'lv2' : 'lv3'))); }
     function getStepLabel(vel, stepIdx = -1) {
+      if (vel >= 4) return String(Math.round(vel));
       if (vel === 1) return 'S';
       if (vel === 2) return 'M';
       if (vel === 3) return 'H';
@@ -7425,6 +7551,35 @@
         volRow.append(volSlider, volPct);
         head.appendChild(volRow);
 
+        // Per-instrument TUNE (cents), double-click to reset
+        const tuneRow = document.createElement('div');
+        tuneRow.className = 'pad-inst-vol';
+        const tuneLbl = document.createElement('span');
+        tuneLbl.textContent = 'TUNE';
+        tuneLbl.style.cssText = 'font-size:9px;opacity:.7;';
+        const tuneSlider = document.createElement('input');
+        tuneSlider.type = 'range';
+        tuneSlider.min = '-600'; tuneSlider.max = '600'; tuneSlider.step = '5';
+        tuneSlider.value = String(inst.tune || 0);
+        tuneSlider.title = `${inst.name} tuning (cents) — double-click to reset`;
+        const tunePct = document.createElement('span');
+        const fmtTune = (c) => `${c > 0 ? '+' : ''}${(c / 100).toFixed(2)}st`;
+        tunePct.textContent = fmtTune(inst.tune || 0);
+        tuneSlider.addEventListener('input', (e) => {
+          inst.tune = Number(e.target.value);
+          tunePct.textContent = fmtTune(inst.tune);
+        });
+        tuneSlider.addEventListener('change', async () => {
+          await initAudioGraph(); await ensureAudioRunning();
+          triggerPercussionLayer(inst, 3, audioCtx.currentTime);
+          savePercTuneToDB();
+        });
+        tuneSlider.addEventListener('dblclick', () => {
+          inst.tune = 0; tuneSlider.value = '0'; tunePct.textContent = fmtTune(0); savePercTuneToDB();
+        });
+        tuneRow.append(tuneLbl, tuneSlider, tunePct);
+        head.appendChild(tuneRow);
+
         row.appendChild(head);
 
         for (let localStep = 0; localStep < visibleCount; localStep++) {
@@ -7435,14 +7590,58 @@
           const isBarMark = localStep > 0 && localStep % g.stepsPerBeat === 0;
           const isBeat1Col = localStep === 0;
           const baseCls = `beat-pad guard ${beatGroupAlt ? 'beat-grp-alt' : ''} ${isBarMark ? 'bar-mark' : ''} ${isBeat1Col ? 'bar-mark-first' : ''}`;
-          btn.className = `${baseCls} ${vel ? 'lv' + vel : ''}`;
+          btn.className = `${baseCls} ${stepVelClass(vel)}`;
           btn.dataset.step = absStep;
           btn.textContent = getStepLabel(vel, localStep);
-          btn.addEventListener('click', () => {
-            inst.steps[absStep] = ((inst.steps[absStep] || 0) + 1) % 4;
-            const nv = inst.steps[absStep];
-            btn.className = `${baseCls} ${nv ? 'lv' + nv : ''}`;
+          if (vel >= 4) btn.title = `VELOCITY ${Math.round(vel)}`;
+          const paintStep = (nv) => {
+            btn.className = `${baseCls} ${stepVelClass(nv)}`;
             btn.textContent = getStepLabel(nv, localStep);
+            btn.title = nv >= 4 ? `VELOCITY ${Math.round(nv)}` : '';
+          };
+          // MPC-style fine velocity: long-press (350 ms) a step, then drag up/down to set velocity 4..127
+          let lpTimer = null, fineMode = false, fineStartY = 0, fineStartVel = 0, suppressClick = false;
+          const effVel = (v) => v >= 4 ? v : (PERC_LEVEL_VEL[v] || 82);
+          btn.addEventListener('contextmenu', (e) => e.preventDefault());
+          btn.addEventListener('pointerdown', (e) => {
+            if (btn.disabled) return;
+            fineStartY = e.clientY;
+            clearTimeout(lpTimer);
+            lpTimer = setTimeout(() => {
+              fineMode = true;
+              try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+              if (!(inst.steps[absStep] > 0)) { inst.steps[absStep] = 3; paintStep(3); }
+              fineStartVel = effVel(inst.steps[absStep]);
+              btn.classList.add('now');
+              if (navigator.vibrate) { try { navigator.vibrate(12); } catch (_) {} }
+            }, 350);
+          });
+          btn.addEventListener('pointermove', (e) => {
+            if (!fineMode) { if (Math.abs(e.clientY - fineStartY) > 8) clearTimeout(lpTimer); return; }
+            const nv = Math.max(4, Math.min(127, Math.round(fineStartVel + (fineStartY - e.clientY) * 1.1)));
+            inst.steps[absStep] = nv;
+            paintStep(nv);
+            btn.classList.add('now');
+          });
+          const endFine = async () => {
+            clearTimeout(lpTimer);
+            if (!fineMode) return;
+            fineMode = false; suppressClick = true;
+            btn.classList.remove('now');
+            try {
+              await initAudioGraph(); await ensureAudioRunning();
+              triggerPercussionLayer(inst, inst.steps[absStep], audioCtx.currentTime);
+            } catch (_) {}
+            autoSaveActivePercGroove();
+          };
+          btn.addEventListener('pointerup', endFine);
+          btn.addEventListener('pointercancel', endFine);
+          btn.addEventListener('click', () => {
+            if (suppressClick) { suppressClick = false; return; }
+            const cur = inst.steps[absStep] || 0;
+            // raw velocity steps go back to off on tap; otherwise cycle 0 > S > M > H > 0
+            inst.steps[absStep] = cur >= 4 ? 0 : (cur + 1) % 4;
+            paintStep(inst.steps[absStep]);
             autoSaveActivePercGroove();
           });
           row.appendChild(btn);
@@ -7532,10 +7731,9 @@
       state.dataSpeedBpmDelta = 0;
       state.dataGainL = song.dataGainL ?? 1; state.dataGainR = song.dataGainR ?? 1;
       state.seekOffsetSec = 0; state.currentBarNumber = 1;
-      state.baseAnchorBpm = state.songBpm;
       updateRClickSyncBadge();
 
-      setBpm(state.songBpm);
+      applyLoadedSongBpm(!!autoArmNextBar);
       songTitleInput.value = state.currentSongTitle;
       document.getElementById('songBpmInput').value = state.songBpm;
       document.getElementById('offsetSecInput').value = state.downbeatOffsetSec;
@@ -7806,7 +8004,7 @@
     document.getElementById('exportJsonBtn').addEventListener('click', async () => {
       const allSongs = await getAllSongsMetaFromDB();
       const settingsBackup = {};
-      for (const k of ['console_prefs_v1', 'custom_perc_presets_v2', 'perc_preset_gains_v1', 'perc_preset_meta_v1', 'perc_preset_labels_v1', 'custom_perc_groove']) {
+      for (const k of ['console_prefs_v1', 'custom_perc_presets_v2', 'perc_preset_gains_v1', 'perc_tune_v1', 'perc_preset_meta_v1', 'perc_preset_labels_v1', 'custom_perc_groove']) {
         const v = await loadSettingFromDB(k);
         if (v != null) settingsBackup[k] = v;
       }
@@ -7845,7 +8043,7 @@
         window.__importedSettings = false;
         let settingsRestored = false;
         if (parsed.settings && typeof parsed.settings === 'object') {
-          const allowedKeys = ['console_prefs_v1', 'custom_perc_presets_v2', 'perc_preset_gains_v1', 'perc_preset_meta_v1', 'perc_preset_labels_v1', 'custom_perc_groove'];
+          const allowedKeys = ['console_prefs_v1', 'custom_perc_presets_v2', 'perc_preset_gains_v1', 'perc_tune_v1', 'perc_preset_meta_v1', 'perc_preset_labels_v1', 'custom_perc_groove'];
           for (const k of allowedKeys) {
             const v = parsed.settings[k];
             if (v && typeof v === 'object') {
@@ -8023,6 +8221,16 @@
           const relY = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
           const touchVel = 0.35 + (1 - relY) * 0.65;
           triggerSfxPad(idx, touchVel);
+          const padRef = sfxPads[idx];
+          if (state.sfxNoteRepeat && padRef && padRef.mode !== 'hold' && padRef.mode !== 'loop') {
+            const periodMs = Math.max(40, (60 / Math.max(30, state.bpm || 120) / (state.sfxRepeatDiv || 4)) * 1000);
+            const timer = setInterval(() => {
+              if (!sfxHeld.has(e.pointerId)) { clearInterval(timer); sfxRepeatTimers.delete(e.pointerId); return; }
+              const jitter = (Math.random() * 2 - 1) * 0.08;
+              triggerSfxPad(idx, Math.max(0.3, Math.min(1, touchVel + jitter)));
+            }, periodMs);
+            sfxRepeatTimers.set(e.pointerId, timer);
+          }
         });
 
 
@@ -8087,6 +8295,34 @@
       renderSfxPads();
       persistConsolePreferences();
     });
+
+    (function initPercHumanAndRepeat() {
+      try {
+        const h = localStorage.getItem('soulciety_perc_human_ms');
+        state.percHumanMs = h == null ? 3 : Math.max(0, Math.min(12, Number(h) || 0));
+        state.sfxNoteRepeat = localStorage.getItem('soulciety_sfx_repeat') === '1';
+      } catch (_) { state.percHumanMs = 3; }
+      const hs = document.getElementById('percHumanSlider'), hv = document.getElementById('percHumanVal');
+      hs.value = String(state.percHumanMs); hv.textContent = `${state.percHumanMs} ms`;
+      hs.addEventListener('input', (e) => {
+        state.percHumanMs = Number(e.target.value); hv.textContent = `${state.percHumanMs} ms`;
+        try { localStorage.setItem('soulciety_perc_human_ms', String(state.percHumanMs)); } catch (_) {}
+      });
+      const rr = document.getElementById('sfxRepeatRate');
+      try { state.sfxRepeatDiv = Number(localStorage.getItem('soulciety_sfx_repeat_div')) || 4; } catch (_) { state.sfxRepeatDiv = 4; }
+      rr.value = String(state.sfxRepeatDiv);
+      rr.addEventListener('change', () => {
+        state.sfxRepeatDiv = Number(rr.value) || 4;
+        try { localStorage.setItem('soulciety_sfx_repeat_div', String(state.sfxRepeatDiv)); } catch (_) {}
+      });
+      const rb = document.getElementById('sfxRepeatBtn');
+      rb.classList.toggle('btn-on', state.sfxNoteRepeat); rb.setAttribute('aria-pressed', String(state.sfxNoteRepeat));
+      rb.addEventListener('click', () => {
+        state.sfxNoteRepeat = !state.sfxNoteRepeat;
+        rb.classList.toggle('btn-on', state.sfxNoteRepeat); rb.setAttribute('aria-pressed', String(state.sfxNoteRepeat));
+        try { localStorage.setItem('soulciety_sfx_repeat', state.sfxNoteRepeat ? '1' : '0'); } catch (_) {}
+      });
+    })();
 
     document.getElementById('sfxFullLevelBtn').addEventListener('click', () => {
       state.sfxFullLevel = !state.sfxFullLevel;
@@ -8219,6 +8455,7 @@
 
     // Window-level release per pointerId so multi-touch HOLD pads release independently
     const releaseHeldSfxPointer = (e) => {
+      if (sfxRepeatTimers.has(e.pointerId)) { clearInterval(sfxRepeatTimers.get(e.pointerId)); sfxRepeatTimers.delete(e.pointerId); }
       if (!sfxHeld.has(e.pointerId)) return;
       const padIdx = sfxHeld.get(e.pointerId);
       sfxHeld.delete(e.pointerId);
@@ -8284,6 +8521,12 @@
     const presetMixerGains = {};
     const presetGrooveMeta = {};
     const customPresetLabels = {};
+
+    async function savePercTuneToDB() {
+      const o = {};
+      percussionInstruments.forEach((i) => { o[i.id] = i.tune || 0; });
+      try { await saveSettingToDB('perc_tune_v1', o); } catch (_) {}
+    }
 
     async function savePercMixerGainsToDB() {
       const key = state.activePresetKey || 'samcha';
@@ -8655,6 +8898,16 @@
       setBpm(val, true);
     }
 
+    // Loading/queuing a song while the metronome is audibly running must NOT change its tempo.
+    // The song tempo is applied only once the data actually starts (metronome is silent then, so the handoff stays in time).
+    function applyLoadedSongBpm(arming) {
+      const metroAudible = state.isRunning && !state.isDataPlaying;
+      if (metroAudible) { state.deferredSongBpm = true; return; }
+      state.deferredSongBpm = false;
+      state.baseAnchorBpm = state.songBpm;
+      setBpm(state.songBpm);
+    }
+
     function setBpm(nextBpm, shouldPersist = true, keepAnchor = false) {
       state.bpm = Math.max(30, Math.min(280, Math.round(nextBpm)));
       if (!keepAnchor) state.baseAnchorBpm = state.bpm;
@@ -8796,7 +9049,7 @@
           state.songBpm = savedFileTrim.songBpm || (detected.found ? detected.bpm : 120);
           document.getElementById('songBpmInput').value = state.songBpm;
           document.getElementById('offsetSecInput').value = state.downbeatOffsetSec.toFixed(3);
-          setBpm(state.songBpm, false);
+          applyLoadedSongBpm(false);
           transitionStatusEl.textContent = 'SAVED TRIM RESTORED';
         } else {
           const autoTrim = detectTightWaveformTrim(decoded);
@@ -8806,7 +9059,7 @@
           if (detected.found) {
             state.songBpm = detected.bpm;
             document.getElementById('songBpmInput').value = state.songBpm;
-            setBpm(state.songBpm, false);
+            applyLoadedSongBpm(false);
           }
           document.getElementById('offsetSecInput').value = state.downbeatOffsetSec.toFixed(3);
           transitionStatusEl.textContent = `AUTO-TRIMMED (${formatClockTime(state.trimStartSec)}–${formatClockTime(state.trimEndSec)})`;
@@ -9444,9 +9697,9 @@
         ['metroSubVolSlider',      'metroSubVolVal',      state.metroSubVol ?? 1.0],
         ['voiceCountVolSlider',    'voiceCountVolVal',    state.voiceCountVol ?? 1.0],
         ['voiceCountVolSliderSlot','voiceCountVolValSlot',state.voiceCountVol ?? 1.0],
-        ['percVelSSlider',         'percVelSVal',         state.percVelS ?? 0.52],
-        ['percVelMSlider',         'percVelMVal',         state.percVelM ?? 0.84],
-        ['percVelHSlider',         'percVelHVal',         state.percVelH ?? 1.12]
+        ['percVelSSlider',         'percVelSVal',         state.percVelS ?? 0.72],
+        ['percVelMSlider',         'percVelMVal',         state.percVelM ?? 0.9],
+        ['percVelHSlider',         'percVelHVal',         state.percVelH ?? 1]
       ];
       pairs.forEach(([sliderId, valId, v]) => {
         const s = document.getElementById(sliderId);
@@ -9517,9 +9770,9 @@
     });
 
     document.getElementById('resetPercLayersBtn')?.addEventListener('click', async () => {
-      state.percVelS = 0.52;
-      state.percVelM = 0.84;
-      state.percVelH = 1.12;
+      state.percVelS = 0.72;
+      state.percVelM = 0.9;
+      state.percVelH = 1;
       syncMetroAndPercLayerSliders();
       await persistConsolePreferences();
       transitionStatusEl.textContent = 'PERC LAYERS RESET';
@@ -9718,6 +9971,10 @@
           }
         });
       }
+      try {
+        const savedTune = await loadSettingFromDB('perc_tune_v1');
+        if (savedTune) percussionInstruments.forEach((i) => { if (typeof savedTune[i.id] === 'number') i.tune = savedTune[i.id]; });
+      } catch (_) {}
       const savedGroove = await loadSettingFromDB('custom_perc_groove');
       if (Array.isArray(savedGroove)) {
         savedGroove.forEach((savedInst) => {
