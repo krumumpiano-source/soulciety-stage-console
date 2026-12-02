@@ -1878,18 +1878,11 @@
       overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
     }
-    /* Left pane: Song Title + Waveform -> Queue -> Key & Speed -> L/R Output -> Bar Jump, sticky bottom dock */
+    /* Left pane: natural DOM order = Header -> Song Title + Waveform -> Queue -> Key & Speed -> L/R Output -> Bar Jump -> Sticky Bottom Dock */
     .pane-data > .pane-head {
       flex-wrap: nowrap;
       gap: 6px;
     }
-    .pane-data > * { order: 5; }
-    .pane-data > .pane-head { order: 0; }
-    .pane-data > .section:first-of-type { order: 1; }
-    .pane-data > .data-queue-sec { order: 2; }
-    .pane-data > .data-keyspeed-sec { order: 3; }
-    .pane-data > .data-output-sec { order: 4; }
-    .pane-data > .data-bottom-dock { order: 99; }
     .pane-data .live-queue-list { max-height: 38dvh; min-height: 170px; }
     .pane-data .trim-bar { display: none; }
     .pane-data .trim-bar.open { display: flex; }
@@ -2302,7 +2295,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.4.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.4.1</span>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
       <span id="transitionStatus" class="dim-txt">READY</span>
@@ -2396,18 +2389,18 @@
         </div>
       </div>
 
-      <div class="section">
+      <div class="section data-queue-sec">
         <div class="section-head">
-          <span class="section-label">BAR JUMP</span>
-          <span id="barCounterBadge" class="bar-counter-pill">BAR 1</span>
+          <span class="section-label">QUEUE (<span id="setlistCountLabel">0</span>)</span>
+          <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+            <button type="button" id="openOfflinePickerBtn" class="btn-sm btn-on guard" title="เลือกเพลงที่ดาวน์โหลดเก็บไว้แบบออฟไลน์ในเครื่อง">+ OFFLINE (<span id="offlineSongCountBtn">0</span>)</button>
+            <button type="button" id="addQueueSongsBtn" class="btn-sm guard" style="display:none;" title="เพิ่มไฟล์เสียงจากเครื่อง">+ FILES</button>
+            <button type="button" id="addQueueFolderBtn" class="btn-sm guard" style="display:none;" title="Import entire folder / playlist from iPad Files">+ FOLDER</button>
+            <input id="quickAddQueueInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" multiple style="display:none;" />
+            <input id="quickAddFolderInput" type="file" webkitdirectory multiple style="display:none;" />
+          </div>
         </div>
-        <div class="row-4">
-          <button class="guard" data-bar-jump="-4">-4 BAR</button>
-          <button class="guard" data-bar-jump="-1">-1 BAR</button>
-          <button class="guard" data-bar-jump="+1">+1 BAR</button>
-          <button class="guard" data-bar-jump="+4">+4 BAR</button>
-        </div>
-        <div id="barQuickMap" class="bar-map-strip"></div>
+        <div id="liveQueueList" class="live-queue-list"></div>
       </div>
 
       <div class="section data-keyspeed-sec">
@@ -2474,18 +2467,18 @@
         </div>
       </div>
 
-      <div class="section data-queue-sec">
+      <div class="section data-barjump-sec">
         <div class="section-head">
-          <span class="section-label">QUEUE (<span id="setlistCountLabel">0</span>)</span>
-          <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
-            <button type="button" id="openOfflinePickerBtn" class="btn-sm btn-on guard" title="เลือกเพลงที่ดาวน์โหลดเก็บไว้แบบออฟไลน์ในเครื่อง">+ OFFLINE (<span id="offlineSongCountBtn">0</span>)</button>
-            <button type="button" id="addQueueSongsBtn" class="btn-sm guard" style="display:none;" title="เพิ่มไฟล์เสียงจากเครื่อง">+ FILES</button>
-            <button type="button" id="addQueueFolderBtn" class="btn-sm guard" style="display:none;" title="Import entire folder / playlist from iPad Files">+ FOLDER</button>
-            <input id="quickAddQueueInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" multiple style="display:none;" />
-            <input id="quickAddFolderInput" type="file" webkitdirectory multiple style="display:none;" />
-          </div>
+          <span class="section-label">BAR JUMP</span>
+          <span id="barCounterBadge" class="bar-counter-pill">BAR 1</span>
         </div>
-        <div id="liveQueueList" class="live-queue-list"></div>
+        <div class="row-4">
+          <button class="guard" data-bar-jump="-4">-4 BAR</button>
+          <button class="guard" data-bar-jump="-1">-1 BAR</button>
+          <button class="guard" data-bar-jump="+1">+1 BAR</button>
+          <button class="guard" data-bar-jump="+4">+4 BAR</button>
+        </div>
+        <div id="barQuickMap" class="bar-map-strip"></div>
       </div>
 
       <!-- ===== BOTTOM TRANSPORT DOCK: PLAY DATA | CUE | NEXT | AUTO-NEXT ===== -->
@@ -3190,9 +3183,9 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:6px;">
               <div>
                 <span class="section-label">APP VERSION &amp; UPDATE</span>
-                <div id="appVersionLabel" style="font-size:12px;opacity:.75;margin-top:3px">SoulCiety Stage Console · v1.4.0</div>
+                <div id="appVersionLabel" style="font-size:12px;opacity:.75;margin-top:3px">SoulCiety Stage Console · v1.4.1</div>
               </div>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm btn-live guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.4.0)</button>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm btn-live guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.4.1)</button>
             </div>
           </div>
 
@@ -3337,7 +3330,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.4.0';
+    const APP_VERSION = '1.4.1';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
