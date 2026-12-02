@@ -1,4 +1,4 @@
-const APP_VERSION = '1.4.1';
+﻿const APP_VERSION = '1.5.0';
 const CACHE_NAME = `soulciety-stage-console-v${APP_VERSION}`;
 const SHELL_ASSETS = [
   './',
@@ -127,6 +127,13 @@ self.addEventListener('fetch', (event) => {
 
   const reqUrl = new URL(event.request.url);
   const isSameOrigin = reqUrl.origin === self.location.origin;
+
+  // Never serve stale version.json from cache so update checks are always accurate
+  if (isSameOrigin && reqUrl.pathname.endsWith('/version.json')) {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }));
+    return;
+  }
+
   const isNavigation =
     event.request.mode === 'navigate' ||
     (isSameOrigin && (reqUrl.pathname.endsWith('/') || reqUrl.pathname.endsWith('/index.html')));

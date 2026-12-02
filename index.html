@@ -2288,6 +2288,82 @@
         linear-gradient(180deg, #9aa2b0 0%, #5c6370 14%, #3c424d 48%, #2d323b 52%, #4a505c 86%, #747c8a 100%);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 10px rgba(0, 0, 0, 0.8);
     }
+
+    /* ===== STANDARD SOFTWARE UPDATE NOTIFICATION & RELEASE NOTES MODAL ===== */
+    .update-pill-btn {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      min-height: 28px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: #fef3c7;
+      background: linear-gradient(180deg, #b45309 0%, #92400e 100%);
+      border: 1px solid #fbbf24;
+      border-radius: 999px;
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.35);
+      cursor: pointer;
+    }
+    .update-pill-btn.show {
+      display: inline-flex;
+    }
+    .update-changelog-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 52dvh;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .release-card {
+      background: var(--well);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .release-card.latest {
+      border-color: rgba(74, 222, 128, 0.45);
+    }
+    .release-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 5px;
+    }
+    .release-ver {
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      font-weight: 800;
+      color: #fff;
+    }
+    .release-date {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--ink-muted);
+    }
+    .release-group-title {
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      margin-top: 2px;
+    }
+    .release-group-title.added { color: #4ade80; }
+    .release-group-title.fixed { color: #60a5fa; }
+    .release-bullets {
+      margin: 2px 0 0 18px;
+      padding: 0;
+      font-size: 0.84rem;
+      color: var(--ink-sec);
+      line-height: 1.45;
+    }
+    .release-bullets li { margin-bottom: 3px; }
   </style>
 </head>
 <body>
@@ -2295,7 +2371,8 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.4.1</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.5.0</span>
+      <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
       <span id="transitionStatus" class="dim-txt">READY</span>
@@ -3180,12 +3257,16 @@ OFF</button>
         <!-- === SETUP TAB 5: SYSTEM, VERSION & BACKUP === -->
         <div class="setup-pane" data-setup-pane="system">
           <div class="section">
-            <div class="section-head" style="flex-wrap:wrap;gap:6px;">
+            <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
-                <span class="section-label">APP VERSION &amp; UPDATE</span>
-                <div id="appVersionLabel" style="font-size:12px;opacity:.75;margin-top:3px">SoulCiety Stage Console · v1.4.1</div>
+                <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v1.5.0</div>
+                <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm btn-live guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.4.1)</button>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <button type="button" id="checkAppUpdateBtn" class="btn-sm btn-live guard" title="ตรวจสอบเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔍 ตรวจสอบอัปเดต</button>
+                <button type="button" id="viewReleaseNotesBtn" class="btn-sm guard" title="ดูรายละเอียดการอัปเดตและประวัติเวอร์ชัน">📋 รายละเอียดเวอร์ชัน</button>
+              </div>
             </div>
           </div>
 
@@ -3328,17 +3409,38 @@ OFF</button>
     </div>
   </div>
 
+  <!-- ==================== SOFTWARE UPDATE & RELEASE NOTES MODAL ==================== -->
+  <div id="updateModalBackdrop" class="trim-modal-backdrop" style="z-index:calc(var(--z-picker) + 20);" role="dialog" aria-modal="true" aria-label="Software Update and Release Notes">
+    <div class="trim-modal" style="width:min(620px,95vw);max-height:88dvh;">
+      <div class="trim-modal-head">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
+          <span id="updateModalVerBadge" class="tag data">v1.5.0</span>
+        </div>
+        <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
+      </div>
+      <div id="updateModalSummary" class="dim-txt" style="font-size:0.84rem;color:var(--ink);"></div>
+      <div id="updateChangelogList" class="update-changelog-list"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--line);">
+        <span class="dim-txt" style="font-size:0.72rem;">เพลงออฟไลน์และการตั้งค่าทั้งหมดจะยังคงอยู่ครบถ้วน</span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" id="updateModalForceReloadBtn" class="btn-sm guard" style="display:none;">รีโหลดแคช</button>
+          <button type="button" id="updateModalLaterBtn" class="btn-sm">ไว้ทีหลัง</button>
+          <button type="button" id="applyAppUpdateBtn" class="btn-sm btn-go" style="display:none;">⬇ อัปเดตเลย</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.4.1';
+    const APP_VERSION = '1.5.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
       if (badge) badge.textContent = `v${APP_VERSION}`;
       const label = document.getElementById('appVersionLabel');
       if (label) label.textContent = `${APP_NAME} · v${APP_VERSION}`;
-      const updBtn = document.getElementById('checkAppUpdateBtn');
-      if (updBtn) updBtn.textContent = `🔄 อัปเดตแอป (v${APP_VERSION})`;
 
       document.querySelectorAll('.setup-subtab').forEach((tabBtn) => {
         tabBtn.addEventListener('click', () => {
@@ -3424,14 +3526,125 @@ OFF</button>
 
     let swRegistrationRef = null;
     let swReloadScheduled = false;
+    let latestVersionManifest = null;
+    let lastUpdateCheckTs = 0;
 
-    async function forceCheckAppUpdate(manualTrigger = false) {
-      if (!navigator.onLine) {
-        if (manualTrigger && typeof notify === 'function') {
-          notify('ขณะนี้ออฟไลน์อยู่ — เชื่อมต่ออินเทอร์เน็ตเพื่ออัปเดตแอป');
+    const LOCAL_FALLBACK_MANIFEST = {
+      name: APP_NAME,
+      version: APP_VERSION,
+      releaseDate: '2026-12-02',
+      summary: 'ระบบตรวจสอบและแจ้งเตือนอัปเดตมาตรฐาน พร้อมหน้าต่างรายละเอียดเวอร์ชัน (Release Notes)',
+      changelog: [
+        {
+          version: '1.5.0',
+          date: '2026-12-02',
+          added: [
+            'ระบบตรวจหาเวอร์ชันใหม่อัตโนมัติผ่าน version.json พร้อมป้ายแจ้งเตือนบนแถบด้านบนเมื่อมีอัปเดต',
+            'หน้าต่าง Release Notes แสดงรายการสิ่งที่เพิ่ม (Added) และสิ่งที่แก้ไข (Fixed) ก่อนกดอัปเดต',
+            'ปุ่มตรวจสอบอัปเดตในหน้าตั้งค่าแจ้งสถานะชัดเจนว่าเป็นเวอร์ชันล่าสุดแล้วหรือมีเวอร์ชันใหม่',
+            'ปุ่มดูประวัติการอัปเดต (Release Notes) ย้อนหลังได้ทุกเมื่อ'
+          ],
+          fixed: [
+            'ปรับ Service Worker ไม่ให้แคชไฟล์ version.json เพื่อให้การตรวจหาเวอร์ชันใหม่แม่นยำ 100%'
+          ]
         }
+      ]
+    };
+
+    function compareSemVer(a, b) {
+      const pa = String(a || '0.0.0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+      const pb = String(b || '0.0.0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+      for (let i = 0; i < 3; i++) {
+        if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0) ? 1 : -1;
+      }
+      return 0;
+    }
+
+    async function fetchLatestVersionManifest() {
+      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data || !data.version) throw new Error('Invalid version.json');
+      latestVersionManifest = data;
+      return data;
+    }
+
+    function escapeUpdateHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function openUpdateModal(manifest, hasUpdate) {
+      const data = manifest || latestVersionManifest || LOCAL_FALLBACK_MANIFEST;
+      const bd = document.getElementById('updateModalBackdrop');
+      const titleEl = document.getElementById('updateModalTitle');
+      const badgeEl = document.getElementById('updateModalVerBadge');
+      const sumEl = document.getElementById('updateModalSummary');
+      const listEl = document.getElementById('updateChangelogList');
+      const applyBtn = document.getElementById('applyAppUpdateBtn');
+      const forceBtn = document.getElementById('updateModalForceReloadBtn');
+      const laterBtn = document.getElementById('updateModalLaterBtn');
+      if (!bd || !listEl) return;
+
+      if (hasUpdate) {
+        if (titleEl) titleEl.textContent = '🎉 มีเวอร์ชันใหม่พร้อมอัปเดต';
+        if (badgeEl) badgeEl.textContent = `v${APP_VERSION} → v${data.version}`;
+        if (sumEl) sumEl.textContent = data.summary || `พร้อมอัปเดตเป็นเวอร์ชัน v${data.version}`;
+        if (applyBtn) {
+          applyBtn.style.display = 'inline-flex';
+          applyBtn.textContent = `⬇ อัปเดตเป็น v${data.version} เลย`;
+        }
+        if (forceBtn) forceBtn.style.display = 'none';
+        if (laterBtn) laterBtn.textContent = 'ไว้ทีหลัง';
+      } else {
+        if (titleEl) titleEl.textContent = '📋 รายละเอียดเวอร์ชัน & ประวัติการอัปเดต';
+        if (badgeEl) badgeEl.textContent = `v${APP_VERSION} (ล่าสุด)`;
+        if (sumEl) sumEl.textContent = `✓ คุณกำลังใช้งาน ${APP_NAME} เวอร์ชันล่าสุดแล้ว`;
+        if (applyBtn) applyBtn.style.display = 'none';
+        if (forceBtn) forceBtn.style.display = 'inline-flex';
+        if (laterBtn) laterBtn.textContent = 'ปิดหน้าต่าง';
+      }
+
+      const entries = Array.isArray(data.changelog) && data.changelog.length ? data.changelog : LOCAL_FALLBACK_MANIFEST.changelog;
+      listEl.innerHTML = entries.map((item, idx) => {
+        const addedHtml = Array.isArray(item.added) && item.added.length
+          ? `<div class="release-group-title added">✨ มีอะไรใหม่ (Added)</div><ul class="release-bullets">${item.added.map((t) => `<li>${escapeUpdateHtml(t)}</li>`).join('')}</ul>`
+          : '';
+        const fixedHtml = Array.isArray(item.fixed) && item.fixed.length
+          ? `<div class="release-group-title fixed">🛠 ปรับปรุงและแก้ไข (Fixed)</div><ul class="release-bullets">${item.fixed.map((t) => `<li>${escapeUpdateHtml(t)}</li>`).join('')}</ul>`
+          : '';
+        const isCurrent = compareSemVer(item.version, APP_VERSION) === 0;
+        const isNewer = compareSemVer(item.version, APP_VERSION) > 0;
+        const tagHtml = isNewer
+          ? '<span class="tag linked" style="font-size:0.64rem;">NEW</span>'
+          : (isCurrent ? '<span class="tag data" style="font-size:0.64rem;">CURRENT</span>' : '');
+        return `
+          <div class="release-card ${idx === 0 ? 'latest' : ''}">
+            <div class="release-card-head">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="release-ver">v${escapeUpdateHtml(item.version)}</span>
+                ${tagHtml}
+              </div>
+              <span class="release-date">${escapeUpdateHtml(item.date || '')}</span>
+            </div>
+            ${addedHtml}
+            ${fixedHtml}
+          </div>`;
+      }).join('');
+
+      bd.classList.add('open');
+    }
+
+    function closeUpdateModal() {
+      const bd = document.getElementById('updateModalBackdrop');
+      if (bd) bd.classList.remove('open');
+    }
+
+    async function applyAppUpdateNow() {
+      if (!navigator.onLine) {
+        if (typeof notify === 'function') notify('ขณะนี้ออฟไลน์อยู่ — เชื่อมต่ออินเทอร์เน็ตเพื่ออัปเดตแอป');
         return;
       }
+      if (typeof notify === 'function') notify('กำลังดาวน์โหลดและติดตั้งเวอร์ชันล่าสุด...');
       try {
         if (swRegistrationRef) {
           await swRegistrationRef.update();
@@ -3439,19 +3652,74 @@ OFF</button>
             swRegistrationRef.waiting.postMessage({ type: 'SKIP_WAITING' });
           }
         }
-        if (manualTrigger) {
-          if (typeof notify === 'function') notify('กำลังโหลดแอปเวอร์ชันล่าสุด...');
-          // Clear app-shell CacheStorage only (IndexedDB songs & settings remain untouched)
-          if ('caches' in window) {
-            const keys = await caches.keys();
-            await Promise.all(keys.map((k) => caches.delete(k)));
+        // Clear app-shell CacheStorage only (IndexedDB songs & settings remain untouched)
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        const url = new URL(window.location.href);
+        url.searchParams.set('v', String(Date.now()));
+        window.location.replace(url.toString());
+      } catch (_) {
+        window.location.reload();
+      }
+    }
+
+    async function forceCheckAppUpdate(manualTrigger = false) {
+      const statusEl = document.getElementById('updateStatusText');
+      const pillEl = document.getElementById('updateAvailablePill');
+      const btnEl = document.getElementById('checkAppUpdateBtn');
+
+      if (!navigator.onLine) {
+        if (statusEl) statusEl.textContent = 'ออฟไลน์ — ไม่สามารถตรวจสอบอัปเดตได้';
+        if (manualTrigger && typeof notify === 'function') {
+          notify('ขณะนี้ออฟไลน์อยู่ — เชื่อมต่ออินเทอร์เน็ตเพื่อตรวจสอบอัปเดต');
+        }
+        return;
+      }
+
+      lastUpdateCheckTs = Date.now();
+      if (manualTrigger) {
+        if (statusEl) statusEl.textContent = 'กำลังตรวจสอบเวอร์ชันล่าสุด...';
+        if (btnEl) btnEl.disabled = true;
+      }
+
+      try {
+        if (swRegistrationRef) swRegistrationRef.update().catch(() => {});
+        const remote = await fetchLatestVersionManifest();
+        const isNewer = compareSemVer(remote.version, APP_VERSION) > 0;
+
+        if (isNewer) {
+          if (pillEl) {
+            pillEl.textContent = `🔔 อัปเดต v${remote.version}`;
+            pillEl.classList.add('show');
           }
-          const url = new URL(window.location.href);
-          url.searchParams.set('v', String(Date.now()));
-          window.location.replace(url.toString());
+          if (statusEl) {
+            statusEl.textContent = `🔔 พบเวอร์ชันใหม่ v${remote.version} (ปัจจุบัน v${APP_VERSION})`;
+            statusEl.style.color = '#fbbf24';
+          }
+          if (manualTrigger) {
+            openUpdateModal(remote, true);
+          } else if (typeof notify === 'function') {
+            notify(`พบเวอร์ชันใหม่ v${remote.version} — แตะ "🔔 อัปเดต v${remote.version}" ด้านบนเพื่อดูรายละเอียด`, 5000);
+          }
+        } else {
+          if (pillEl) pillEl.classList.remove('show');
+          if (statusEl) {
+            statusEl.textContent = `✓ คุณใช้เวอร์ชันล่าสุดแล้ว (v${APP_VERSION})`;
+            statusEl.style.color = '#4ade80';
+          }
+          if (manualTrigger && typeof notify === 'function') {
+            notify(`✓ คุณใช้เวอร์ชันล่าสุดแล้ว (v${APP_VERSION})`);
+          }
         }
       } catch (_) {
-        if (manualTrigger) window.location.reload();
+        if (statusEl) statusEl.textContent = 'ตรวจสอบอัปเดตไม่สำเร็จ ลองใหม่อีกครั้ง';
+        if (manualTrigger && typeof notify === 'function') {
+          notify('ไม่สามารถตรวจสอบเวอร์ชันล่าสุดได้ในขณะนี้');
+        }
+      } finally {
+        if (btnEl) btnEl.disabled = false;
       }
     }
 
@@ -3504,6 +3772,50 @@ OFF</button>
     document.addEventListener('DOMContentLoaded', () => {
       const btn = document.getElementById('checkAppUpdateBtn');
       if (btn) btn.addEventListener('click', () => forceCheckAppUpdate(true));
+
+      const viewNotesBtn = document.getElementById('viewReleaseNotesBtn');
+      if (viewNotesBtn) {
+        viewNotesBtn.addEventListener('click', async () => {
+          let data = latestVersionManifest;
+          if (!data && navigator.onLine) {
+            try { data = await fetchLatestVersionManifest(); } catch (_) {}
+          }
+          const hasUpdate = Boolean(data && compareSemVer(data.version, APP_VERSION) > 0);
+          openUpdateModal(data || LOCAL_FALLBACK_MANIFEST, hasUpdate);
+        });
+      }
+
+      const pillEl = document.getElementById('updateAvailablePill');
+      if (pillEl) {
+        pillEl.addEventListener('click', () => {
+          const hasUpdate = Boolean(latestVersionManifest && compareSemVer(latestVersionManifest.version, APP_VERSION) > 0);
+          openUpdateModal(latestVersionManifest || LOCAL_FALLBACK_MANIFEST, hasUpdate);
+        });
+      }
+
+      const applyBtn = document.getElementById('applyAppUpdateBtn');
+      if (applyBtn) applyBtn.addEventListener('click', applyAppUpdateNow);
+
+      const forceBtn = document.getElementById('updateModalForceReloadBtn');
+      if (forceBtn) forceBtn.addEventListener('click', applyAppUpdateNow);
+
+      const closeBtn = document.getElementById('updateModalCloseBtn');
+      if (closeBtn) closeBtn.addEventListener('click', closeUpdateModal);
+
+      const laterBtn = document.getElementById('updateModalLaterBtn');
+      if (laterBtn) laterBtn.addEventListener('click', closeUpdateModal);
+
+      const modalBd = document.getElementById('updateModalBackdrop');
+      if (modalBd) {
+        modalBd.addEventListener('click', (e) => {
+          if (e.target === modalBd) closeUpdateModal();
+        });
+      }
+
+      // Automatic background check 2.5s after launch
+      setTimeout(() => {
+        if (navigator.onLine) forceCheckAppUpdate(false);
+      }, 2500);
     });
 
     document.addEventListener('visibilitychange', () => {
@@ -3514,6 +3826,9 @@ OFF</button>
         }
         if (bgKeepAliveEl && bgKeepAliveEl.paused) bgKeepAliveEl.play().catch(() => {});
         if (navigator.onLine && swRegistrationRef) swRegistrationRef.update().catch(() => {});
+        if (navigator.onLine && (Date.now() - lastUpdateCheckTs > 10 * 60 * 1000)) {
+          forceCheckAppUpdate(false);
+        }
       } else {
         persistConsolePreferencesNow().catch(() => {});
       }
