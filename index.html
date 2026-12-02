@@ -2203,7 +2203,7 @@
       grid-template-columns: 1.38fr 1.02fr 0.88fr 0.82fr;
     }
     .metro-bottom-dock {
-      grid-template-columns: 0.62fr 0.78fr 0.88fr 1.05fr 1.15fr;
+      grid-template-columns: 0.72fr 0.92fr 1.08fr 1.38fr;
     }
     .data-bottom-dock .btn-hero,
     .metro-bottom-dock .btn-hero {
@@ -2460,10 +2460,27 @@
       pointer-events: none;
     }
     #view-percussion .perc-preset-grid button[data-preset].btn-on {
-      background: linear-gradient(180deg, rgba(25, 158, 142, 0.34) 0%, rgba(16, 95, 86, 0.25) 100%);
       border-color: var(--perc-pad-color, #34c7b6);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 0 12px rgba(25, 158, 142, 0.28);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
       color: #ffffff;
+    }
+    #view-percussion .perc-preset-grid button[data-preset].perc-pad-playing {
+      background: linear-gradient(180deg, rgba(25, 158, 142, 0.48) 0%, rgba(16, 95, 86, 0.34) 100%);
+      border-color: var(--perc-pad-color, #34c7b6);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), 0 0 16px rgba(52, 199, 182, 0.42);
+      color: #ffffff;
+    }
+    #view-percussion .perc-preset-grid button[data-preset].perc-pad-playing::before {
+      content: '▶ ON';
+      position: absolute;
+      top: 5px;
+      left: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.58rem;
+      font-weight: 800;
+      color: #4ade80;
+      letter-spacing: 0.04em;
+      pointer-events: none;
     }
     #view-percussion .perc-preset-grid button[data-pad-color="teal"]    { --perc-pad-color: #14b8a6; }
     #view-percussion .perc-preset-grid button[data-pad-color="amber"]   { --perc-pad-color: #f59e0b; }
@@ -2765,7 +2782,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.3.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.4.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -3146,7 +3163,7 @@ OFF</button>
         <div class="section">
           <div class="section-head" style="gap:6px;flex-wrap:wrap;">
             <span class="section-label">PERCUSSION RHYTHM PADS</span>
-            <span class="dim-txt" style="font-size:0.7rem;">แตะเพื่อเปลี่ยนจังหวะ · กดค้าง Pad เพื่อแก้ไขละเอียด</span>
+            <span class="dim-txt" style="font-size:0.7rem;">แตะ 1 ครั้งเพื่อเล่น/หยุด · กดค้าง Pad เพื่อแก้ไขละเอียด</span>
           </div>
 
           <div class="perc-preset-grid" aria-label="Percussion Rhythm Presets">
@@ -3611,7 +3628,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.3.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.4.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3655,12 +3672,12 @@ OFF</button>
         </aside>
       </div><!-- /.right-console-body -->
 
-      <!-- ===== BOTTOM TRANSPORT DOCK: TAP | BEAT 1 | COUNT-IN | PERC | START METRO ===== -->
+      <!-- ===== BOTTOM TRANSPORT DOCK: TAP | BEAT 1 | COUNT-IN | START METRO (4-button symmetry) ===== -->
+      <button id="percPlayBtn" class="btn-perc-toggle guard" style="display:none;">🥁 PERC</button>
       <div class="transport-grid metro-bottom-dock">
         <button id="tapBtn" class="btn-hero guard" title="Tap Tempo (Shortcut: T)">TAP</button>
         <button id="metroBeat1Btn" class="btn-hero btn-arm guard" title="กดเพื่อดึงเมโทรนอมกลับจังหวะที่ 1 ทันทีโดยคงความเร็ว BPM เดิม (Shortcut: B)">↺ BEAT 1</button>
         <button id="voiceCountBtn" class="btn-hero btn-live guard" title="นับเสียงเคาน์อิน 1-2-3-4 (ใช้ได้ทั้งหน้าเมโทรนอมและเพอคัสชัน)">🎙 COUNT-IN</button>
-        <button id="percPlayBtn" class="btn-hero btn-perc-toggle guard" title="เปิด/ปิดเสียงเพอร์คัสชันได้ทันทีจากทุกหน้า">🥁 PERC</button>
         <button id="toggleBtn" class="btn-hero btn-go guard" title="Start or Stop Metronome (Shortcut: Space)">▶ START METRO</button>
       </div>
     </section>
@@ -3869,7 +3886,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.3.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.4.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -3888,7 +3905,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.3.0';
+    const APP_VERSION = '2.4.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -9948,47 +9965,29 @@ OFF</button>
       }
     }
 
+    function loadPercPresetPattern(key) {
+      const p = groovePresets[key];
+      if (!p) return false;
+      if (key !== 'clear') { state.activePresetKey = key; persistConsolePreferences(); }
+      document.querySelectorAll('[data-preset]').forEach((b) => {
+        if (b.dataset.preset !== 'clear') b.classList.toggle('btn-on', b.dataset.preset === key);
+      });
+      const targetGains = (key !== 'clear' && presetMixerGains[key]) ? presetMixerGains[key] : factoryPercGains;
+      percussionInstruments.forEach((inst) => {
+        if (p[inst.id]) inst.steps = [...p[inst.id]];
+        if (key !== 'clear' && typeof targetGains[inst.id] === 'number') {
+          inst.gain = targetGains[inst.id];
+        }
+      });
+      if (key !== 'clear') applyPercMeta(presetGrooveMeta[key] || DEFAULT_PERC_META);
+      renderSequencerGrid();
+      return true;
+    }
+
     document.querySelectorAll('[data-preset]').forEach((btn) => {
       const key = btn.dataset.preset;
-      let holdTimer = null;
-      let suppressNextClick = false;
-      let startX = 0, startY = 0;
-
-      if (key !== 'clear') {
-        btn.title = 'Tap to select · Long-press to rename (Thai/EN)';
-        btn.addEventListener('pointerdown', (e) => {
-          if (e.button === 2) return;
-          startX = e.clientX; startY = e.clientY;
-          suppressNextClick = false;
-          clearTimeout(holdTimer);
-          holdTimer = setTimeout(() => {
-            suppressNextClick = true;
-            renamePresetButton(btn);
-          }, 550);
-        });
-        btn.addEventListener('pointermove', (e) => {
-          if (holdTimer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) {
-            clearTimeout(holdTimer); holdTimer = null;
-          }
-        });
-        const cancelHold = () => { clearTimeout(holdTimer); holdTimer = null; };
-        btn.addEventListener('pointerup', cancelHold);
-        btn.addEventListener('pointercancel', cancelHold);
-        btn.addEventListener('pointerleave', cancelHold);
-        btn.addEventListener('contextmenu', (e) => {
-          e.preventDefault();
-          cancelHold();
-          if (suppressNextClick) return;
-          renamePresetButton(btn);
-        });
-      }
-
       let clearConfirmTimer = null;
-      btn.addEventListener('click', () => {
-        if (suppressNextClick) {
-          suppressNextClick = false;
-          return;
-        }
+      btn.addEventListener('click', async () => {
         if (key === 'clear') {
           if (btn.dataset.confirmArmed !== '1') {
             btn.dataset.confirmArmed = '1';
@@ -9996,39 +9995,54 @@ OFF</button>
             clearTimeout(clearConfirmTimer);
             clearConfirmTimer = setTimeout(() => {
               btn.dataset.confirmArmed = '0';
-              btn.textContent = 'CLEAR PATTERN';
+              btn.textContent = 'CLEAR';
             }, 3000);
             notify('กด CONFIRM CLEAR อีกครั้งภายใน 3 วินาทีเพื่อล้างแพตเทิร์น', 2800);
             return;
           }
           clearTimeout(clearConfirmTimer);
           btn.dataset.confirmArmed = '0';
-          btn.textContent = 'CLEAR PATTERN';
+          btn.textContent = 'CLEAR';
+          loadPercPresetPattern('clear');
+          return;
         }
-        const p = groovePresets[key];
-        if (!p) return;
-        if (key !== 'clear') { state.activePresetKey = key; persistConsolePreferences(); }
-        document.querySelectorAll('[data-preset]').forEach((b) => {
-          if (b.dataset.preset !== 'clear') b.classList.toggle('btn-on', b === btn);
-        });
-        const targetGains = (key !== 'clear' && presetMixerGains[key]) ? presetMixerGains[key] : factoryPercGains;
-        percussionInstruments.forEach((inst) => {
-          if (p[inst.id]) inst.steps = [...p[inst.id]];
-          if (key !== 'clear' && typeof targetGains[inst.id] === 'number') {
-            inst.gain = targetGains[inst.id];
-          }
-        });
-        if (key !== 'clear') applyPercMeta(presetGrooveMeta[key] || DEFAULT_PERC_META);
-        renderSequencerGrid();
+
+        // Tap active playing pad -> STOP Percussion; tap inactive/stopped pad -> load & PLAY immediately
+        if (state.activePresetKey === key && state.percPlaying) {
+          setPercPlaying(false);
+          return;
+        }
+        if (!loadPercPresetPattern(key)) return;
+        if (state.isDataPlaying) {
+          notify('Data Track กำลังเล่น — เพอคัสชันเล่นพร้อมกันไม่ได้');
+          return;
+        }
+        if (!state.percEnabled) {
+          state.percEnabled = true;
+          const enBtn = document.getElementById('percEnableBtn');
+          if (enBtn) { enBtn.classList.add('btn-on'); enBtn.textContent = 'PERC: ON'; enBtn.setAttribute('aria-pressed', 'true'); }
+        }
+        await initAudioGraph();
+        await ensureAudioRunning();
+        await requestScreenWakeLock();
+        if (!state.isRunning) {
+          await startMasterClock();
+        }
+        setPercPlaying(true);
       });
     });
 
     // ===== USER-TRIGGERED PERCUSSION TRANSPORT =====
     function updatePercPlayButtonUI() {
       const b = document.getElementById('percPlayBtn');
-      if (!b) return;
-      b.textContent = state.percPlaying ? '🥁 ■ PERC' : '🥁 ▶ PERC';
-      b.classList.toggle('running', state.percPlaying);
+      if (b) {
+        b.textContent = state.percPlaying ? '🥁 ■ PERC' : '🥁 ▶ PERC';
+        b.classList.toggle('running', state.percPlaying);
+      }
+      document.querySelectorAll('#view-percussion .perc-preset-grid button[data-preset]').forEach((padBtn) => {
+        const isPlayingThis = Boolean(state.percPlaying && padBtn.dataset.preset === state.activePresetKey);
+        padBtn.classList.toggle('perc-pad-playing', isPlayingThis);
+      });
     }
 
     function setPercPlaying(on) {
@@ -10742,9 +10756,9 @@ OFF</button>
       function openPercEditorForPreset(presetKey, btn) {
         if (!presetKey || presetKey === 'clear') return;
         editingPresetKey = presetKey;
-        // Activate that preset so the sequencer grid loads its pattern
-        if (btn && !btn.classList.contains('btn-on')) {
-          btn.click();
+        // Load that preset's pattern into the editor without toggling live playback
+        if (typeof loadPercPresetPattern === 'function') {
+          loadPercPresetPattern(presetKey);
         }
         const curName = padMeta[presetKey]?.name || btn?.textContent?.trim() || presetKey;
         const curColor = padMeta[presetKey]?.color || btn?.dataset?.padColor || 'teal';
