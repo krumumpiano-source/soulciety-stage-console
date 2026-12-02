@@ -2491,15 +2491,182 @@
     #view-percussion .perc-preset-grid button[data-pad-color="purple"]  { --perc-pad-color: #a855f7; }
     #view-percussion .perc-preset-grid button[data-pad-color="steel"]   { --perc-pad-color: #94a3b8; }
 
-    /* Full-Screen Percussion Groove Editor Modal */
+    /* Full-Screen EZdrummer-Style Percussion Groove Editor Modal (Fits 1 iPad Screen, Zero Scroll Dragging) */
     #percEditorModalBackdrop .trim-modal {
-      width: min(1100px, 97vw);
-      max-height: 94dvh;
-      gap: 10px;
+      width: min(1160px, 98vw);
+      max-height: 96dvh;
+      padding: 10px 12px;
+      gap: 6px;
+      overflow: hidden;
     }
     #percEditorModalBackdrop .pad-grid-scroll {
-      max-height: 56dvh;
-      overflow: auto;
+      flex: 1 1 auto;
+      min-height: 0;
+      max-height: none;
+      overflow-x: auto;
+      overflow-y: auto;
+      touch-action: none;
+      background: #0c0e12;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      padding: 4px;
+    }
+    .ez-toolbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: var(--well);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      padding: 5px 8px;
+    }
+    .ez-vel-brush-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .ez-vel-brush-btn {
+      min-height: 30px;
+      padding: 3px 9px;
+      font-size: 0.72rem;
+      font-weight: 800;
+    }
+    .ez-inst-inspector {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 260px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+    .ez-inst-slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 150px;
+    }
+    .ez-inst-slider-wrap input[type="range"] {
+      width: 96px;
+      height: 24px;
+      margin: 0;
+      touch-action: none;
+    }
+    /* EZdrummer Grid Rows & Cells */
+    #percEditorModalBackdrop .pad-row-16 {
+      gap: 2px;
+      margin-bottom: 2px;
+      align-items: stretch;
+    }
+    #percEditorModalBackdrop .pad-inst {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 0 8px;
+      min-height: 36px;
+      height: 36px;
+      background: linear-gradient(180deg, #1b1f26 0%, #14171c 100%);
+      border: 1px solid #2b303a;
+      border-left: 3px solid transparent;
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    #percEditorModalBackdrop .pad-inst.selected-inst {
+      border-left-color: #34c7b6;
+      background: linear-gradient(180deg, #212a33 0%, #171e26 100%);
+    }
+    #percEditorModalBackdrop .pad-inst-top {
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: #e5e7eb;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #percEditorModalBackdrop .pad-inst-badge {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
+    #percEditorModalBackdrop .beat-pad {
+      position: relative;
+      height: 36px;
+      min-height: 36px;
+      padding: 0;
+      border-radius: 3px;
+      background: #171a20;
+      border: 1px solid #262b34;
+      color: rgba(255, 255, 255, 0.35);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #percEditorModalBackdrop .beat-pad.beat-grp-alt {
+      background: #111318;
+    }
+    #percEditorModalBackdrop .beat-pad.bar-mark {
+      border-left: 2px solid #475569;
+      margin-left: 3px;
+    }
+    #percEditorModalBackdrop .beat-pad::before {
+      content: '';
+      position: absolute;
+      left: 1px;
+      right: 1px;
+      bottom: 1px;
+      height: var(--vel-pct, 0%);
+      border-radius: 2px;
+      pointer-events: none;
+      transition: height 40ms linear;
+    }
+    #percEditorModalBackdrop .beat-pad > .vel-lbl {
+      position: relative;
+      z-index: 1;
+      pointer-events: none;
+    }
+    #percEditorModalBackdrop button.beat-pad.lv1,
+    #percEditorModalBackdrop button.beat-pad.lv1:hover:not(:disabled) {
+      background: #132236;
+      border-color: #38bdf8;
+      color: #e0f2fe;
+    }
+    #percEditorModalBackdrop button.beat-pad.lv1::before {
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.9) 0%, rgba(14, 116, 144, 0.65) 100%);
+    }
+    #percEditorModalBackdrop button.beat-pad.lv2,
+    #percEditorModalBackdrop button.beat-pad.lv2:hover:not(:disabled) {
+      background: #122a20;
+      border-color: #22c55e;
+      color: #dcfce7;
+    }
+    #percEditorModalBackdrop button.beat-pad.lv2::before {
+      background: linear-gradient(180deg, rgba(34, 197, 94, 0.92) 0%, rgba(21, 128, 61, 0.65) 100%);
+    }
+    #percEditorModalBackdrop button.beat-pad.lv3,
+    #percEditorModalBackdrop button.beat-pad.lv3:hover:not(:disabled) {
+      background: #2f1c0f;
+      border-color: #f97316;
+      color: #fff7ed;
+    }
+    #percEditorModalBackdrop button.beat-pad.lv3::before {
+      background: linear-gradient(180deg, rgba(249, 115, 22, 0.95) 0%, rgba(194, 65, 12, 0.72) 100%);
+    }
+    #percEditorModalBackdrop .beat-pad.dragging-vel {
+      outline: 2px solid #ffffff;
+      z-index: 5;
     }
     .perc-pad-meta-bar {
       display: flex;
@@ -2782,7 +2949,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.4.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.5.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -3628,7 +3795,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.4.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.5.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3876,6 +4043,29 @@ OFF</button>
         </div>
       </div>
 
+      <div class="ez-toolbar-row">
+        <div class="ez-vel-brush-group" role="group" aria-label="Velocity Brush">
+          <span class="section-label">VELOCITY:</span>
+          <button type="button" class="btn-sm btn-on ez-vel-brush-btn" data-vel-brush="cycle" title="แตะวนระดับ S/M/H · รูดขึ้นลงบนโน้ตเพื่อปรับละเอียด">CYCLE</button>
+          <button type="button" class="btn-sm ez-vel-brush-btn" data-vel-brush="1" style="color:#38bdf8;">S</button>
+          <button type="button" class="btn-sm ez-vel-brush-btn" data-vel-brush="2" style="color:#4ade80;">M</button>
+          <button type="button" class="btn-sm ez-vel-brush-btn" data-vel-brush="3" style="color:#fb923c;">H</button>
+        </div>
+        <div class="ez-inst-inspector">
+          <span id="ezSelectedInstName" class="tag data" style="font-size:0.7rem;">INST</span>
+          <div class="ez-inst-slider-wrap">
+            <span class="section-label">VOL</span>
+            <input id="ezInstVolSlider" type="range" min="0" max="1.5" step="0.01" value="1" aria-label="Selected Instrument Volume" />
+            <span id="ezInstVolVal" class="dim-txt" style="font-family:var(--font-mono);font-size:0.7rem;min-width:34px;text-align:right;">100%</span>
+          </div>
+          <div class="ez-inst-slider-wrap">
+            <span class="section-label">TUNE</span>
+            <input id="ezInstTuneSlider" type="range" min="-600" max="600" step="5" value="0" aria-label="Selected Instrument Tune" />
+            <span id="ezInstTuneVal" class="dim-txt" style="font-family:var(--font-mono);font-size:0.7rem;min-width:44px;text-align:right;">0.00st</span>
+          </div>
+        </div>
+      </div>
+
       <div class="pad-grid-scroll" id="sequencerGrid"></div>
     </div>
   </div>
@@ -3886,7 +4076,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.4.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.5.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -3905,7 +4095,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.4.0';
+    const APP_VERSION = '2.5.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -8751,6 +8941,77 @@ OFF</button>
       return '';
     }
 
+    let ezVelBrushMode = 'cycle'; // 'cycle' | '1' | '2' | '3'
+    let ezSelectedInstId = null;
+
+    function syncEzInstInspector() {
+      const inst = percussionInstruments.find((i) => i.id === ezSelectedInstId) || percussionInstruments[0];
+      if (!inst) return;
+      ezSelectedInstId = inst.id;
+      const nameEl = document.getElementById('ezSelectedInstName');
+      const volS = document.getElementById('ezInstVolSlider');
+      const volV = document.getElementById('ezInstVolVal');
+      const tuneS = document.getElementById('ezInstTuneSlider');
+      const tuneV = document.getElementById('ezInstTuneVal');
+      const fmtTune = (c) => `${c > 0 ? '+' : ''}${(c / 100).toFixed(2)}st`;
+      if (nameEl) nameEl.textContent = inst.name;
+      if (volS) { volS.value = String(inst.gain ?? 1.0); volS.dataset.defaultValue = '1'; }
+      if (volV) volV.textContent = `${Math.round((inst.gain ?? 1.0) * 100)}%`;
+      if (tuneS) { tuneS.value = String(inst.tune || 0); tuneS.dataset.defaultValue = '0'; }
+      if (tuneV) tuneV.textContent = fmtTune(inst.tune || 0);
+      document.querySelectorAll('#sequencerGrid .pad-inst').forEach((el) => {
+        el.classList.toggle('selected-inst', el.dataset.instId === inst.id);
+      });
+    }
+
+    (function initEzEditorControls() {
+      document.querySelectorAll('[data-vel-brush]').forEach((b) => {
+        b.addEventListener('click', () => {
+          ezVelBrushMode = b.dataset.velBrush || 'cycle';
+          document.querySelectorAll('[data-vel-brush]').forEach((x) => x.classList.toggle('btn-on', x === b));
+        });
+      });
+      const volS = document.getElementById('ezInstVolSlider');
+      const volV = document.getElementById('ezInstVolVal');
+      if (volS) {
+        volS.addEventListener('input', (e) => {
+          const inst = percussionInstruments.find((i) => i.id === ezSelectedInstId);
+          if (!inst) return;
+          inst.gain = Number(e.target.value);
+          if (volV) volV.textContent = `${Math.round(inst.gain * 100)}%`;
+          const badge = document.querySelector(`#sequencerGrid .pad-inst[data-inst-id="${inst.id}"] .pad-inst-badge`);
+          if (badge) badge.textContent = `${Math.round(inst.gain * 100)}%`;
+        });
+        volS.addEventListener('change', () => savePercMixerGainsToDB());
+      }
+      const tuneS = document.getElementById('ezInstTuneSlider');
+      const tuneV = document.getElementById('ezInstTuneVal');
+      if (tuneS) {
+        const fmtTune = (c) => `${c > 0 ? '+' : ''}${(c / 100).toFixed(2)}st`;
+        tuneS.addEventListener('input', (e) => {
+          const inst = percussionInstruments.find((i) => i.id === ezSelectedInstId);
+          if (!inst) return;
+          inst.tune = Number(e.target.value);
+          if (tuneV) tuneV.textContent = fmtTune(inst.tune);
+        });
+        tuneS.addEventListener('change', async () => {
+          const inst = percussionInstruments.find((i) => i.id === ezSelectedInstId);
+          if (!inst) return;
+          await initAudioGraph(); await ensureAudioRunning();
+          triggerPercussionLayer(inst, 3, audioCtx.currentTime);
+          savePercTuneToDB();
+        });
+      }
+    })();
+
+    function stepVelBarPct(v) {
+      if (!v || v <= 0) return 0;
+      if (v === 1) return 38;
+      if (v === 2) return 68;
+      if (v === 3) return 100;
+      return Math.max(14, Math.min(100, Math.round((v / 127) * 100)));
+    }
+
     function renderSequencerGrid() {
       ensure32StepsOnInstruments();
       prevHighlightedSeqCells = [];
@@ -8758,9 +9019,9 @@ OFF</button>
       const g = getActivePercGrid();
       const visibleCount = g.stepsPerBar;
       const stepOffset = state.percBars === 2 ? state.editingSeqBar * visibleCount : 0;
-      const gridCols = `128px repeat(${visibleCount}, minmax(22px, 1fr))`;
+      const gridCols = `146px repeat(${visibleCount}, minmax(26px, 1fr))`;
 
-      // Sticky Beat Ruler Header
+      // Sticky Beat Ruler Header (EZdrummer style)
       const ruler = document.createElement('div');
       ruler.className = 'pad-row-16 pad-ruler-row';
       ruler.style.gridTemplateColumns = gridCols;
@@ -8769,7 +9030,7 @@ OFF</button>
       corner.style.fontWeight = '800';
       corner.style.paddingLeft = '6px';
       corner.textContent = state.percBars === 2
-        ? `BAR ${state.editingSeqBar + 1} / 2 · ${g.label}`
+        ? `BAR ${state.editingSeqBar + 1}/2 · ${g.label}`
         : g.label;
       ruler.appendChild(corner);
 
@@ -8794,69 +9055,22 @@ OFF</button>
 
         const head = document.createElement('div');
         head.className = 'pad-inst';
-
+        head.dataset.instId = inst.id;
+        head.title = `แตะเพื่อเลือกและฟังเสียง ${inst.name}`;
         const nm = document.createElement('div');
         nm.className = 'pad-inst-top';
         nm.textContent = inst.name;
-        nm.title = `Tap to preview ${inst.name}`;
-        nm.style.cursor = 'pointer';
-        nm.addEventListener('click', async () => {
+        const badge = document.createElement('span');
+        badge.className = 'pad-inst-badge';
+        badge.textContent = `${Math.round((inst.gain ?? 1.0) * 100)}%`;
+        head.append(nm, badge);
+        head.addEventListener('click', async () => {
+          ezSelectedInstId = inst.id;
+          syncEzInstInspector();
           await initAudioGraph();
           await ensureAudioRunning();
           triggerPercussionLayer(inst, 3, audioCtx.currentTime);
         });
-        head.appendChild(nm);
-
-        const volRow = document.createElement('div');
-        volRow.className = 'pad-inst-vol';
-        const volSlider = document.createElement('input');
-        volSlider.type = 'range';
-        volSlider.min = '0';
-        volSlider.max = '1.5';
-        volSlider.step = '0.05';
-        volSlider.value = String(inst.gain ?? 1.0);
-        volSlider.title = `${inst.name} volume`;
-        const volPct = document.createElement('span');
-        volPct.textContent = `${Math.round((inst.gain ?? 1.0) * 100)}%`;
-        volSlider.addEventListener('input', (e) => {
-          inst.gain = Number(e.target.value);
-          volPct.textContent = `${Math.round(inst.gain * 100)}%`;
-        });
-        volSlider.addEventListener('change', () => {
-          savePercMixerGainsToDB();
-        });
-        volRow.append(volSlider, volPct);
-        head.appendChild(volRow);
-
-        // Per-instrument TUNE (cents), double-click to reset
-        const tuneRow = document.createElement('div');
-        tuneRow.className = 'pad-inst-vol';
-        const tuneLbl = document.createElement('span');
-        tuneLbl.textContent = 'TUNE';
-        tuneLbl.style.cssText = 'font-size:9px;opacity:.7;';
-        const tuneSlider = document.createElement('input');
-        tuneSlider.type = 'range';
-        tuneSlider.min = '-600'; tuneSlider.max = '600'; tuneSlider.step = '5';
-        tuneSlider.value = String(inst.tune || 0);
-        tuneSlider.title = `${inst.name} tuning (cents) — double-click to reset`;
-        const tunePct = document.createElement('span');
-        const fmtTune = (c) => `${c > 0 ? '+' : ''}${(c / 100).toFixed(2)}st`;
-        tunePct.textContent = fmtTune(inst.tune || 0);
-        tuneSlider.addEventListener('input', (e) => {
-          inst.tune = Number(e.target.value);
-          tunePct.textContent = fmtTune(inst.tune);
-        });
-        tuneSlider.addEventListener('change', async () => {
-          await initAudioGraph(); await ensureAudioRunning();
-          triggerPercussionLayer(inst, 3, audioCtx.currentTime);
-          savePercTuneToDB();
-        });
-        tuneSlider.addEventListener('dblclick', () => {
-          inst.tune = 0; tuneSlider.value = '0'; tunePct.textContent = fmtTune(0); savePercTuneToDB();
-        });
-        tuneRow.append(tuneLbl, tuneSlider, tunePct);
-        head.appendChild(tuneRow);
-
         row.appendChild(head);
 
         for (let localStep = 0; localStep < visibleCount; localStep++) {
@@ -8867,83 +9081,94 @@ OFF</button>
           const isBarMark = localStep > 0 && localStep % g.stepsPerBeat === 0;
           const isBeat1Col = localStep === 0;
           const baseCls = `beat-pad guard ${beatGroupAlt ? 'beat-grp-alt' : ''} ${isBarMark ? 'bar-mark' : ''} ${isBeat1Col ? 'bar-mark-first' : ''}`;
-          btn.className = `${baseCls} ${stepVelClass(vel)}`;
-          btn.dataset.step = absStep;
-          btn.textContent = getStepLabel(vel, localStep);
-          if (vel >= 4) btn.title = `VELOCITY ${Math.round(vel)}`;
+          const lblSpan = document.createElement('span');
+          lblSpan.className = 'vel-lbl';
+          btn.appendChild(lblSpan);
+
           const paintStep = (nv) => {
             btn.className = `${baseCls} ${stepVelClass(nv)}`;
-            btn.textContent = getStepLabel(nv, localStep);
+            btn.style.setProperty('--vel-pct', `${stepVelBarPct(nv)}%`);
+            lblSpan.textContent = getStepLabel(nv, localStep);
             btn.title = nv >= 4 ? `VELOCITY ${Math.round(nv)}` : '';
           };
-          // MPC-style fine velocity: long-press (350 ms) a step, then drag up/down to set velocity 4..127
-          let lpTimer = null, fineMode = false, fineStartY = 0, fineStartVel = 0, suppressClick = false;
+          btn.dataset.step = absStep;
+          paintStep(vel);
+
+          // EZdrummer-style instant vertical velocity drag (touch-action: none prevents any screen scrolling!)
+          let pointerDown = false, didDrag = false, startY = 0, startVel = 0, suppressClick = false;
           const effVel = (v) => v >= 4 ? v : (PERC_LEVEL_VEL[v] || 82);
           btn.addEventListener('contextmenu', (e) => e.preventDefault());
           btn.addEventListener('pointerdown', (e) => {
             if (btn.disabled) return;
-            fineStartY = e.clientY;
-            clearTimeout(lpTimer);
-            lpTimer = setTimeout(() => {
-              fineMode = true;
-              try { btn.setPointerCapture(e.pointerId); } catch (_) {}
-              if (!(inst.steps[absStep] > 0)) { inst.steps[absStep] = 3; paintStep(3); }
-              fineStartVel = effVel(inst.steps[absStep]);
-              btn.classList.add('now');
-              if (navigator.vibrate) { try { navigator.vibrate(12); } catch (_) {} }
-            }, 350);
+            e.preventDefault();
+            ezSelectedInstId = inst.id;
+            syncEzInstInspector();
+            pointerDown = true;
+            didDrag = false;
+            startY = e.clientY;
+            startVel = inst.steps[absStep] > 0 ? effVel(inst.steps[absStep]) : 90;
+            try { btn.setPointerCapture(e.pointerId); } catch (_) {}
           });
           btn.addEventListener('pointermove', (e) => {
-            if (!fineMode) { if (Math.abs(e.clientY - fineStartY) > 8) clearTimeout(lpTimer); return; }
-            const nv = Math.max(4, Math.min(127, Math.round(fineStartVel + (fineStartY - e.clientY) * 1.1)));
+            if (!pointerDown) return;
+            const dy = startY - e.clientY;
+            if (!didDrag && Math.abs(dy) < 7) return;
+            didDrag = true;
+            const raw = Math.round(startVel + dy * 1.15);
+            const nv = raw < 10 ? 0 : Math.max(10, Math.min(127, raw));
             inst.steps[absStep] = nv;
             paintStep(nv);
-            btn.classList.add('now');
+            btn.classList.add('dragging-vel');
           });
-          const endFine = async () => {
-            clearTimeout(lpTimer);
-            if (!fineMode) return;
-            fineMode = false; suppressClick = true;
-            btn.classList.remove('now');
-            try {
-              await initAudioGraph(); await ensureAudioRunning();
-              triggerPercussionLayer(inst, inst.steps[absStep], audioCtx.currentTime);
-            } catch (_) {}
-            autoSaveActivePercGroove();
+          const endPointer = async () => {
+            if (!pointerDown) return;
+            pointerDown = false;
+            btn.classList.remove('dragging-vel');
+            if (didDrag) {
+              didDrag = false;
+              suppressClick = true;
+              if (inst.steps[absStep] > 0) {
+                try {
+                  await initAudioGraph(); await ensureAudioRunning();
+                  triggerPercussionLayer(inst, inst.steps[absStep], audioCtx.currentTime);
+                } catch (_) {}
+              }
+              autoSaveActivePercGroove();
+            }
           };
-          btn.addEventListener('pointerup', endFine);
-          btn.addEventListener('pointercancel', endFine);
-          btn.addEventListener('click', () => {
+          btn.addEventListener('pointerup', endPointer);
+          btn.addEventListener('pointercancel', endPointer);
+          btn.addEventListener('click', async () => {
             if (suppressClick) { suppressClick = false; return; }
             const cur = inst.steps[absStep] || 0;
-            // raw velocity steps go back to off on tap; otherwise cycle 0 > S > M > H > 0
-            inst.steps[absStep] = cur >= 4 ? 0 : (cur + 1) % 4;
-            paintStep(inst.steps[absStep]);
+            let nextVal = 0;
+            if (ezVelBrushMode === 'cycle') {
+              // Fast musical cycle: OFF -> M -> H -> S -> OFF
+              if (cur === 0) nextVal = 2;
+              else if (cur === 2) nextVal = 3;
+              else if (cur === 3) nextVal = 1;
+              else nextVal = 0;
+            } else {
+              const targetLv = Number(ezVelBrushMode) || 2;
+              nextVal = cur === targetLv ? 0 : targetLv;
+            }
+            inst.steps[absStep] = nextVal;
+            paintStep(nextVal);
+            if (nextVal > 0 && !state.percPlaying) {
+              try {
+                await initAudioGraph(); await ensureAudioRunning();
+                triggerPercussionLayer(inst, nextVal, audioCtx.currentTime);
+              } catch (_) {}
+            }
             autoSaveActivePercGroove();
           });
           row.appendChild(btn);
         }
         sequencerGridEl.appendChild(row);
       });
-      applyStageLockUI();
+      syncEzInstInspector();
     }
 
-    layerSampleInput.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      const target = pendingSampleTarget;
-      pendingSampleTarget = null;
-      if (!file || !target) return;
-      try {
-        await initAudioGraph();
-        await ensureAudioRunning();
-        target.inst.buffers[target.lvl] = await audioCtx.decodeAudioData(await file.arrayBuffer());
-        renderSequencerGrid();
-      } catch (_) {
-        notify(`ไม่สามารถถอดรหัสไฟล์เสียง "${file.name}" ได้`, 5000);
-      }
-    });
-
-    let prevHighlightedSeqCells = [];
     function highlightSequencerStep(activeStep) {
       for (let i = 0; i < prevHighlightedSeqCells.length; i++) {
         prevHighlightedSeqCells[i].classList.remove('now');
