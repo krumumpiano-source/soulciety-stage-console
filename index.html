@@ -2022,6 +2022,14 @@
               <button id="accentBtn" class="btn-sm btn-on guard">ACCENT 1: ON</button>
             </div>
           </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px;">
+            <span class="section-label" style="white-space:nowrap;">ตัด 1 ห้อง:</span>
+            <div id="oneBarCutStrip" class="row-3" style="flex:1;min-width:210px;">
+              <button type="button" class="btn-sm guard" data-onebar-cut="2/4" title="เปลี่ยนห้องถัดไปเป็น 2/4 แค่ 1 ห้องแล้วกลับอัตราเดิม">2/4 (1 BAR)</button>
+              <button type="button" class="btn-sm guard" data-onebar-cut="3/4" title="เปลี่ยนห้องถัดไปเป็น 3/4 แค่ 1 ห้องแล้วกลับอัตราเดิม">3/4 (1 BAR)</button>
+              <button type="button" class="btn-sm guard" data-onebar-cut="5/4" title="เปลี่ยนห้องถัดไปเป็น 5/4 แค่ 1 ห้องแล้วกลับอัตราเดิม">5/4 (1 BAR)</button>
+            </div>
+          </div>
         </div>
 
         <div class="section">
@@ -2314,7 +2322,7 @@
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v66)</button>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v67)</button>
             </div>
           </div>
           <div class="dim-txt" style="font-size:0.68rem;">ซิงก์และโหลดเก็บออฟไลน์ให้อัตโนมัติทุกครั้งที่มีอินเทอร์เน็ต — กด "+ เลือกเพลงออฟไลน์" ที่หน้าแรกเพื่อหยิบใส่คิว</div>
@@ -3113,6 +3121,8 @@
       expressionMode: 'none',
       beatsPerBar: 4,
       beatUnit: 4,
+      pendingOneBarCut: null,
+      activeOneBarCut: null,
       subdivision: 1,
       subdivisionPattern: 'quarter',
       pendingSubdivisionPattern: null,
@@ -5952,8 +5962,49 @@
       }
     }
 
+    function updateOneBarCutButtonsUI() {
+      document.querySelectorAll('#oneBarCutStrip [data-onebar-cut]').forEach((btn) => {
+        const key = btn.dataset.onebarCut;
+        const isPending = state.pendingOneBarCut?.label === key;
+        const isActive = state.activeOneBarCut?.label === key;
+        btn.classList.toggle('btn-arm', isPending && !isActive);
+        btn.classList.toggle('btn-on', isActive);
+        btn.textContent = isActive
+          ? `${key} ● NOW`
+          : (isPending ? `${key} → NEXT` : `${key} (1 BAR)`);
+      });
+    }
+
     function handleBarDownbeatTransitions(beatIndex, subStepIndex, time) {
       if (!(beatIndex === 0 && subStepIndex === 0)) return false;
+
+      // 1-Bar Odd-Meter Cut lifecycle:
+      // 1) If the previous bar was a 1-bar cut, restore the original time signature cleanly on Beat 1
+      if (state.activeOneBarCut) {
+        const { prevBeats, prevUnit } = state.activeOneBarCut;
+        state.activeOneBarCut = null;
+        state.beatsPerBar = prevBeats;
+        state.beatUnit = prevUnit;
+        buildBeatLeds();
+        updateOneBarCutButtonsUI();
+        transitionStatusEl.textContent = `RETURNED → ${prevBeats}/${prevUnit}`;
+      }
+      // 2) If a 1-bar cut is armed for this bar, apply it for exactly 1 bar
+      if (state.pendingOneBarCut) {
+        const cut = state.pendingOneBarCut;
+        state.pendingOneBarCut = null;
+        state.activeOneBarCut = {
+          prevBeats: state.beatsPerBar,
+          prevUnit: state.beatUnit,
+          label: cut.label
+        };
+        state.beatsPerBar = cut.beats;
+        state.beatUnit = cut.unit;
+        buildBeatLeds();
+        updateOneBarCutButtonsUI();
+        transitionStatusEl.textContent = `1-BAR CUT: ${cut.label} → BACK TO ${state.activeOneBarCut.prevBeats}/${state.activeOneBarCut.prevUnit}`;
+      }
+
       // Re-lock the groove to Beat 1 (only when Percussion is actively playing and rate >= 1)
       if (state.percPlaying && (state.rightView === 'percussion' || state.rightView === 'setup') && state.percRate >= 1) {
         const percBarSteps = getActivePercGrid().stepsPerBar;
@@ -6193,6 +6244,14 @@
       state.voiceCountBeatsLeft = 0;
       state.armNextTempoCountIn = false;
       state.nextTempoCountInActive = false;
+      if (state.activeOneBarCut) {
+        state.beatsPerBar = state.activeOneBarCut.prevBeats;
+        state.beatUnit = state.activeOneBarCut.prevUnit;
+        state.activeOneBarCut = null;
+        buildBeatLeds();
+      }
+      state.pendingOneBarCut = null;
+      updateOneBarCutButtonsUI();
       updateVoiceCountButtonUI();
       state.expressionMode = 'none';
       refreshExpressionButtonsUI();
@@ -8338,8 +8397,30 @@
       const [beats, unit] = val.split('/').map(Number);
       if (!beats || !unit) return;
       state.beatsPerBar = beats; state.beatUnit = unit; state.currentBeat = 0; state.currentSubStep = 0;
+      state.pendingOneBarCut = null; state.activeOneBarCut = null;
+      updateOneBarCutButtonsUI();
       buildBeatLeds();
       persistConsolePreferences();
+    });
+
+    document.querySelectorAll('#oneBarCutStrip [data-onebar-cut]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const label = btn.dataset.onebarCut;
+        const [beats, unit] = label.split('/').map(Number);
+        if (!beats || !unit) return;
+        if (state.pendingOneBarCut && state.pendingOneBarCut.label === label) {
+          state.pendingOneBarCut = null;
+          updateOneBarCutButtonsUI();
+          transitionStatusEl.textContent = '1-BAR CUT CANCELLED';
+          return;
+        }
+        state.pendingOneBarCut = { beats, unit, label };
+        updateOneBarCutButtonsUI();
+        const baseLabel = state.activeOneBarCut
+          ? `${state.activeOneBarCut.prevBeats}/${state.activeOneBarCut.prevUnit}`
+          : `${state.beatsPerBar}/${state.beatUnit}`;
+        transitionStatusEl.textContent = `NEXT BAR: ${label} (1 BAR) → ${baseLabel}`;
+      });
     });
 
     document.getElementById('applyCustomTsBtn').addEventListener('click', () => {
