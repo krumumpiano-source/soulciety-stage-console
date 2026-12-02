@@ -969,17 +969,24 @@
     }
 
     .b-cell.lit1 {
-      background: #e05319;
-      border-color: #ff9c6e;
-      box-shadow: 0 0 8px rgba(224, 83, 25, 0.45);
+      background: #dc2626;
+      border-color: #f87171;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.65);
+      color: #fff;
+    }
+
+    .b-cell.lit2 {
+      background: #d97706;
+      border-color: #fbbf24;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
       color: #fff;
     }
 
     .b-cell.litn {
-      background: var(--mode-accent);
-      border-color: var(--mode-accent-hi);
-      box-shadow: 0 0 6px rgba(240, 161, 58, 0.35);
-      color: #120d06;
+      background: #16a34a;
+      border-color: #4ade80;
+      box-shadow: 0 0 7px rgba(34, 197, 94, 0.45);
+      color: #fff;
     }
 
     /* ===== L/R FADERS ===== */
@@ -1901,6 +1908,43 @@
       pointer-events: none;
       user-select: none;
     }
+    .pane-data .track-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.2;
+      letter-spacing: 0.01em;
+    }
+    .next-up-row {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+      padding-top: 4px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.12);
+      min-width: 0;
+    }
+    .next-up-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #4ade80;
+      background: rgba(22, 163, 74, 0.2);
+      border: 1px solid rgba(74, 222, 128, 0.45);
+      border-radius: 3px;
+      padding: 1px 5px;
+      flex-shrink: 0;
+    }
+    .next-up-title {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: #d1fae5;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
 
     /* Tactile hardware mixer faders for DATA L / DATA R */
     .data-output-sec .lr-box {
@@ -2202,7 +2246,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.2.2</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.3.0</span>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
       <span id="transitionStatus" class="dim-txt">READY</span>
@@ -2241,30 +2285,6 @@
       </div>
 
       <div class="section">
-        <div class="now-playing-banner">
-          <div class="track-title-wrap">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="track-kicker">NOW PLAYING</span>
-              <span id="rClickSyncBadge" class="tag" style="font-size:0.68rem;padding:2px 7px;">R-CLICK: WAITING</span>
-            </div>
-            <div id="dataFileName" class="track-title">No Track Loaded</div>
-          </div>
-          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
-            <span id="dataDurationLabel" class="dim-txt" style="font-variant-numeric:tabular-nums;font-weight:700;">00:00.0</span>
-          </div>
-        </div>
-
-        <div id="trackEditBar" class="track-edit-bar">
-          <div class="field-line">
-            <label>Title <input id="songTitleInput" type="text" placeholder="Song Title" style="width:125px;" /></label>
-            <label>BPM <input id="songBpmInput" type="number" min="30" max="280" step="0.1" value="120" style="width:62px;" /></label>
-            <label>Offset <input id="offsetSecInput" type="number" min="0" max="60" step="0.001" value="0.000" style="width:68px;" /></label>
-            <button id="setOffsetNowBtn" class="btn-sm guard" title="Set current position as Beat 1 offset">SET OFFSET</button>
-            <button id="saveSongToDbBtn" class="btn-sm btn-on guard">SAVE</button>
-            <button type="button" id="quickPickFileBtn" class="btn-sm guard">LOAD FILE</button>
-          </div>
-        </div>
-
         <div>
           <div class="meter-times">
             <span id="elapsedTimeLabel" class="elapsed-txt">ELAPSED 00:00.0</span>
@@ -2288,6 +2308,34 @@
                 <button type="button" id="saveTrimBtn" class="btn-sm btn-on guard">SAVE TRIM</button>
               </div>
             </div>
+          </div>
+        </div>
+
+        <div class="now-playing-banner">
+          <div class="track-title-wrap">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="track-kicker">NOW PLAYING</span>
+              <span id="rClickSyncBadge" class="tag" style="font-size:0.68rem;padding:2px 7px;">R-CLICK: WAITING</span>
+            </div>
+            <div id="dataFileName" class="track-title">No Track Loaded</div>
+            <div id="nextUpRow" class="next-up-row" style="display:none;">
+              <span class="next-up-kicker">NEXT</span>
+              <span id="nextUpTitle" class="next-up-title"></span>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
+            <span id="dataDurationLabel" class="dim-txt" style="font-variant-numeric:tabular-nums;font-weight:700;">00:00.0</span>
+          </div>
+        </div>
+
+        <div id="trackEditBar" class="track-edit-bar">
+          <div class="field-line">
+            <label>Title <input id="songTitleInput" type="text" placeholder="Song Title" style="width:125px;" /></label>
+            <label>BPM <input id="songBpmInput" type="number" min="30" max="280" step="0.1" value="120" style="width:62px;" /></label>
+            <label>Offset <input id="offsetSecInput" type="number" min="0" max="60" step="0.001" value="0.000" style="width:68px;" /></label>
+            <button id="setOffsetNowBtn" class="btn-sm guard" title="Set current position as Beat 1 offset">SET OFFSET</button>
+            <button id="saveSongToDbBtn" class="btn-sm btn-on guard">SAVE</button>
+            <button type="button" id="quickPickFileBtn" class="btn-sm guard">LOAD FILE</button>
           </div>
         </div>
       </div>
@@ -2773,8 +2821,8 @@
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveDownloadAllBtn" class="btn-sm btn-go guard" title="ดาวน์โหลดเพลงทั้งหมดในโฟลเดอร์เก็บไว้ในเครื่องเพื่อใช้งานออฟไลน์">⬇ โหลดทั้งหมด</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" aria-pressed="true" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.2.2)</button>
-          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.2.2</div>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.3.0)</button>
+          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.3.0</div>
             </div>
           </div>
 
@@ -3188,7 +3236,7 @@
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.2.2';
+    const APP_VERSION = '1.3.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -8053,9 +8101,25 @@
       });
     }
 
+    function updateNextUpBannerUI() {
+      const row = document.getElementById('nextUpRow');
+      const titleEl = document.getElementById('nextUpTitle');
+      if (!row || !titleEl) return;
+      const nextIdx = state.activeSetlistIndex + 1;
+      const hasNext = Boolean(state.autoChainSongs && nextIdx >= 0 && nextIdx < state.setlistItems.length);
+      if (hasNext) {
+        const nextEntry = state.setlistItems[nextIdx];
+        titleEl.textContent = nextEntry.title || nextEntry.fileName || 'Untitled';
+        row.style.display = 'flex';
+      } else {
+        row.style.display = 'none';
+      }
+    }
+
     function renderSetlistQueueList() {
       document.getElementById('setlistCountLabel').textContent = state.setlistItems.length;
       renderLiveQueuePanel();
+      updateNextUpBannerUI();
       preloadNextAutoSong();
       applyStageLockUI();
     }
@@ -8400,6 +8464,7 @@
       autoChainBtn.classList.toggle('btn-on', state.autoChainSongs);
       autoChainBtn.textContent = state.autoChainSongs ? 'AUTO-NEXT: ON' : 'AUTO-NEXT: OFF';
       renderLiveQueuePanel();
+      updateNextUpBannerUI();
       persistConsolePreferences();
     });
 
@@ -9272,16 +9337,29 @@
       updateBarIndicatorUI();
     }
 
+    function getNaturalBeatLedClass(beatIndex, isTrueBeat1) {
+      if (beatIndex === 0 || isTrueBeat1) return 'lit1';
+      const ts = `${state.beatsPerBar}/${state.beatUnit}`;
+      if (ts === '4/4' && beatIndex === 2) return 'lit2';
+      if (ts === '5/4' && beatIndex === 3) return 'lit2';
+      if (ts === '6/8' && beatIndex === 3) return 'lit2';
+      if (ts === '7/8' && (beatIndex === 2 || beatIndex === 4)) return 'lit2';
+      if (ts === '9/8' && (beatIndex === 3 || beatIndex === 6)) return 'lit2';
+      if (ts === '12/8' && (beatIndex === 3 || beatIndex === 6 || beatIndex === 9)) return 'lit2';
+      return 'litn';
+    }
+
     function clearBeatLights() {
-      document.querySelectorAll('.b-cell').forEach((el) => el.classList.remove('lit1', 'litn'));
+      document.querySelectorAll('.b-cell').forEach((el) => el.classList.remove('lit1', 'lit2', 'litn'));
       subIndicatorEl.textContent = 'B- / - · S- / -';
     }
 
     function renderBeatIndicator(beatIndex, subStepIndex, isTrueBeat1) {
       if (subStepIndex === 0) {
+        const cls = getNaturalBeatLedClass(beatIndex, isTrueBeat1);
         document.querySelectorAll('.b-cell').forEach((el, idx) => {
-          el.classList.remove('lit1', 'litn');
-          if (idx === beatIndex) el.classList.add(isTrueBeat1 && state.accentBeat1 ? 'lit1' : 'litn');
+          el.classList.remove('lit1', 'lit2', 'litn');
+          if (idx === beatIndex) el.classList.add(cls);
         });
       }
       subIndicatorEl.textContent = `B${beatIndex + 1}/${state.beatsPerBar} · S${subStepIndex + 1}/${state.subdivision}`;
