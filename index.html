@@ -1882,7 +1882,9 @@
     .pane-data > .data-output-sec { order: 2; }
     .pane-data > .data-queue-sec { order: 3; }
     .pane-data > .data-bottom-dock { order: 99; }
-    .pane-data .live-queue-list { max-height: 30dvh; min-height: 132px; }
+    .pane-data .live-queue-list { max-height: 36dvh; min-height: 160px; }
+    .pane-data .trim-bar { display: none; }
+    .pane-data .trim-bar.open { display: flex; }
 
     /* Tactile hardware mixer faders for DATA L / DATA R */
     .data-output-sec .lr-box {
@@ -2184,7 +2186,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.2.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.2.1</span>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
       <span id="transitionStatus" class="dim-txt">READY</span>
@@ -2215,9 +2217,8 @@
       <div class="pane-head">
         <h2 class="pane-title" style="margin:0;">DATA TRACK</h2>
         <div style="display:flex;gap:5px;align-items:center;">
+          <button type="button" id="openTrimEditorBtn" class="btn-sm btn-live guard" title="เปิดหน้าต่างตัดหัว-ท้ายเพลงแบบละเอียดและบันทึก">✂ TRIM</button>
           <button type="button" id="toggleTrackEditBtn" class="btn-sm guard" aria-pressed="false" title="Toggle track metadata & trim edit controls">EDIT</button>
-          <button id="exportJsonBtn" class="btn-sm guard">EXPORT</button>
-          <button id="importJsonBtn" class="btn-sm guard">IMPORT</button>
           <input id="importJsonInput" type="file" accept="application/json,.json" style="display:none;" />
           <input id="dataFileInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" style="display:none;" />
         </div>
@@ -2232,9 +2233,8 @@
             </div>
             <div id="dataFileName" class="track-title">No Track Loaded</div>
           </div>
-          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0;">
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
             <span id="dataDurationLabel" class="dim-txt" style="font-variant-numeric:tabular-nums;font-weight:700;">00:00.0</span>
-            <button type="button" id="quickPickFileBtn" class="btn-sm guard">LOAD FILE</button>
           </div>
         </div>
 
@@ -2245,6 +2245,7 @@
             <label>Offset <input id="offsetSecInput" type="number" min="0" max="60" step="0.001" value="0.000" style="width:68px;" /></label>
             <button id="setOffsetNowBtn" class="btn-sm guard" title="Set current position as Beat 1 offset">SET OFFSET</button>
             <button id="saveSongToDbBtn" class="btn-sm btn-on guard">SAVE</button>
+            <button type="button" id="quickPickFileBtn" class="btn-sm guard">LOAD FILE</button>
           </div>
         </div>
 
@@ -2256,13 +2257,12 @@
           <div id="dataProgressTrack" class="meter-track guard" title="Tap to seek · Drag green/red handles to trim">
             <canvas id="waveformCanvas"></canvas>
           </div>
-          <div class="trim-bar">
+          <div id="trimBarRow" class="trim-bar">
             <div class="trim-readout">
               <span class="trim-in-txt">IN <span id="trimInVal">00:00.0</span></span>
               <span class="trim-out-txt">OUT <span id="trimOutVal">00:00.0</span></span>
             </div>
             <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
-              <button type="button" id="openTrimEditorBtn" class="btn-sm btn-live guard">ZOOM TRIM</button>
               <div id="trimEditActions" class="trim-edit-actions">
                 <button type="button" id="autoTrimBtn" class="btn-sm guard" title="Auto-trim head and tail tight to waveform">AUTO TRIM</button>
                 <button type="button" id="setTrimInBtn" class="btn-sm guard">SET IN</button>
@@ -2342,10 +2342,7 @@
       <div class="section data-output-sec">
         <div class="section-head" style="gap:6px;flex-wrap:wrap;">
           <span class="section-label">DATA OUTPUT (L / R MIXER)</span>
-          <div style="display:flex;gap:5px;align-items:center;">
-            <button id="autoHandoffBtn" class="btn-sm btn-on guard" aria-pressed="true">AUTO HANDOFF: ON</button>
-            <button id="resetDataGain100Btn" class="btn-sm guard">L/R 100%</button>
-          </div>
+          <button id="resetDataGain100Btn" class="btn-sm guard">L/R 100%</button>
         </div>
         <div class="lr-pair">
           <div class="lr-box">
@@ -2365,7 +2362,7 @@
           <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
             <button type="button" id="openOfflinePickerBtn" class="btn-sm btn-on guard" title="เลือกเพลงที่ดาวน์โหลดเก็บไว้แบบออฟไลน์ในเครื่อง">+ OFFLINE (<span id="offlineSongCountBtn">0</span>)</button>
             <button type="button" id="addQueueSongsBtn" class="btn-sm guard" title="เพิ่มไฟล์เสียงจากเครื่อง">+ FILES</button>
-            <button type="button" id="addQueueFolderBtn" class="btn-sm guard" title="Import entire folder / playlist from iPad Files">+ FOLDER</button>
+            <button type="button" id="addQueueFolderBtn" class="btn-sm guard" style="display:none;" title="Import entire folder / playlist from iPad Files">+ FOLDER</button>
             <button type="button" id="autoChainBtn" class="btn-sm guard" aria-pressed="false">AUTO-NEXT: OFF</button>
             <input id="quickAddQueueInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" multiple style="display:none;" />
             <input id="quickAddFolderInput" type="file" webkitdirectory multiple style="display:none;" />
@@ -2742,6 +2739,17 @@
       <div id="view-setup" class="subview">
         <div class="section">
           <div class="section-head" style="flex-wrap:wrap;gap:6px;">
+            <span class="section-label">DATA CONSOLE &amp; BACKUP</span>
+            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+              <button id="autoHandoffBtn" class="btn-sm btn-on guard" aria-pressed="true">AUTO HANDOFF: ON</button>
+              <button id="exportJsonBtn" class="btn-sm guard">EXPORT JSON</button>
+              <button id="importJsonBtn" class="btn-sm guard">IMPORT JSON</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head" style="flex-wrap:wrap;gap:6px;">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <span class="section-label">☁ GOOGLE DRIVE SYNC &amp; OFFLINE (<span id="driveCountLabel">0</span>)</span>
               <span id="driveOfflineBadge" class="tag" style="font-size:0.64rem;">OFFLINE 0/0</span>
@@ -2751,8 +2759,8 @@
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveDownloadAllBtn" class="btn-sm btn-go guard" title="ดาวน์โหลดเพลงทั้งหมดในโฟลเดอร์เก็บไว้ในเครื่องเพื่อใช้งานออฟไลน์">⬇ โหลดทั้งหมด</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" aria-pressed="true" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.2.0)</button>
-          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.2.0</div>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.2.1)</button>
+          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.2.1</div>
             </div>
           </div>
 
@@ -3166,7 +3174,7 @@
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.2.0';
+    const APP_VERSION = '1.2.1';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -7464,8 +7472,10 @@
 
     document.getElementById('toggleTrackEditBtn').addEventListener('click', (e) => {
       const bar = document.getElementById('trackEditBar');
+      const trimBar = document.getElementById('trimBarRow');
       const trimActions = document.getElementById('trimEditActions');
       const open = bar.classList.toggle('open');
+      if (trimBar) trimBar.classList.toggle('open', open);
       if (trimActions) trimActions.classList.toggle('open', open);
       e.currentTarget.classList.toggle('btn-on', open);
       e.currentTarget.setAttribute('aria-pressed', String(open));
