@@ -3511,7 +3511,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.14.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.15.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -3520,7 +3520,8 @@
     </div>
     <div class="topbar-safety">
       <button id="installAppBtn" class="btn-live" style="display:none;">⬇ ติดตั้งแอป</button>
-      <button id="resyncBeat1Btn" class="guard" title="Resync Downbeat to Beat 1 (Shortcut: B)">BEAT 1 SYNC</button>
+      <button id="resyncBeat1Btn" class="guard" style="display:none;" aria-hidden="true">BEAT 1 SYNC</button>
+      <button id="keepAwakeBtn" type="button" aria-pressed="false" title="ล็อกหน้าจอให้เปิดค้างไว้ตลอดเวลาบนเวที (Screen Wake Lock)">☀ จอค้าง: OFF</button>
       <button id="stageLockBtn" aria-pressed="false">LOCK: OFF</button>
       <button id="panicMuteBtn" class="btn-panic" aria-pressed="false" title="Instant Master Mute (Shortcut: M)">PANIC MUTE</button>
     </div>
@@ -4424,7 +4425,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.14.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.15.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4895,7 +4896,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.14.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.15.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4914,7 +4915,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.14.0';
+    const APP_VERSION = '2.15.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -4998,7 +4999,8 @@ OFF</button>
       } catch (_) {}
     }
 
-    function releaseScreenWakeLock() {
+    function releaseScreenWakeLock(force = false) {
+      if (!force && typeof state !== 'undefined' && state.keepScreenAwake) return;
       const s = wakeLockSentinel;
       wakeLockSentinel = null;
       try { if (s) s.release(); } catch (_) {}
@@ -5283,7 +5285,7 @@ OFF</button>
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        if (state.isRunning || state.isDataPlaying) requestScreenWakeLock();
+        if (state.keepScreenAwake || state.isRunning || state.isDataPlaying) requestScreenWakeLock();
         if (audioCtx && audioCtx.state !== 'running' && (state.isRunning || state.isDataPlaying)) {
           audioCtx.resume().catch(() => {});
         }
@@ -5629,6 +5631,7 @@ OFF</button>
     const state = {
       isRunning: false,
       panicMutedAll: false,
+      keepScreenAwake: false,
       stageLocked: false,
       rightView: 'metronome',
       autoLinkPercWithMetro: false,
@@ -5863,6 +5866,7 @@ OFF</button>
         sfxFullLevel: state.sfxFullLevel,
         sfxBank: state.sfxBank,
         percBank: state.percBank,
+        keepScreenAwake: state.keepScreenAwake,
         ritardBars: state.ritardBars,
         ritardEndPct: state.ritardEndPct,
         ritardCurveExp: state.ritardCurveExp,
@@ -10377,6 +10381,36 @@ OFF</button>
     });
 
     resyncBeat1Btn.addEventListener('click', resyncDownbeatToBeat1);
+
+    const keepAwakeBtn = document.getElementById('keepAwakeBtn');
+    function updateKeepAwakeButtonUI() {
+      if (!keepAwakeBtn) return;
+      const on = Boolean(state.keepScreenAwake);
+      keepAwakeBtn.classList.toggle('btn-on', on);
+      keepAwakeBtn.setAttribute('aria-pressed', String(on));
+      keepAwakeBtn.textContent = on ? '☀ จอค้าง: ON' : '☀ จอค้าง: OFF';
+    }
+    if (keepAwakeBtn) {
+      keepAwakeBtn.addEventListener('click', async () => {
+        state.keepScreenAwake = !state.keepScreenAwake;
+        updateKeepAwakeButtonUI();
+        persistConsolePreferences();
+        if (state.keepScreenAwake) {
+          await requestScreenWakeLock();
+          if (typeof startBgAudioKeepAlive === 'function') { try { startBgAudioKeepAlive(); } catch (_) {} }
+          notify('☀ ล็อกหน้าจอเปิดค้างไว้ตลอดเวลาแล้ว', 2400);
+        } else {
+          if (!state.isRunning && !state.isDataPlaying) releaseScreenWakeLock(true);
+          notify('ปิดการล็อกหน้าจอค้างแล้ว', 2000);
+        }
+      });
+    }
+    // Re-engage Screen Wake Lock on first touch after page reload if user left it ON
+    window.addEventListener('pointerdown', () => {
+      if (state.keepScreenAwake && !wakeLockSentinel) {
+        requestScreenWakeLock();
+      }
+    }, { passive: true });
     document.getElementById('metroBeat1Btn')?.addEventListener('click', resyncDownbeatToBeat1);
     stageLockBtn.addEventListener('click', () => { state.stageLocked = !state.stageLocked; applyStageLockUI(); });
 
@@ -13833,6 +13867,10 @@ OFF</button>
         if (typeof prefs.sfxFullLevel === 'boolean') state.sfxFullLevel = prefs.sfxFullLevel;
         if (['A', 'B', 'C', 'D'].includes(prefs.sfxBank)) state.sfxBank = prefs.sfxBank;
       if (['A', 'B', 'C', 'D'].includes(prefs.percBank)) setPercBank(prefs.percBank);
+      if (typeof prefs.keepScreenAwake === 'boolean') {
+        state.keepScreenAwake = prefs.keepScreenAwake;
+        if (typeof updateKeepAwakeButtonUI === 'function') updateKeepAwakeButtonUI();
+      }
       if (typeof prefs.ritardBars === 'number') state.ritardBars = Math.max(0.5, Math.min(3, prefs.ritardBars));
       if (typeof prefs.ritardEndPct === 'number') state.ritardEndPct = Math.max(35, Math.min(85, prefs.ritardEndPct));
       if (typeof prefs.ritardCurveExp === 'number') state.ritardCurveExp = Math.max(0.4, Math.min(2.6, prefs.ritardCurveExp));
