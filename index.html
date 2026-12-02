@@ -2675,6 +2675,41 @@
       -webkit-backdrop-filter: none !important;
       background: rgba(4, 6, 10, 0.88);
     }
+    .ez-inst-picker-drawer {
+      display: none;
+      flex-wrap: wrap;
+      gap: 5px;
+      padding: 7px 8px;
+      background: #090c12;
+      border: 1px solid #263140;
+      border-radius: 8px;
+      align-items: center;
+    }
+    .ez-inst-picker-drawer.open {
+      display: flex;
+    }
+    .ez-inst-chip {
+      min-height: 28px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      border: 1px solid #2a3444;
+      background: #131822;
+      color: #64748b;
+      cursor: pointer;
+    }
+    .ez-inst-chip.has-notes {
+      border-color: #14b8a6;
+      background: rgba(20, 184, 166, 0.22);
+      color: #ccfbf1;
+    }
+    .ez-inst-chip.user-added {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.18);
+      color: #e0f2fe;
+    }
     #percEditorModalBackdrop .trim-modal {
       width: min(1160px, 98vw);
       max-height: 96dvh;
@@ -3516,7 +3551,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.16.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.17.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4430,7 +4465,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.16.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.17.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4886,6 +4921,7 @@ OFF</button>
           <button type="button" class="btn-sm ez-vel-brush-btn" data-vel-brush="2" style="color:#4ade80;">M</button>
           <button type="button" class="btn-sm ez-vel-brush-btn" data-vel-brush="3" style="color:#fb923c;">H</button>
         </div>
+        <button type="button" id="ezToggleInstPickerBtn" class="btn-sm btn-on" style="min-height:30px;font-size:0.7rem;white-space:nowrap;">🥁 เครื่องดนตรี (0/13)</button>
         <div class="ez-inst-inspector">
           <span id="ezSelectedInstName" class="tag data" style="font-size:0.7rem;">INST</span>
           <div class="ez-inst-slider-wrap">
@@ -4901,6 +4937,7 @@ OFF</button>
         </div>
       </div>
 
+      <div id="ezInstPickerDrawer" class="ez-inst-picker-drawer" aria-label="เลือกชิ้นเครื่องดนตรีที่ต้องการแสดงในตาราง"></div>
       <div class="pad-grid-scroll" id="sequencerGrid"></div>
     </div>
   </div>
@@ -4911,7 +4948,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.16.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.17.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4930,7 +4967,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.16.0';
+    const APP_VERSION = '2.17.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -10543,10 +10580,97 @@ OFF</button>
       return Math.max(14, Math.min(100, Math.round((v / 127) * 100)));
     }
 
+    const percSelectedInstIds = new Set();
+
+    function syncPercSelectedInstsForCurrentPattern() {
+      percSelectedInstIds.clear();
+      percussionInstruments.forEach((inst) => {
+        if (Array.isArray(inst.steps) && inst.steps.some((v) => v > 0)) {
+          percSelectedInstIds.add(inst.id);
+        }
+      });
+      if (percSelectedInstIds.size === 0) {
+        ['conga_hi', 'conga_lo', 'bongo_hi', 'cowbell'].forEach((id) => percSelectedInstIds.add(id));
+      }
+    }
+
+    function renderEzInstPickerDrawer() {
+      const drawer = document.getElementById('ezInstPickerDrawer');
+      const toggleBtn = document.getElementById('ezToggleInstPickerBtn');
+      let visibleCount = 0;
+      percussionInstruments.forEach((inst) => {
+        const hasNotes = Array.isArray(inst.steps) && inst.steps.some((v) => v > 0);
+        if (hasNotes || percSelectedInstIds.has(inst.id)) visibleCount += 1;
+      });
+      if (toggleBtn) {
+        toggleBtn.textContent = `🥁 เครื่องดนตรี (${visibleCount}/${percussionInstruments.length})`;
+      }
+      if (!drawer) return;
+      const frag = document.createDocumentFragment();
+      percussionInstruments.forEach((inst) => {
+        const hasNotes = Array.isArray(inst.steps) && inst.steps.some((v) => v > 0);
+        const isAdded = percSelectedInstIds.has(inst.id);
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'ez-inst-chip' + (hasNotes ? ' has-notes' : (isAdded ? ' user-added' : ''));
+        chip.textContent = (hasNotes ? '● ' : (isAdded ? '✓ ' : '+ ')) + inst.name;
+        chip.addEventListener('click', () => {
+          if (hasNotes) {
+            if (typeof selectEzInstrument === 'function') selectEzInstrument(inst.id);
+            notify(`${inst.name} มีโน้ตอยู่แล้ว — ลบโน้ตออกก่อนหากต้องการซ่อน`, 2200);
+            return;
+          }
+          if (percSelectedInstIds.has(inst.id)) {
+            percSelectedInstIds.delete(inst.id);
+          } else {
+            percSelectedInstIds.add(inst.id);
+          }
+          renderSequencerGrid(true);
+        });
+        frag.appendChild(chip);
+      });
+      const onlyNotesBtn = document.createElement('button');
+      onlyNotesBtn.type = 'button';
+      onlyNotesBtn.className = 'btn-sm';
+      onlyNotesBtn.style.marginLeft = 'auto';
+      onlyNotesBtn.style.minHeight = '28px';
+      onlyNotesBtn.style.fontSize = '0.68rem';
+      onlyNotesBtn.textContent = 'เฉพาะที่มีโน้ต';
+      onlyNotesBtn.addEventListener('click', () => {
+        syncPercSelectedInstsForCurrentPattern();
+        renderSequencerGrid(true);
+      });
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = 'btn-sm';
+      allBtn.style.minHeight = '28px';
+      allBtn.style.fontSize = '0.68rem';
+      allBtn.textContent = 'ทั้งหมด';
+      allBtn.addEventListener('click', () => {
+        percussionInstruments.forEach((inst) => percSelectedInstIds.add(inst.id));
+        renderSequencerGrid(true);
+      });
+      frag.append(onlyNotesBtn, allBtn);
+      drawer.replaceChildren(frag);
+    }
+
+    const ezToggleInstPickerBtn = document.getElementById('ezToggleInstPickerBtn');
+    if (ezToggleInstPickerBtn) {
+      ezToggleInstPickerBtn.addEventListener('click', () => {
+        const drawer = document.getElementById('ezInstPickerDrawer');
+        if (drawer) {
+          drawer.classList.toggle('open');
+          renderEzInstPickerDrawer();
+        }
+      });
+    }
+
     function renderSequencerGrid(forceRender = false) {
       ensure32StepsOnInstruments();
       const edBd = document.getElementById('percEditorModalBackdrop');
       if (!forceRender && edBd && !edBd.classList.contains('open')) return;
+      if (percSelectedInstIds.size === 0) syncPercSelectedInstsForCurrentPattern();
+      renderEzInstPickerDrawer();
       prevHighlightedSeqCells = [];
       const seqFrag = document.createDocumentFragment();
       const g = getActivePercGrid();
@@ -10582,6 +10706,8 @@ OFF</button>
       seqFrag.appendChild(ruler);
 
       percussionInstruments.forEach((inst) => {
+        const hasNotes = Array.isArray(inst.steps) && inst.steps.some((v) => v > 0);
+        if (!hasNotes && !percSelectedInstIds.has(inst.id)) return;
         const row = document.createElement('div');
         row.className = 'pad-row-16';
         row.style.gridTemplateColumns = gridCols;
@@ -13059,6 +13185,9 @@ OFF</button>
         if (badge) badge.textContent = curName;
         const bd = document.getElementById('percEditorModalBackdrop');
         if (bd) bd.classList.add('open');
+        syncPercSelectedInstsForCurrentPattern();
+        const pickerDrawer = document.getElementById('ezInstPickerDrawer');
+        if (pickerDrawer) pickerDrawer.classList.remove('open');
         requestAnimationFrame(() => {
           if (state.isRunning && typeof scheduler === 'function') {
             try { scheduler(); } catch (_) {}
