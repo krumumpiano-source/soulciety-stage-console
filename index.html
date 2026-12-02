@@ -3361,7 +3361,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.11.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.11.1</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4274,7 +4274,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.11.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.11.1</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4694,7 +4694,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.11.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.11.1</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4713,7 +4713,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.11.0';
+    const APP_VERSION = '2.11.1';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -8781,7 +8781,7 @@ OFF</button>
       }
 
       // Re-lock the groove to Beat 1 (only when Percussion is actively playing and rate >= 1)
-      if (!percJustStartedOrSwitched && state.percPlaying && (state.rightView === 'percussion' || state.rightView === 'setup') && state.percRate >= 1) {
+      if (!percJustStartedOrSwitched && state.percPlaying && state.percRate >= 1) {
         const percBarSteps = getActivePercGrid().stepsPerBar;
         const barOffsetIdx = (((state.currentBarNumber - (state.percStartBarNumber || 1)) % 2) + 2) % 2;
         state.seqStepIndex = state.percBars === 2
@@ -8840,8 +8840,8 @@ OFF</button>
     function schedulePercussionStep(stepIdx, time) {
       if (state.isDataPlaying || state.nextTempoCountInActive) return;
       if (state.nextTempoCountInUntil && time < state.nextTempoCountInUntil) return;
-      // Percussion plays only after user presses PLAY PERC, and stays playing when opening SETUP to tweak levels
-      if ((state.rightView !== 'percussion' && state.rightView !== 'setup') || !state.percPlaying || !state.percEnabled) return;
+      // Percussion stays playing across ALL tabs (METRONOME / PERCUSSION / SETUP) until user stops it
+      if (!state.percPlaying || !state.percEnabled) return;
       percussionInstruments.forEach((inst) => {
         const lvl = inst.steps[stepIdx] || 0;
         if (lvl > 0) {
@@ -8857,7 +8857,7 @@ OFF</button>
 
     function drainPercussionUpTo(horizonTime) {
       let percSafety = 0;
-      while (!state.isDataPlaying && (state.rightView === 'percussion' || state.rightView === 'setup') && state.percPlaying && state.nextSeqStepTime < horizonTime && percSafety < 24) {
+      while (!state.isDataPlaying && state.percPlaying && state.nextSeqStepTime < horizonTime && percSafety < 24) {
         percSafety += 1;
         const totalSteps = getPercTotalSteps();
         const curIdx = state.seqStepIndex % totalSteps;
@@ -11710,7 +11710,7 @@ OFF</button>
         transitionStatusEl.textContent = state.currentSongTitle || 'PLAYING';
       } else {
         modeBadgeEl.textContent = 'LIVE RUNNING';
-        transitionStatusEl.textContent = ((state.rightView === 'percussion' || state.rightView === 'setup') && state.percPlaying) ? 'METRO + PERC PLAYING' : 'METRO RUNNING';
+        transitionStatusEl.textContent = state.percPlaying ? 'METRO + PERC PLAYING' : 'METRO RUNNING';
       }
     }
 
