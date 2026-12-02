@@ -4975,7 +4975,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.4';
+    const APP_VERSION = '2.17.5';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5081,8 +5081,17 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-02',
-      summary: 'แก้บั๊กระบบเสียงขั้นวิกฤต (SFX เงียบ, STOP ค้างเสียง) + เปลี่ยนวิธีวัด BPM มาเป็นคำนวณจากเสียงคลิกเมโทรนอมในไฟล์เพลงจริง — ไม่ใช้ BPM จากชื่อไฟล์อีกต่อไป',
+      summary: 'แก้ ERROR «Can\'t find variable: prevHighlightedSeqCells» บน Sequencer + แก้ Percussion ถูกตัดเงียบเมื่อกดปุ่มนับ 1-2-3-4',
       changelog: [
+        {
+          version: '2.17.5',
+          date: '2026-12-02',
+          added: [],
+          fixed: [
+            'แก้ ERROR «Can\'t find variable: prevHighlightedSeqCells» ตอนเปิด/เล่น Sequencer (ประกาศตัวแปร highlight ช่อง Step)',
+            'กดปุ่มนับ 1-2-3-4 ขณะ Percussion เล่นแล้วถูกตัดเงียบ ~1 จังหวะ — เดี๋ยวนี้เล่นต่อเนื่องตลอดการนับ'
+          ]
+        },
         {
           version: '2.17.4',
           date: '2026-12-02',
@@ -9074,9 +9083,9 @@ OFF</button>
         if (state.voiceCountBeatsLeft <= 0) {
           state.voiceCountState = 'idle';
           state.voiceCountBeatsLeft = 0;
-          // Keep percussion suppressed through the last count-in beat until the next bar downbeat
-          const beatSec = typeof getBeatDurationSec === 'function' ? getBeatDurationSec() : getQuarterNoteDurationSec();
-          state.nextTempoCountInUntil = time + beatSec - 0.005;
+          // Percussion keeps playing through a normal count-in; only Next-Tempo
+          // count-ins suppress it (via nextTempoCountInActive), so do not set a
+          // mute window here — that was cutting percussion on the last count beat.
           updateVoiceCountButtonUI();
         }
       }
@@ -10778,6 +10787,8 @@ OFF</button>
         }
       });
     }
+
+    let prevHighlightedSeqCells = [];
 
     function renderSequencerGrid(forceRender = false) {
       ensure32StepsOnInstruments();
