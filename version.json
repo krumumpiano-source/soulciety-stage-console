@@ -1,6 +1,6 @@
 {
   "name": "SoulCiety Stage Console",
-  "version": "2.17.2",
+  "version": "2.17.3",
   "releaseDate": "2026-12-02",
   "summary": "หน้าปัดดิจิทัลแสดงเฉพาะ BPM ปัจจุบัน (สีส้ม) และ NEXT BPM (สีฟ้า) สอดคล้องกับสไลด์ วิ่งตามสไลด์สดๆ และแตะที่ตัวเลขเพื่อพิมพ์แก้ไขได้ทันที",
   "changelog": [
@@ -27,6 +27,7 @@
   ],
   "releasedAt": "2026-12-02",
   "notes": [
-    "แก้ขาดอาการขอบบนเบลอบน iPadOS PWA: เอา viewport-fit=cover ออก และกันระยะขอบบน 26px ในโหมด Standalone ให้แถบชื่อแอปและปุ่มทั้งหมดอยู่พ้นโซนเบลอของแถบเวลา iPadOS แบบคมชัด 100%"
+    "คาริเบรต Gain Staging มาตรฐานห้องบันทึกเสียง (0 dBFS Unity Gain): ปรับ Limiter เป็น Brickwall -0.3 dBFS (Knee 0, Ratio 20) เพื่อให้สไลด์ 100% ทุกตัว (DATA / METRO / PERC / MPC PAD) ดังเต็มมาตรฐาน 0 dB ไม่ถูกกดความดังก่อนเวลา",
+    "แก้บั๊กเสียงเพอคัสชันเบาลงเมื่อเปิด Swing/Humanize (สเกล Velocity MIDI 1–127) และแก้บั๊กการแยกช่อง L/R รายแพดใน MPC Pad Editor พร้อมตั้งค่าเริ่มต้น MPC PAD Master เป็น 100%"
   ]
 }

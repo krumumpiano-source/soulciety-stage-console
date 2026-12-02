@@ -3559,7 +3559,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.17.2</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.17.3</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4473,7 +4473,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.17.2</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.17.3</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4956,7 +4956,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.17.2</span>
+          <span id="updateModalVerBadge" class="tag data">v2.17.3</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4975,7 +4975,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.2';
+    const APP_VERSION = '2.17.3';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5805,7 +5805,7 @@ OFF</button>
       autoChainSongs: false,
       preloadedNextSong: null,
       queuedManualNextSong: null,
-      sfxGain: 0.85,
+      sfxGain: 1.0,
       sfxRoute: 'L',
       sfxEditMode: false,
       sfxBank: 'A',
@@ -6018,6 +6018,8 @@ OFF</button>
     let pitchWorkletPromise = null;
     let masterSafetyGain = null;
     let masterLimiterNode = null;
+    let limiterL = null;
+    let limiterR = null;
     let clickGainL = null;
     let clickGainR = null;
     let percGainNodeL = null;
@@ -6584,11 +6586,11 @@ OFF</button>
           c.channelCount = 1;
           c.channelCountMode = 'explicit';
           c.channelInterpretation = 'speakers';
-          c.threshold.setValueAtTime(-2.5, audioCtx.currentTime);
-          c.knee.setValueAtTime(6, audioCtx.currentTime);
-          c.ratio.setValueAtTime(8, audioCtx.currentTime);
-          c.attack.setValueAtTime(0.003, audioCtx.currentTime);
-          c.release.setValueAtTime(0.16, audioCtx.currentTime);
+          c.threshold.setValueAtTime(-0.3, audioCtx.currentTime);
+          c.knee.setValueAtTime(0, audioCtx.currentTime);
+          c.ratio.setValueAtTime(20, audioCtx.currentTime);
+          c.attack.setValueAtTime(0.001, audioCtx.currentTime);
+          c.release.setValueAtTime(0.08, audioCtx.currentTime);
           return c;
         };
         const makeMonoGain = () => {
@@ -6598,8 +6600,8 @@ OFF</button>
           g.channelInterpretation = 'speakers';
           return g;
         };
-        const limiterL = makeMonoLimiter();
-        const limiterR = makeMonoLimiter();
+        limiterL = makeMonoLimiter();
+        limiterR = makeMonoLimiter();
         mergerNode = audioCtx.createChannelMerger(2);
         limiterL.connect(mergerNode, 0, 0);
         limiterR.connect(mergerNode, 0, 1);
@@ -9158,14 +9160,14 @@ OFF</button>
           const t2 = audioCtx ? Math.max(audioCtx.currentTime + 0.002, time + off) : time;
           let naturalVel = null;
           if (hm > 0 || (state.percSwing || 50) > 52) {
-            const baseV = lvl === 1 ? 0.42 : (lvl === 2 ? 0.76 : 1.0);
+            const baseMidi = lvl >= 4 ? Math.min(127, lvl) : (PERC_LEVEL_VEL[lvl] || 82);
             const g = getActivePercGrid();
             const isSwungOffbeat = (state.percSwingBase === '8' && g.stepsPerBeat === 4)
               ? (stepIdx % 4 === 2 || stepIdx % 4 === 3)
               : (stepIdx % 2 === 1);
             const swingSoften = (isSwungOffbeat && lvl < 3 && (state.percSwing || 50) > 52) ? 0.90 : 1.0;
-            const jitter = hm > 0 ? (1 + (Math.random() * 2 - 1) * 0.06) : 1.0;
-            naturalVel = Math.max(0.18, Math.min(1.0, baseV * swingSoften * jitter));
+            const jitter = hm > 0 ? (1 + (Math.random() * 2 - 1) * 0.05) : 1.0;
+            naturalVel = Math.max(12, Math.min(127, Math.round(baseMidi * swingSoften * jitter)));
           }
           triggerPercussionLayer(inst, lvl, t2, naturalVel);
         }
