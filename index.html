@@ -2289,6 +2289,200 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 10px rgba(0, 0, 0, 0.8);
     }
 
+    /* ===== RIGHT CONSOLE 2-COLUMN LAYOUT WITH VERTICAL BPM FADER ===== */
+    #rightPane {
+      overflow: hidden;
+    }
+    .right-console-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 74px;
+      gap: 10px;
+      align-items: stretch;
+    }
+    .right-main-col {
+      min-width: 0;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding-right: 2px;
+    }
+    /* Full-width for Percussion & Setup tabs */
+    #rightPane[data-mode-theme="percussion"] .right-console-body,
+    #rightPane[data-mode-theme="setup"] .right-console-body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    #rightPane[data-mode-theme="percussion"] .bpm-vfader-col,
+    #rightPane[data-mode-theme="setup"] .bpm-vfader-col {
+      display: none !important;
+    }
+
+    /* Compact Metronome + MPC Pad density so everything fits 1 iPad screen without scrolling */
+    #rightPane[data-mode-theme="metronome"] .section {
+      gap: 5px;
+    }
+    #rightPane[data-mode-theme="metronome"] .section + .section {
+      padding-top: 6px;
+    }
+    #rightPane[data-mode-theme="metronome"] .bpm-big {
+      font-size: 2.15rem;
+      padding: 4px 10px;
+    }
+    #rightPane[data-mode-theme="metronome"] .bpm-step-group button {
+      min-height: 34px;
+      padding: 4px 6px;
+      font-size: 0.78rem;
+    }
+    #rightPane[data-mode-theme="metronome"] .next-cue-bar {
+      padding: 4px 7px;
+    }
+    #rightPane[data-mode-theme="metronome"] .row-4 button {
+      min-height: 36px;
+      padding: 5px 6px;
+      font-size: 0.78rem;
+    }
+    #rightPane[data-mode-theme="metronome"] .metro-lr-slim input[type="range"] {
+      height: 20px;
+      margin: 0;
+    }
+    #rightPane[data-mode-theme="metronome"] .sfx-grid {
+      gap: 5px;
+      padding: 5px;
+    }
+    #rightPane[data-mode-theme="metronome"] .sfx-pad {
+      min-height: 52px;
+      padding: 5px 6px 6px;
+    }
+
+    /* Vertical Hardware Mixer BPM Fader (Right Rail) */
+    .bpm-vfader-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      background: linear-gradient(180deg, #101216 0%, #171a20 100%);
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      padding: 8px 6px 10px;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75);
+      min-height: 0;
+      user-select: none;
+    }
+    .bpm-vfader-head {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1.1;
+    }
+    .bpm-vfader-lbl {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+    }
+    .bpm-vfader-val {
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--mode-accent-hi, #f0a13a);
+      font-variant-numeric: tabular-nums;
+    }
+    .bpm-vfader-track {
+      position: relative;
+      flex: 1 1 auto;
+      width: 100%;
+      min-height: 200px;
+      display: flex;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+    }
+    .bpm-vfader-track:active {
+      cursor: grabbing;
+    }
+    .bpm-vfader-ticks {
+      position: absolute;
+      inset: 16px auto 16px 2px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.56rem;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.35);
+      pointer-events: none;
+    }
+    .bpm-vfader-slot {
+      position: absolute;
+      top: 16px;
+      bottom: 16px;
+      left: 58%;
+      transform: translateX(-50%);
+      width: 10px;
+      border-radius: 5px;
+      background: linear-gradient(90deg, #050608 0%, #0d0f13 55%, #191d24 100%);
+      border: 1px solid #2e333d;
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95);
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .bpm-vfader-fill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 36%;
+      background: linear-gradient(180deg, rgba(240, 161, 58, 0.9) 0%, rgba(217, 130, 24, 0.35) 100%);
+      border-radius: 4px;
+    }
+    .bpm-vfader-thumb {
+      position: absolute;
+      left: 58%;
+      bottom: 36%;
+      transform: translate(-50%, 50%);
+      width: 48px;
+      height: 32px;
+      border-radius: 5px;
+      border: 1px solid #0b0d10;
+      background:
+        linear-gradient(180deg,
+          transparent 0%,
+          transparent 18%,
+          rgba(0,0,0,0.45) 19%,
+          rgba(255,255,255,0.12) 22%,
+          transparent 24%,
+          transparent 44%,
+          var(--mode-accent-hi, #f0a13a) 45%,
+          var(--mode-accent-hi, #f0a13a) 55%,
+          transparent 56%,
+          transparent 76%,
+          rgba(0,0,0,0.45) 77%,
+          rgba(255,255,255,0.12) 80%,
+          transparent 82%,
+          transparent 100%
+        ),
+        linear-gradient(90deg, #8e96a4 0%, #585f6c 18%, #3c424d 48%, #2d323b 52%, #4a505c 82%, #767e8c 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        inset 0 -1px 1px rgba(0, 0, 0, 0.7),
+        0 4px 10px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      transition: transform 60ms ease, box-shadow 80ms ease;
+    }
+    .bpm-vfader-track.dragging .bpm-vfader-thumb {
+      transform: translate(-50%, 50%) scale(1.06);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.6),
+        0 5px 14px rgba(0, 0, 0, 0.9),
+        0 0 10px rgba(240, 161, 58, 0.5);
+    }
+
     /* ===== STANDARD SOFTWARE UPDATE NOTIFICATION & RELEASE NOTES MODAL ===== */
     .update-pill-btn {
       display: none;
@@ -2371,7 +2565,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.6.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.7.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -2582,6 +2776,8 @@ OFF</button>
         </div>
       </div>
 
+      <div class="right-console-body">
+        <div class="right-main-col">
       <!-- ===== MASTER CLOCK (Always Visible) ===== -->
       <div class="section clock-sec">
         <div class="clock-hero">
@@ -2644,13 +2840,6 @@ OFF</button>
               </div>
               <button type="button" data-kp="setnext" class="btn-live" style="min-height:38px;font-size:0.74rem;">SET → NEXT CUE</button>
             </div>
-          </div>
-        </div>
-
-        <div class="bpm-fader-wrap">
-          <input id="bpmSlider" class="guard" type="range" min="30" max="280" value="120" aria-label="Master Tempo BPM" />
-          <div class="bpm-fader-ticks" aria-hidden="true">
-            <span>30</span><span>80</span><span>120</span><span>160</span><span>200</span><span>240</span><span>280</span>
           </div>
         </div>
 
@@ -2727,7 +2916,7 @@ OFF</button>
           </div>
         </div>
 
-        <div class="section">
+        <div class="section metro-lr-slim">
           <div class="lr-pair">
             <div class="lr-box">
               <div class="lr-head"><span class="l-txt">METRO L</span><span id="gainLVal">0%</span></div>
@@ -2823,7 +3012,7 @@ OFF</button>
           <input id="layerSampleInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" style="display:none;" />
         </div>
 
-        <div class="section">
+        <div class="section metro-lr-slim">
           <div class="lr-pair">
             <div class="lr-box">
               <div class="lr-head"><span class="l-txt">PERC L (MAIN)</span><span id="percGainLVal">100%</span></div>
@@ -3260,7 +3449,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v1.6.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v1.7.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3282,6 +3471,26 @@ OFF</button>
           </div>
         </div>
       </div>
+        </div><!-- /.right-main-col -->
+
+        <!-- ===== VERTICAL HARDWARE MIXER BPM FADER ===== -->
+        <aside class="bpm-vfader-col" aria-label="Vertical BPM Fader">
+          <div class="bpm-vfader-head">
+            <span class="bpm-vfader-lbl">BPM</span>
+            <span id="bpmVfaderVal" class="bpm-vfader-val">120</span>
+          </div>
+          <div id="bpmVerticalFader" class="bpm-vfader-track guard" role="slider" aria-label="Master Tempo BPM" aria-valuemin="30" aria-valuemax="280" aria-valuenow="120" tabindex="0">
+            <div class="bpm-vfader-ticks" aria-hidden="true">
+              <span>280</span><span>220</span><span>160</span><span>120</span><span>80</span><span>30</span>
+            </div>
+            <div class="bpm-vfader-slot">
+              <div id="bpmVfaderFill" class="bpm-vfader-fill"></div>
+            </div>
+            <div id="bpmVfaderThumb" class="bpm-vfader-thumb" aria-hidden="true"></div>
+          </div>
+          <input id="bpmSlider" type="range" min="30" max="280" value="120" style="display:none;" aria-hidden="true" />
+        </aside>
+      </div><!-- /.right-console-body -->
 
       <!-- ===== BOTTOM TRANSPORT DOCK: TAP | BEAT 1 | COUNT-IN | START METRO ===== -->
       <div class="transport-grid metro-bottom-dock">
@@ -3415,7 +3624,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v1.6.0</span>
+          <span id="updateModalVerBadge" class="tag data">v1.7.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -3434,7 +3643,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.6.0';
+    const APP_VERSION = '1.7.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -9731,6 +9940,7 @@ OFF</button>
       if (!keepAnchor) state.baseAnchorBpm = state.bpm;
       bpmDisplay.textContent = state.bpm;
       bpmSlider.value = state.bpm;
+      if (typeof syncVerticalBpmFaderUI === 'function') syncVerticalBpmFaderUI(state.bpm);
       const directEl = document.getElementById('bpmDirectInput');
       if (directEl && document.activeElement !== directEl) directEl.value = state.bpm;
       updatePlaybackRateIfPlaying();
@@ -10058,6 +10268,54 @@ OFF</button>
     });
 
     bpmSlider.addEventListener('input', (e) => requestBpmChange(Number(e.target.value)));
+
+    function syncVerticalBpmFaderUI(bpmVal) {
+      const clamped = Math.max(30, Math.min(280, Math.round(Number(bpmVal) || 120)));
+      const pct = ((clamped - 30) / (280 - 30)) * 100;
+      const thumb = document.getElementById('bpmVfaderThumb');
+      const fill = document.getElementById('bpmVfaderFill');
+      const valEl = document.getElementById('bpmVfaderVal');
+      const track = document.getElementById('bpmVerticalFader');
+      if (thumb) thumb.style.bottom = `calc(16px + (100% - 32px) * ${(pct / 100).toFixed(4)})`;
+      if (fill) fill.style.height = `${pct.toFixed(2)}%`;
+      if (valEl) valEl.textContent = String(clamped);
+      if (track) track.setAttribute('aria-valuenow', String(clamped));
+    }
+
+    (function initVerticalBpmFader() {
+      const track = document.getElementById('bpmVerticalFader');
+      if (!track) return;
+      let dragging = false;
+      const updateFromPointer = (clientY) => {
+        const rect = track.getBoundingClientRect();
+        const pad = 16;
+        const usable = Math.max(1, rect.height - pad * 2);
+        const relFromBottom = (rect.bottom - pad) - clientY;
+        const ratio = Math.max(0, Math.min(1, relFromBottom / usable));
+        const nextBpm = Math.round(30 + ratio * (280 - 30));
+        syncVerticalBpmFaderUI(nextBpm);
+        requestBpmChange(nextBpm);
+      };
+      track.addEventListener('pointerdown', (e) => {
+        if (state.stageLocked) return;
+        dragging = true;
+        track.classList.add('dragging');
+        track.setPointerCapture(e.pointerId);
+        updateFromPointer(e.clientY);
+      });
+      track.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        updateFromPointer(e.clientY);
+      });
+      const endDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        track.classList.remove('dragging');
+      };
+      track.addEventListener('pointerup', endDrag);
+      track.addEventListener('pointercancel', endDrag);
+      syncVerticalBpmFaderUI(state.bpm || 120);
+    })();
     document.querySelectorAll('[data-bpm-delta]').forEach((b) => b.addEventListener('click', () => requestBpmChange((state.pendingBpm || state.bpm) + Number(b.dataset.bpmDelta))));
 
     const bpmDirectInput = document.getElementById('bpmDirectInput');
