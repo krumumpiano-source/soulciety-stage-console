@@ -2349,23 +2349,28 @@
       display: none !important;
     }
 
-    /* Compact Metronome + MPC Pad density so everything fits 1 iPad screen without scrolling */
-    #rightPane[data-mode-theme="metronome"] .section {
+    /* Compact Metronome + Percussion + MPC Pad density so everything fits 1 iPad screen without scrolling */
+    #rightPane[data-mode-theme="metronome"] .section,
+    #rightPane[data-mode-theme="percussion"] .section {
       gap: 5px;
     }
-    #rightPane[data-mode-theme="metronome"] .section + .section {
+    #rightPane[data-mode-theme="metronome"] .section + .section,
+    #rightPane[data-mode-theme="percussion"] .section + .section {
       padding-top: 6px;
     }
-    #rightPane[data-mode-theme="metronome"] .bpm-big {
+    #rightPane[data-mode-theme="metronome"] .bpm-big,
+    #rightPane[data-mode-theme="percussion"] .bpm-big {
       font-size: 2.15rem;
       padding: 4px 10px;
     }
-    #rightPane[data-mode-theme="metronome"] .bpm-step-group button {
+    #rightPane[data-mode-theme="metronome"] .bpm-step-group button,
+    #rightPane[data-mode-theme="percussion"] .bpm-step-group button {
       min-height: 34px;
       padding: 4px 6px;
       font-size: 0.78rem;
     }
-    #rightPane[data-mode-theme="metronome"] .next-cue-bar {
+    #rightPane[data-mode-theme="metronome"] .next-cue-bar,
+    #rightPane[data-mode-theme="percussion"] .next-cue-bar {
       padding: 4px 7px;
     }
     #rightPane[data-mode-theme="metronome"] .row-4 button {
@@ -2373,9 +2378,88 @@
       padding: 5px 6px;
       font-size: 0.78rem;
     }
-    #rightPane[data-mode-theme="metronome"] .metro-lr-slim input[type="range"] {
-      height: 20px;
+    #rightPane[data-mode-theme="metronome"] .metro-lr-slim input[type="range"],
+    #rightPane[data-mode-theme="percussion"] .metro-lr-slim input[type="range"] {
+      height: 22px;
       margin: 0;
+    }
+
+    /* Clean 3x3 Percussion Rhythm Groove Pads (Tap to switch, Long-Press to open Full-Screen Editor) */
+    #view-percussion .perc-preset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      padding: 6px;
+      background: var(--well);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+    }
+    #view-percussion .perc-preset-grid button[data-preset] {
+      position: relative;
+      min-height: 76px;
+      padding: 10px 8px 18px;
+      font-size: 0.88rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      border-top: 4px solid var(--perc-pad-color, #199e8e);
+      border-radius: var(--radius-sm);
+      background: linear-gradient(180deg, #252930 0%, #1a1d23 100%);
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      line-height: 1.2;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #view-percussion .perc-preset-grid button[data-preset]::after {
+      content: 'HOLD: EDIT';
+      position: absolute;
+      bottom: 4px;
+      right: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.56rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: rgba(255, 255, 255, 0.32);
+      pointer-events: none;
+    }
+    #view-percussion .perc-preset-grid button[data-preset].btn-on {
+      background: linear-gradient(180deg, rgba(25, 158, 142, 0.34) 0%, rgba(16, 95, 86, 0.25) 100%);
+      border-color: var(--perc-pad-color, #34c7b6);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 0 12px rgba(25, 158, 142, 0.28);
+      color: #ffffff;
+    }
+    #view-percussion .perc-preset-grid button[data-pad-color="teal"]    { --perc-pad-color: #14b8a6; }
+    #view-percussion .perc-preset-grid button[data-pad-color="amber"]   { --perc-pad-color: #f59e0b; }
+    #view-percussion .perc-preset-grid button[data-pad-color="emerald"] { --perc-pad-color: #22c55e; }
+    #view-percussion .perc-preset-grid button[data-pad-color="cyan"]    { --perc-pad-color: #38bdf8; }
+    #view-percussion .perc-preset-grid button[data-pad-color="orange"]  { --perc-pad-color: #f97316; }
+    #view-percussion .perc-preset-grid button[data-pad-color="crimson"] { --perc-pad-color: #ef4444; }
+    #view-percussion .perc-preset-grid button[data-pad-color="purple"]  { --perc-pad-color: #a855f7; }
+    #view-percussion .perc-preset-grid button[data-pad-color="steel"]   { --perc-pad-color: #94a3b8; }
+
+    /* Full-Screen Percussion Groove Editor Modal */
+    #percEditorModalBackdrop .trim-modal {
+      width: min(1100px, 97vw);
+      max-height: 94dvh;
+      gap: 10px;
+    }
+    #percEditorModalBackdrop .pad-grid-scroll {
+      max-height: 56dvh;
+      overflow: auto;
+    }
+    .perc-pad-meta-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: var(--well);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      padding: 8px 10px;
     }
     #rightPane[data-mode-theme="metronome"] .sfx-grid {
       gap: 5px;
@@ -2592,7 +2676,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.9.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.0.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -2966,68 +3050,25 @@ OFF</button>
         </div>
       </div>
 
-      <!-- ===== Right Tab 2: PERCUSSION RHYTHM ===== -->
+      <!-- ===== Right Tab 2: PERCUSSION RHYTHM (Clean 1-Screen Pad Bank; Hold Pad to Edit Full-Screen) ===== -->
       <div id="view-percussion" class="subview">
         <div class="section">
-          <div class="pad-tools">
-            <span class="section-label">BEAT PAD (S / M / H)</span>
-            <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
-              <button id="stepLen8Btn" class="btn-sm guard" style="display:none;">8 STEP</button>
-              <button id="stepLen16Btn" class="btn-sm btn-on guard">1 BAR</button>
-              <button id="stepLen32Btn" class="btn-sm guard">2 BARS</button>
-              <button id="seqPageBar1Btn" class="btn-sm btn-on guard" style="display:none;">EDIT BAR 1</button>
-              <button id="seqPageBar2Btn" class="btn-sm guard" style="display:none;">EDIT BAR 2</button>
-              <button id="copyBar1To2Btn" class="btn-sm guard" style="display:none;">COPY B1→B2</button>
-              <button id="shiftLeftBtn" class="btn-sm guard">◀ SHIFT</button>
-              <button id="shiftRightBtn" class="btn-sm guard">SHIFT ▶</button>
-              <button id="copyHalfBtn" class="btn-sm guard">COPY HALF</button>
-              <button id="saveGrooveBtn" class="btn-sm btn-on guard">SAVE OVERWRITE</button>
-              <button id="resetGrooveBtn" class="btn-sm guard">RESET</button>
-              <button id="percEnableBtn" class="btn-sm btn-on guard" aria-pressed="true">PERC: ON</button>
-            </div>
-          </div>
-
-          <div class="perc-groove-bar">
-            <div class="perc-groove-group">
-              <span class="section-label">GRID</span>
-              <select id="percGridModeSelect" class="guard" aria-label="Percussion Grid Resolution" style="min-height:28px;padding:3px 22px 3px 7px;font-size:0.72rem;color:var(--mode-accent-hi);">
-                <option value="16_4" selected>4/4 · 1/16 (16 STEP)</option>
-                <option value="12_3">4/4 · 1/8T TRIPLET (12/8)</option>
-                <option value="12_4">3/4 · 1/16 WALTZ (12 STEP)</option>
-                <option value="6_3">6/8 · 1/8 COMPOUND (6 STEP)</option>
-                <option value="8_2">4/4 · 1/8 STRAIGHT (8 STEP)</option>
-              </select>
-              <span class="section-label" style="margin-left:4px;">RATE</span>
-              <select id="percRateSelect" class="guard" aria-label="Percussion Time Scale" style="min-height:28px;padding:3px 22px 3px 7px;font-size:0.72rem;">
-                <option value="0.5">1/2x HALF</option>
-                <option value="1" selected>1x NORMAL</option>
-                <option value="2">2x DOUBLE</option>
-              </select>
-            </div>
-            <div class="perc-swing-wrap">
-              <span class="section-label">SWING</span>
-              <input id="percSwingSlider" class="guard" type="range" min="0" max="75" step="1" value="0" aria-label="Percussion Swing Amount" />
-              <span id="percSwingVal" class="dim-txt" style="min-width:30px;text-align:right;">0%</span>
-            </div>
+          <div class="section-head" style="gap:6px;flex-wrap:wrap;">
+            <span class="section-label">PERCUSSION RHYTHM PADS</span>
+            <span class="dim-txt" style="font-size:0.7rem;">แตะเพื่อเปลี่ยนจังหวะ · กดค้าง Pad เพื่อแก้ไขละเอียด</span>
           </div>
 
           <div class="perc-preset-grid" aria-label="Percussion Rhythm Presets">
-            <button class="btn-sm btn-on guard" data-preset="samcha">Cha Cha Cha</button>
-            <button class="btn-sm guard" data-preset="beguine">BEGUINE</button>
-            <button class="btn-sm guard" data-preset="isan">ISAN</button>
-            <button class="btn-sm guard" data-preset="nathap_lang">NA THAP LANG</button>
-            <button class="btn-sm guard" data-preset="klong_yao_rhythm">KLONG YAO</button>
-            <button class="btn-sm guard" data-preset="talung">TALUNG</button>
-            <button class="btn-sm guard" data-preset="bossa">BOSSA NOVA</button>
-            <button class="btn-sm guard" data-preset="samba">SAMBA</button>
-            <button class="btn-sm guard" data-preset="reggae">REGGAE</button>
+            <button class="btn-sm btn-on guard" data-preset="samcha" data-pad-color="teal">Cha Cha Cha</button>
+            <button class="btn-sm guard" data-preset="beguine" data-pad-color="cyan">BEGUINE</button>
+            <button class="btn-sm guard" data-preset="isan" data-pad-color="amber">ISAN</button>
+            <button class="btn-sm guard" data-preset="nathap_lang" data-pad-color="orange">NA THAP LANG</button>
+            <button class="btn-sm guard" data-preset="klong_yao_rhythm" data-pad-color="crimson">KLONG YAO</button>
+            <button class="btn-sm guard" data-preset="talung" data-pad-color="emerald">TALUNG</button>
+            <button class="btn-sm guard" data-preset="bossa" data-pad-color="purple">BOSSA NOVA</button>
+            <button class="btn-sm guard" data-preset="samba" data-pad-color="amber">SAMBA</button>
+            <button class="btn-sm guard" data-preset="reggae" data-pad-color="emerald">REGGAE</button>
           </div>
-          <div class="perc-clear-row">
-            <span class="dim-txt" style="font-size:0.72rem;">Pattern Tools:</span>
-            <button class="btn-sm btn-panic guard" data-preset="clear" title="ล้างแพตเทิร์นทั้งหมด (กดซ้ำเพื่อยืนยัน)">CLEAR PATTERN</button>
-          </div>
-
-          <div class="pad-grid-scroll" id="sequencerGrid"></div>
           <input id="layerSampleInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" style="display:none;" />
         </div>
 
@@ -3468,7 +3509,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v1.9.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.0.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3638,13 +3679,94 @@ OFF</button>
     </div>
   </div>
 
+  <!-- ==================== FULL-SCREEN PERCUSSION GROOVE STUDIO MODAL (HOLD PAD TO EDIT) ==================== -->
+  <div id="percEditorModalBackdrop" class="trim-modal-backdrop" style="z-index:calc(var(--z-modal) + 5);" role="dialog" aria-modal="true" aria-label="Percussion Groove Pad Studio">
+    <div class="trim-modal">
+      <div class="trim-modal-head">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="pane-title" style="color:#34c7b6;">🥁 PERCUSSION GROOVE STUDIO</span>
+          <span id="percEditorPadBadge" class="tag data">Cha Cha Cha</span>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" id="percEditorSaveCloseBtn" class="btn-sm btn-on">💾 บันทึก &amp; ปิด</button>
+          <button type="button" id="percEditorCloseBtn" class="btn-sm">ปิด</button>
+        </div>
+      </div>
+
+      <div class="perc-pad-meta-bar">
+        <label style="display:flex;align-items:center;gap:6px;flex:1;min-width:180px;">
+          <span class="section-label">ชื่อปุ่ม PAD</span>
+          <input id="percPadNameInput" type="text" placeholder="ชื่อจังหวะ..." style="flex:1;min-width:120px;" />
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;">
+          <span class="section-label">สีปุ่ม</span>
+          <select id="percPadColorSelect" aria-label="Percussion Pad Color">
+            <option value="teal">TEAL (เขียวน้ำทะเล)</option>
+            <option value="cyan">CYAN (ฟ้า)</option>
+            <option value="emerald">GREEN (เขียว)</option>
+            <option value="amber">AMBER (เหลืองอำพัน)</option>
+            <option value="orange">ORANGE (ส้ม)</option>
+            <option value="crimson">RED (แดง)</option>
+            <option value="purple">PURPLE (ม่วง)</option>
+            <option value="steel">STEEL (เทาเงิน)</option>
+          </select>
+        </label>
+        <button id="percEnableBtn" class="btn-sm btn-on guard" aria-pressed="true">PERC: ON</button>
+      </div>
+
+      <div class="pad-tools">
+        <span class="section-label">BEAT PAD (S / M / H)</span>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+          <button id="stepLen8Btn" class="btn-sm guard" style="display:none;">8 STEP</button>
+          <button id="stepLen16Btn" class="btn-sm btn-on guard">1 BAR</button>
+          <button id="stepLen32Btn" class="btn-sm guard">2 BARS</button>
+          <button id="seqPageBar1Btn" class="btn-sm btn-on guard" style="display:none;">EDIT BAR 1</button>
+          <button id="seqPageBar2Btn" class="btn-sm guard" style="display:none;">EDIT BAR 2</button>
+          <button id="copyBar1To2Btn" class="btn-sm guard" style="display:none;">COPY B1→B2</button>
+          <button id="shiftLeftBtn" class="btn-sm guard">◀ SHIFT</button>
+          <button id="shiftRightBtn" class="btn-sm guard">SHIFT ▶</button>
+          <button id="copyHalfBtn" class="btn-sm guard">COPY HALF</button>
+          <button id="saveGrooveBtn" class="btn-sm btn-on guard">SAVE OVERWRITE</button>
+          <button id="resetGrooveBtn" class="btn-sm guard">RESET</button>
+          <button class="btn-sm btn-panic guard" data-preset="clear" title="ล้างแพตเทิร์นทั้งหมด (กดซ้ำเพื่อยืนยัน)">CLEAR</button>
+        </div>
+      </div>
+
+      <div class="perc-groove-bar">
+        <div class="perc-groove-group">
+          <span class="section-label">GRID</span>
+          <select id="percGridModeSelect" class="guard" aria-label="Percussion Grid Resolution" style="min-height:28px;padding:3px 22px 3px 7px;font-size:0.72rem;color:var(--mode-accent-hi);">
+            <option value="16_4" selected>4/4 · 1/16 (16 STEP)</option>
+            <option value="12_3">4/4 · 1/8T TRIPLET (12/8)</option>
+            <option value="12_4">3/4 · 1/16 WALTZ (12 STEP)</option>
+            <option value="6_3">6/8 · 1/8 COMPOUND (6 STEP)</option>
+            <option value="8_2">4/4 · 1/8 STRAIGHT (8 STEP)</option>
+          </select>
+          <span class="section-label" style="margin-left:4px;">RATE</span>
+          <select id="percRateSelect" class="guard" aria-label="Percussion Time Scale" style="min-height:28px;padding:3px 22px 3px 7px;font-size:0.72rem;">
+            <option value="0.5">1/2x HALF</option>
+            <option value="1" selected>1x NORMAL</option>
+            <option value="2">2x DOUBLE</option>
+          </select>
+        </div>
+        <div class="perc-swing-wrap">
+          <span class="section-label">SWING</span>
+          <input id="percSwingSlider" class="guard" type="range" min="0" max="75" step="1" value="0" aria-label="Percussion Swing Amount" />
+          <span id="percSwingVal" class="dim-txt" style="min-width:30px;text-align:right;">0%</span>
+        </div>
+      </div>
+
+      <div class="pad-grid-scroll" id="sequencerGrid"></div>
+    </div>
+  </div>
+
   <!-- ==================== SOFTWARE UPDATE & RELEASE NOTES MODAL ==================== -->
   <div id="updateModalBackdrop" class="trim-modal-backdrop" style="z-index:calc(var(--z-picker) + 20);" role="dialog" aria-modal="true" aria-label="Software Update and Release Notes">
     <div class="trim-modal" style="width:min(620px,95vw);max-height:88dvh;">
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v1.9.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.0.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -3663,7 +3785,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.9.0';
+    const APP_VERSION = '2.0.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -10379,6 +10501,138 @@ OFF</button>
         if (!el || el.tagName !== 'INPUT' || el.type !== 'range' || el.disabled) return;
         resetRangeToDefault(el);
       });
+    })();
+
+    // Long-press on Percussion Rhythm Pads -> Full-Screen Percussion Groove Studio (with custom pad name & color)
+    (function initPercussionPadStudio() {
+      const META_KEY = 'soulciety_perc_pad_meta_v1';
+      let padMeta = {};
+      try { padMeta = JSON.parse(localStorage.getItem(META_KEY) || '{}') || {}; } catch (_) { padMeta = {}; }
+      let editingPresetKey = null;
+
+      function applyAllPercPadMetaUI() {
+        document.querySelectorAll('#view-percussion .perc-preset-grid button[data-preset]').forEach((btn) => {
+          const key = btn.dataset.preset;
+          if (!key || key === 'clear') return;
+          if (!btn.dataset.defaultLabel) btn.dataset.defaultLabel = btn.textContent.trim();
+          const m = padMeta[key];
+          if (m?.name) btn.textContent = m.name;
+          if (m?.color) btn.dataset.padColor = m.color;
+        });
+      }
+
+      function savePercPadMeta() {
+        try { localStorage.setItem(META_KEY, JSON.stringify(padMeta)); } catch (_) {}
+      }
+
+      function openPercEditorForPreset(presetKey, btn) {
+        if (!presetKey || presetKey === 'clear') return;
+        editingPresetKey = presetKey;
+        // Activate that preset so the sequencer grid loads its pattern
+        if (btn && !btn.classList.contains('btn-on')) {
+          btn.click();
+        }
+        const curName = padMeta[presetKey]?.name || btn?.textContent?.trim() || presetKey;
+        const curColor = padMeta[presetKey]?.color || btn?.dataset?.padColor || 'teal';
+        const nameInp = document.getElementById('percPadNameInput');
+        const colorSel = document.getElementById('percPadColorSelect');
+        const badge = document.getElementById('percEditorPadBadge');
+        if (nameInp) nameInp.value = curName;
+        if (colorSel) colorSel.value = curColor;
+        if (badge) badge.textContent = curName;
+        const bd = document.getElementById('percEditorModalBackdrop');
+        if (bd) bd.classList.add('open');
+      }
+
+      function closePercEditorModal() {
+        const bd = document.getElementById('percEditorModalBackdrop');
+        if (bd) bd.classList.remove('open');
+        editingPresetKey = null;
+      }
+
+      document.querySelectorAll('#view-percussion .perc-preset-grid button[data-preset]').forEach((btn) => {
+        const presetKey = btn.dataset.preset;
+        if (!presetKey || presetKey === 'clear') return;
+        let holdTimer = null;
+        let startX = 0;
+        let startY = 0;
+        let didHold = false;
+
+        btn.addEventListener('pointerdown', (e) => {
+          if (state.stageLocked) return;
+          didHold = false;
+          startX = e.clientX;
+          startY = e.clientY;
+          clearTimeout(holdTimer);
+          holdTimer = setTimeout(() => {
+            didHold = true;
+            openPercEditorForPreset(presetKey, btn);
+          }, 480);
+        });
+        btn.addEventListener('pointermove', (e) => {
+          if (!holdTimer) return;
+          if (Math.abs(e.clientX - startX) > 12 || Math.abs(e.clientY - startY) > 12) {
+            clearTimeout(holdTimer);
+            holdTimer = null;
+          }
+        });
+        const cancelHold = () => {
+          if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        };
+        btn.addEventListener('pointerup', cancelHold);
+        btn.addEventListener('pointercancel', cancelHold);
+        btn.addEventListener('contextmenu', (e) => e.preventDefault());
+        btn.addEventListener('click', (e) => {
+          if (didHold) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            didHold = false;
+          }
+        }, true);
+      });
+
+      const nameInp = document.getElementById('percPadNameInput');
+      const colorSel = document.getElementById('percPadColorSelect');
+      if (nameInp) {
+        nameInp.addEventListener('input', () => {
+          if (!editingPresetKey) return;
+          const val = nameInp.value.trim();
+          const badge = document.getElementById('percEditorPadBadge');
+          if (badge && val) badge.textContent = val;
+        });
+      }
+
+      const saveCloseBtn = document.getElementById('percEditorSaveCloseBtn');
+      if (saveCloseBtn) {
+        saveCloseBtn.addEventListener('click', () => {
+          if (editingPresetKey) {
+            const newName = (nameInp?.value || '').trim();
+            const newColor = colorSel?.value || 'teal';
+            padMeta[editingPresetKey] = {
+              name: newName || editingPresetKey,
+              color: newColor
+            };
+            savePercPadMeta();
+            applyAllPercPadMetaUI();
+          }
+          // Trigger existing groove overwrite save so pattern edits persist too
+          const saveGrooveBtn = document.getElementById('saveGrooveBtn');
+          if (saveGrooveBtn) saveGrooveBtn.click();
+          closePercEditorModal();
+        });
+      }
+
+      const closeBtn = document.getElementById('percEditorCloseBtn');
+      if (closeBtn) closeBtn.addEventListener('click', closePercEditorModal);
+
+      const bd = document.getElementById('percEditorModalBackdrop');
+      if (bd) {
+        bd.addEventListener('click', (e) => {
+          if (e.target === bd) closePercEditorModal();
+        });
+      }
+
+      applyAllPercPadMetaUI();
     })();
     document.querySelectorAll('[data-bpm-delta]').forEach((b) => b.addEventListener('click', () => requestBpmChange((state.pendingBpm || state.bpm) + Number(b.dataset.bpmDelta))));
 
