@@ -2881,13 +2881,31 @@
       border-radius: var(--radius);
       padding: 8px 10px;
     }
+    #rightPane[data-mode-theme="metronome"] .mpc-top-sec {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      min-height: 148px;
+    }
+    #rightPane[data-mode-theme="metronome"] .clock-sec,
+    #rightPane[data-mode-theme="metronome"] #view-metronome {
+      flex-shrink: 0;
+    }
     #rightPane[data-mode-theme="metronome"] .sfx-grid {
-      gap: 5px;
-      padding: 5px;
+      flex: 1 1 auto;
+      grid-template-rows: repeat(2, minmax(56px, 1fr));
+      align-content: stretch;
+      gap: 6px;
+      padding: 6px;
     }
     #rightPane[data-mode-theme="metronome"] .sfx-pad {
-      min-height: 46px;
-      padding: 4px 6px 5px;
+      height: 100%;
+      min-height: 56px;
+      padding: 6px 8px 7px;
+      justify-content: space-between;
+    }
+    #rightPane[data-mode-theme="metronome"] .sfx-pad-name {
+      font-size: 0.84rem;
     }
     #rightPane:not([data-mode-theme="metronome"]) .mpc-top-sec {
       display: none !important;
@@ -3255,7 +3273,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.9.5</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.9.6</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4111,7 +4129,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.9.5</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.9.6</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4487,7 +4505,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.9.5</span>
+          <span id="updateModalVerBadge" class="tag data">v2.9.6</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4506,7 +4524,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.9.5';
+    const APP_VERSION = '2.9.6';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
