@@ -2,7 +2,7 @@
   "id": "./",
   "name": "SoulCiety Stage Console",
   "short_name": "SoulCiety",
-  "version": "2.12.1",
+  "version": "2.12.2",
   "description": "Live stage console for data backing tracks, precision metronome, and 3-layer percussion on iPad.",
   "start_url": "./index.html",
   "scope": "./",
