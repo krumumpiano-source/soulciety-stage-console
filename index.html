@@ -1878,7 +1878,7 @@
       overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
     }
-    /* Left pane: Waveform -> Key & Speed -> Queue -> L/R Output -> Bar Jump, sticky bottom dock */
+    /* Left pane: Song Title + Waveform -> Queue -> Key & Speed -> L/R Output -> Bar Jump, sticky bottom dock */
     .pane-data > .pane-head {
       flex-wrap: nowrap;
       gap: 6px;
@@ -1886,11 +1886,11 @@
     .pane-data > * { order: 5; }
     .pane-data > .pane-head { order: 0; }
     .pane-data > .section:first-of-type { order: 1; }
-    .pane-data > .data-keyspeed-sec { order: 2; }
-    .pane-data > .data-queue-sec { order: 3; }
+    .pane-data > .data-queue-sec { order: 2; }
+    .pane-data > .data-keyspeed-sec { order: 3; }
     .pane-data > .data-output-sec { order: 4; }
     .pane-data > .data-bottom-dock { order: 99; }
-    .pane-data .live-queue-list { max-height: 36dvh; min-height: 160px; }
+    .pane-data .live-queue-list { max-height: 38dvh; min-height: 170px; }
     .pane-data .trim-bar { display: none; }
     .pane-data .trim-bar.open { display: flex; }
     .waveform-trim-hint {
@@ -2094,7 +2094,7 @@
       gap: 6px;
     }
     .data-bottom-dock {
-      grid-template-columns: 1.45fr 1fr 0.95fr;
+      grid-template-columns: 1.38fr 1.02fr 0.88fr 0.82fr;
     }
     .metro-bottom-dock {
       grid-template-columns: 0.72fr 0.92fr 1.08fr 1.38fr;
@@ -2103,16 +2103,17 @@
     .metro-bottom-dock .btn-hero {
       min-height: 62px;
     }
+    .data-bottom-dock #autoChainBtn {
+      font-size: 0.78rem;
+      line-height: 1.15;
+      white-space: pre-line;
+      padding: 6px 4px;
+    }
     @media (max-width: 600px) {
       .data-bottom-dock,
       .metro-bottom-dock {
         margin: auto -10px -10px;
         padding: 8px 10px max(8px, env(safe-area-inset-bottom));
-      }
-      .data-bottom-dock {
-        grid-template-columns: 1.35fr 1fr 0.95fr;
-      }
-      .metro-bottom-dock {
         grid-template-columns: repeat(4, minmax(0, 1fr));
       }
       .data-bottom-dock .btn-hero,
@@ -2246,7 +2247,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.3.1</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.3.2</span>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
       <span id="transitionStatus" class="dim-txt">READY</span>
@@ -2285,32 +2286,6 @@
       </div>
 
       <div class="section">
-        <div>
-          <div class="meter-times">
-            <span id="elapsedTimeLabel" class="elapsed-txt">ELAPSED 00:00.0</span>
-            <span id="remainTimeLabel" class="remain-txt">REM -00:00.0</span>
-          </div>
-          <div id="dataProgressTrack" class="meter-track guard" title="แตะเพื่อเลื่อนตำแหน่ง · ดับเบิ้ลแตะเพื่อเปิดหน้าตัดหัว-ท้าย (Trim)">
-            <canvas id="waveformCanvas"></canvas>
-            <span class="waveform-trim-hint">2× TAP: TRIM</span>
-          </div>
-          <div id="trimBarRow" class="trim-bar">
-            <div class="trim-readout">
-              <span class="trim-in-txt">IN <span id="trimInVal">00:00.0</span></span>
-              <span class="trim-out-txt">OUT <span id="trimOutVal">00:00.0</span></span>
-            </div>
-            <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
-              <div id="trimEditActions" class="trim-edit-actions">
-                <button type="button" id="autoTrimBtn" class="btn-sm guard" title="Auto-trim head and tail tight to waveform">AUTO TRIM</button>
-                <button type="button" id="setTrimInBtn" class="btn-sm guard">SET IN</button>
-                <button type="button" id="setTrimOutBtn" class="btn-sm guard">SET OUT</button>
-                <button type="button" id="resetTrimBtn" class="btn-sm guard">RESET</button>
-                <button type="button" id="saveTrimBtn" class="btn-sm btn-on guard">SAVE TRIM</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
         <div class="now-playing-banner">
           <div class="track-title-wrap">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -2336,6 +2311,32 @@
             <button id="setOffsetNowBtn" class="btn-sm guard" title="Set current position as Beat 1 offset">SET OFFSET</button>
             <button id="saveSongToDbBtn" class="btn-sm btn-on guard">SAVE</button>
             <button type="button" id="quickPickFileBtn" class="btn-sm guard">LOAD FILE</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="meter-times">
+            <span id="elapsedTimeLabel" class="elapsed-txt">ELAPSED 00:00.0</span>
+            <span id="remainTimeLabel" class="remain-txt">REM -00:00.0</span>
+          </div>
+          <div id="dataProgressTrack" class="meter-track guard" title="แตะเพื่อเลื่อนตำแหน่ง · ดับเบิ้ลแตะเพื่อเปิดหน้าตัดหัว-ท้าย (Trim)">
+            <canvas id="waveformCanvas"></canvas>
+            <span class="waveform-trim-hint">2× TAP: TRIM</span>
+          </div>
+          <div id="trimBarRow" class="trim-bar">
+            <div class="trim-readout">
+              <span class="trim-in-txt">IN <span id="trimInVal">00:00.0</span></span>
+              <span class="trim-out-txt">OUT <span id="trimOutVal">00:00.0</span></span>
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+              <div id="trimEditActions" class="trim-edit-actions">
+                <button type="button" id="autoTrimBtn" class="btn-sm guard" title="Auto-trim head and tail tight to waveform">AUTO TRIM</button>
+                <button type="button" id="setTrimInBtn" class="btn-sm guard">SET IN</button>
+                <button type="button" id="setTrimOutBtn" class="btn-sm guard">SET OUT</button>
+                <button type="button" id="resetTrimBtn" class="btn-sm guard">RESET</button>
+                <button type="button" id="saveTrimBtn" class="btn-sm btn-on guard">SAVE TRIM</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -2423,9 +2424,8 @@
           <span class="section-label">QUEUE (<span id="setlistCountLabel">0</span>)</span>
           <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
             <button type="button" id="openOfflinePickerBtn" class="btn-sm btn-on guard" title="เลือกเพลงที่ดาวน์โหลดเก็บไว้แบบออฟไลน์ในเครื่อง">+ OFFLINE (<span id="offlineSongCountBtn">0</span>)</button>
-            <button type="button" id="addQueueSongsBtn" class="btn-sm guard" title="เพิ่มไฟล์เสียงจากเครื่อง">+ FILES</button>
+            <button type="button" id="addQueueSongsBtn" class="btn-sm guard" style="display:none;" title="เพิ่มไฟล์เสียงจากเครื่อง">+ FILES</button>
             <button type="button" id="addQueueFolderBtn" class="btn-sm guard" style="display:none;" title="Import entire folder / playlist from iPad Files">+ FOLDER</button>
-            <button type="button" id="autoChainBtn" class="btn-sm guard" aria-pressed="false">AUTO-NEXT: OFF</button>
             <input id="quickAddQueueInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" multiple style="display:none;" />
             <input id="quickAddFolderInput" type="file" webkitdirectory multiple style="display:none;" />
           </div>
@@ -2433,12 +2433,14 @@
         <div id="liveQueueList" class="live-queue-list"></div>
       </div>
 
-      <!-- ===== BOTTOM TRANSPORT DOCK: PLAY DATA (LEFT) | CUE | NEXT ===== -->
+      <!-- ===== BOTTOM TRANSPORT DOCK: PLAY DATA | CUE | NEXT | AUTO-NEXT ===== -->
       <button id="armDataBtn" class="btn-arm guard" aria-pressed="false" style="display:none;">ARM BAR</button>
       <div class="data-transport-grid data-bottom-dock">
         <button id="playDataBtn" class="btn-hero btn-go guard">▶ PLAY DATA</button>
         <button id="cueTrimStartBtn" class="btn-hero btn-arm guard" title="djay Pro CUE: หยุดและกรอกลับไปจุดเริ่มเพลงตามมาร์คตัดหัว (IN) ทันที">⏮ CUE</button>
         <button id="nextSetlistBtn" class="btn-hero btn-next guard">⏭ NEXT</button>
+        <button type="button" id="autoChainBtn" class="btn-hero guard" aria-pressed="false" title="เล่นเพลงถัดไปในคิวโดยอัตโนมัติ">AUTO-NEXT
+OFF</button>
       </div>
     </section>
 
@@ -2831,8 +2833,8 @@
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveDownloadAllBtn" class="btn-sm btn-go guard" title="ดาวน์โหลดเพลงทั้งหมดในโฟลเดอร์เก็บไว้ในเครื่องเพื่อใช้งานออฟไลน์">⬇ โหลดทั้งหมด</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" aria-pressed="true" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.3.1)</button>
-          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.3.1</div>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.3.2)</button>
+          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.3.2</div>
             </div>
           </div>
 
@@ -3246,7 +3248,7 @@
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.3.1';
+    const APP_VERSION = '1.3.2';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -8472,7 +8474,8 @@
     autoChainBtn.addEventListener('click', () => {
       state.autoChainSongs = !state.autoChainSongs;
       autoChainBtn.classList.toggle('btn-on', state.autoChainSongs);
-      autoChainBtn.textContent = state.autoChainSongs ? 'AUTO-NEXT: ON' : 'AUTO-NEXT: OFF';
+      autoChainBtn.setAttribute('aria-pressed', String(state.autoChainSongs));
+      autoChainBtn.textContent = state.autoChainSongs ? 'AUTO-NEXT\nON' : 'AUTO-NEXT\nOFF';
       renderLiveQueuePanel();
       updateNextUpBannerUI();
       persistConsolePreferences();
@@ -10296,7 +10299,9 @@
       autoHandoffBtn.classList.toggle('btn-on', state.autoHandoff);
       autoHandoffBtn.textContent = state.autoHandoff ? 'AUTO HANDOFF: ON' : 'AUTO HANDOFF: OFF';
       autoChainBtn.classList.toggle('btn-on', state.autoChainSongs);
-      autoChainBtn.textContent = state.autoChainSongs ? 'AUTO-NEXT: ON' : 'AUTO-NEXT: OFF';
+      autoChainBtn.setAttribute('aria-pressed', String(state.autoChainSongs));
+      autoChainBtn.textContent = state.autoChainSongs ? 'AUTO-NEXT\nON' : 'AUTO-NEXT\nOFF';
+      updateNextUpBannerUI();
       document.getElementById('sfxGainSlider').value = state.sfxGain;
       document.getElementById('sfxGainVal').textContent = `${Math.round(state.sfxGain * 100)}%`;
       document.getElementById('sfxRouteBtn').textContent = state.sfxRoute === 'L' ? 'OUT: L' : 'OUT: L+R';
