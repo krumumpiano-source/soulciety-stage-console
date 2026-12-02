@@ -2712,7 +2712,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.2.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.2.1</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -2870,11 +2870,11 @@
         </div>
         <div class="lr-pair">
           <div class="lr-box">
-            <div class="lr-head"><span class="l-txt">DATA L</span><span id="dataGainLVal">100%</span></div>
+            <div class="lr-head"><span id="dataGainLLabel" class="l-txt">DATA</span><span id="dataGainLVal">100%</span></div>
             <input id="dataGainLSlider" type="range" min="0" max="1.5" step="0.01" value="1" aria-label="Data Track Left Output Gain" />
           </div>
           <div class="lr-box">
-            <div class="lr-head"><span class="r-txt">DATA R</span><span id="dataGainRVal">100%</span></div>
+            <div class="lr-head"><span id="dataGainRLabel" class="r-txt">METRONOME DATA</span><span id="dataGainRVal">100%</span></div>
             <input id="dataGainRSlider" type="range" min="0" max="1.5" step="0.01" value="1" aria-label="Data Track Right Output Gain" />
           </div>
         </div>
@@ -3204,11 +3204,11 @@ OFF</button>
             </div>
             <div class="lr-pair">
               <div class="lr-box">
-                <div class="lr-head"><span class="l-txt">DATA L</span><span id="setupDataLVal">100%</span></div>
+                <div class="lr-head"><span id="setupDataLLabel" class="l-txt">DATA</span><span id="setupDataLVal">100%</span></div>
                 <input id="setupDataLSlider" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="Master Mixer Data Left Gain" />
               </div>
               <div class="lr-box">
-                <div class="lr-head"><span class="r-txt">DATA R</span><span id="setupDataRVal">100%</span></div>
+                <div class="lr-head"><span id="setupDataRLabel" class="r-txt">METRONOME DATA</span><span id="setupDataRVal">100%</span></div>
                 <input id="setupDataRSlider" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="Master Mixer Data Right Gain" />
               </div>
             </div>
@@ -3558,7 +3558,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.2.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.2.1</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3815,7 +3815,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.2.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.2.1</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -3834,7 +3834,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.2.0';
+    const APP_VERSION = '2.2.1';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -11218,6 +11218,17 @@ OFF</button>
       state.route = side;
       const sel = document.getElementById('clickChannelSelect');
       if (sel) sel.value = side;
+
+      const dL = document.getElementById('dataGainLLabel');
+      const dR = document.getElementById('dataGainRLabel');
+      const sdL = document.getElementById('setupDataLLabel');
+      const sdR = document.getElementById('setupDataRLabel');
+      const leftDataText = side === 'L' ? 'METRONOME DATA' : 'DATA';
+      const rightDataText = side === 'L' ? 'DATA' : 'METRONOME DATA';
+      if (dL) dL.textContent = leftDataText;
+      if (dR) dR.textContent = rightDataText;
+      if (sdL) sdL.textContent = leftDataText;
+      if (sdR) sdR.textContent = rightDataText;
 
       const mL = document.getElementById('metroGainLLabel');
       const mR = document.getElementById('metroGainRLabel');
