@@ -3240,7 +3240,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.9.2</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.9.3</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4096,7 +4096,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.9.2</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.9.3</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4472,7 +4472,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.9.2</span>
+          <span id="updateModalVerBadge" class="tag data">v2.9.3</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4491,7 +4491,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.9.2';
+    const APP_VERSION = '2.9.3';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5229,6 +5229,8 @@ OFF</button>
       bpm: 120,
       baseAnchorBpm: 120,
       expressionMode: 'none',
+      pendingATempoCountIn: false,
+      pendingATempoBpm: null,
       beatsPerBar: 4,
       beatUnit: 4,
       pendingOneBarCut: null,
@@ -8577,7 +8579,17 @@ OFF</button>
         return false;
       }
 
-      if (state.voiceCountState === 'armed') {
+      if (state.pendingATempoCountIn) {
+        const restoreBpm = state.pendingATempoBpm || state.baseAnchorBpm || state.songBpm || 120;
+        state.pendingATempoCountIn = false;
+        state.pendingATempoBpm = null;
+        setBpm(restoreBpm, false, true);
+        state.voiceCountState = 'counting';
+        state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
+        updateVoiceCountButtonUI();
+        refreshExpressionButtonsUI();
+        transitionStatusEl.textContent = `A TEMPO · COUNT-IN ${state.beatsPerBar}/${state.beatUnit} (${state.bpm} BPM)`;
+      } else if (state.voiceCountState === 'armed') {
         state.voiceCountState = 'counting';
         state.voiceCountBeatsLeft = Math.min(4, state.beatsPerBar);
         updateVoiceCountButtonUI();
@@ -8814,6 +8826,8 @@ OFF</button>
       updateOneBarCutButtonsUI();
       updateVoiceCountButtonUI();
       state.expressionMode = 'none';
+      state.pendingATempoCountIn = false;
+      state.pendingATempoBpm = null;
       refreshExpressionButtonsUI();
       stopDataSourceImmediate();
       stopSchedulerTimer();
@@ -8864,6 +8878,9 @@ OFF</button>
       ritardBtn.classList.toggle('active-expr', state.expressionMode === 'ritard');
       accelBtn.classList.toggle('active-expr', state.expressionMode === 'accel');
       holdFermataBtn.classList.toggle('active-expr', state.expressionMode === 'hold');
+      if (typeof aTempoBtn !== 'undefined' && aTempoBtn) {
+        aTempoBtn.classList.toggle('active-expr', Boolean(state.pendingATempoCountIn));
+      }
       updateModeBadge();
     }
 
@@ -8913,11 +8930,19 @@ OFF</button>
     });
 
     aTempoBtn.addEventListener('click', async () => {
+      const wasHold = state.expressionMode === 'hold';
       const wasExpr = state.expressionMode !== 'none';
       const targetBpm = state.baseAnchorBpm || state.songBpm || 120;
+      const bpmDriftedFromExpr = Boolean(state.baseAnchorBpm && Math.round(state.bpm) !== Math.round(targetBpm));
+      const needCountIn = (wasExpr || bpmDriftedFromExpr) && !state.isDataPlaying;
+
       state.expressionMode = 'none';
-      setBpm(targetBpm, false, true);
-      if (wasExpr && !state.isDataPlaying) {
+
+      if (needCountIn && wasHold) {
+        // Returning from HOLD (Fermata): unfreeze & count-in IMMEDIATELY on Beat 1
+        state.pendingATempoCountIn = false;
+        state.pendingATempoBpm = null;
+        setBpm(targetBpm, false, true);
         await initAudioGraph();
         await ensureAudioRunning();
         if (!state.isRunning) {
@@ -8927,11 +8952,28 @@ OFF</button>
         state.voiceCountState = 'counting';
         state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
         updateVoiceCountButtonUI();
+        refreshExpressionButtonsUI();
+        transitionStatusEl.textContent = `A TEMPO · COUNT-IN ${state.beatsPerBar}/${state.beatUnit} (${state.bpm} BPM)`;
+        return;
       }
+
+      if (needCountIn && state.isRunning) {
+        // Returning from RIT. / ACCEL. while clock is running: ALWAYS wait for current bar to finish, then count-in on Beat 1 of next bar
+        state.pendingATempoCountIn = true;
+        state.pendingATempoBpm = targetBpm;
+        state.voiceCountState = 'armed';
+        updateVoiceCountButtonUI();
+        refreshExpressionButtonsUI();
+        transitionStatusEl.textContent = `NEXT BAR: A TEMPO → ${targetBpm} BPM`;
+        return;
+      }
+
+      // Clock not running (or no expression active): restore anchor BPM directly
+      state.pendingATempoCountIn = false;
+      state.pendingATempoBpm = null;
+      setBpm(targetBpm, false, true);
       refreshExpressionButtonsUI();
-      transitionStatusEl.textContent = wasExpr
-        ? `A TEMPO · COUNT-IN ${state.beatsPerBar}/${state.beatUnit} (${state.bpm} BPM)`
-        : `A TEMPO (${state.bpm} BPM)`;
+      transitionStatusEl.textContent = `A TEMPO (${state.bpm} BPM)`;
     });
 
     function renderTempoMapList() {
