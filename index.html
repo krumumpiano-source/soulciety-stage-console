@@ -4975,7 +4975,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.5';
+    const APP_VERSION = '2.17.6';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5081,8 +5081,16 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-02',
-      summary: 'แก้ ERROR «Can\'t find variable: prevHighlightedSeqCells» บน Sequencer + แก้ Percussion ถูกตัดเงียบเมื่อกดปุ่มนับ 1-2-3-4',
+      summary: 'ทุกเมนูในหน้าการตั้งค่าบันทึกค่าได้ครบ (Humanize / Note Repeat / อัตรา Repeat)',
       changelog: [
+        {
+          version: '2.17.6',
+          date: '2026-12-02',
+          added: [],
+          fixed: [
+            'บันทึกค่า Percussion Humanize, MPC Note Repeat (เปิด/ปิด) และอัตรา Note Repeat ลงฐานข้อมูลและไฟล์สำรอง JSON — เดิมเก็บเฉพาะใน localStorage'
+          ]
+        },
         {
           version: '2.17.5',
           date: '2026-12-02',
@@ -5780,6 +5788,9 @@ OFF</button>
       percVelS: 0.72,
       percVelM: 0.90,
       percVelH: 1.0,
+      percHumanMs: 3,
+      sfxNoteRepeat: false,
+      sfxRepeatDiv: 4,
       voiceCountState: 'idle',
       voiceCountBeatsLeft: 0,
       nextCueBpm: 120,
@@ -5937,6 +5948,9 @@ OFF</button>
         percVelS: state.percVelS,
         percVelM: state.percVelM,
         percVelH: state.percVelH,
+        percHumanMs: state.percHumanMs,
+        sfxNoteRepeat: state.sfxNoteRepeat,
+        sfxRepeatDiv: state.sfxRepeatDiv,
         percEnabled: state.percEnabled,
         route: state.route,
         clickChannel: state.clickChannel,
@@ -11697,6 +11711,7 @@ OFF</button>
       hs.addEventListener('input', (e) => {
         state.percHumanMs = Number(e.target.value); hv.textContent = `${state.percHumanMs} ms`;
         try { localStorage.setItem('soulciety_perc_human_ms', String(state.percHumanMs)); } catch (_) {}
+        persistConsolePreferences();
       });
       const rr = document.getElementById('sfxRepeatRate');
       try { state.sfxRepeatDiv = Number(localStorage.getItem('soulciety_sfx_repeat_div')) || 4; } catch (_) { state.sfxRepeatDiv = 4; }
@@ -11704,6 +11719,7 @@ OFF</button>
       rr.addEventListener('change', () => {
         state.sfxRepeatDiv = Number(rr.value) || 4;
         try { localStorage.setItem('soulciety_sfx_repeat_div', String(state.sfxRepeatDiv)); } catch (_) {}
+        persistConsolePreferences();
       });
       const rb = document.getElementById('sfxRepeatBtn');
       rb.classList.toggle('btn-on', state.sfxNoteRepeat); rb.setAttribute('aria-pressed', String(state.sfxNoteRepeat));
@@ -11711,6 +11727,7 @@ OFF</button>
         state.sfxNoteRepeat = !state.sfxNoteRepeat;
         rb.classList.toggle('btn-on', state.sfxNoteRepeat); rb.setAttribute('aria-pressed', String(state.sfxNoteRepeat));
         try { localStorage.setItem('soulciety_sfx_repeat', state.sfxNoteRepeat ? '1' : '0'); } catch (_) {}
+        persistConsolePreferences();
       });
     })();
 
@@ -14184,6 +14201,7 @@ OFF</button>
         if (hv) hv.textContent = `${state.percHumanMs} ms`;
         syncPercGrooveControlsUI();
         try { localStorage.setItem('soulciety_perc_human_ms', String(state.percHumanMs)); } catch (_) {}
+        persistConsolePreferences();
       });
     }
 
@@ -14222,6 +14240,9 @@ OFF</button>
         if (typeof prefs.percVelS === 'number') state.percVelS = prefs.percVelS;
         if (typeof prefs.percVelM === 'number') state.percVelM = prefs.percVelM;
         if (typeof prefs.percVelH === 'number') state.percVelH = prefs.percVelH;
+        if (typeof prefs.percHumanMs === 'number') state.percHumanMs = Math.max(0, Math.min(12, prefs.percHumanMs));
+        if (typeof prefs.sfxNoteRepeat === 'boolean') state.sfxNoteRepeat = prefs.sfxNoteRepeat;
+        if (typeof prefs.sfxRepeatDiv === 'number') state.sfxRepeatDiv = [2, 4, 6, 8].includes(Math.round(prefs.sfxRepeatDiv)) ? Math.round(prefs.sfxRepeatDiv) : 4;
         if (typeof prefs.percEnabled === 'boolean') state.percEnabled = prefs.percEnabled;
         if (typeof prefs.route === 'string') state.route = prefs.route;
         if (typeof prefs.clickChannel === 'string') state.clickChannel = prefs.clickChannel === 'L' ? 'L' : 'R';
@@ -14296,6 +14317,15 @@ OFF</button>
       document.getElementById('sfxGainSlider').value = state.sfxGain;
       document.getElementById('sfxGainVal').textContent = `${Math.round(state.sfxGain * 100)}%`;
       document.getElementById('sfxRouteBtn').textContent = state.sfxRoute === 'L' ? 'OUT: L' : 'OUT: L+R';
+
+      const _phSlider = document.getElementById('percHumanSlider');
+      const _phVal = document.getElementById('percHumanVal');
+      if (_phSlider) _phSlider.value = String(state.percHumanMs);
+      if (_phVal) _phVal.textContent = `${state.percHumanMs} ms`;
+      const _sfxRepeatRateEl = document.getElementById('sfxRepeatRate');
+      if (_sfxRepeatRateEl) _sfxRepeatRateEl.value = String(state.sfxRepeatDiv);
+      const _sfxRepeatBtnEl = document.getElementById('sfxRepeatBtn');
+      if (_sfxRepeatBtnEl) { _sfxRepeatBtnEl.classList.toggle('btn-on', state.sfxNoteRepeat); _sfxRepeatBtnEl.setAttribute('aria-pressed', String(state.sfxNoteRepeat)); }
 
       setBpm(state.bpm, false);
       buildBarQuickMap();
