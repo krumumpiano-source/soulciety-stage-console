@@ -2986,7 +2986,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.6.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.6.1</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -3034,7 +3034,10 @@
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
             <span id="dataDurationLabel" class="dim-txt" style="font-variant-numeric:tabular-nums;font-weight:700;">00:00.0</span>
-            <button type="button" id="toggleTrackEditBtn" class="btn-sm guard" aria-pressed="false" style="min-height:26px;padding:2px 8px;font-size:0.68rem;" title="แก้ไขข้อมูลเพลง / Trim / Bar Jump">EDIT</button>
+            <div style="display:flex;gap:4px;align-items:center;">
+              <button type="button" id="quickAutoTrimSaveBtn" class="btn-sm btn-live guard" style="min-height:26px;padding:2px 8px;font-size:0.68rem;" title="ตัดหัว-ท้ายอัตโนมัติและบันทึกค่า Trim ลงเครื่องถาวรสำหรับเพลงนี้">✂ AUTO TRIM</button>
+              <button type="button" id="toggleTrackEditBtn" class="btn-sm guard" aria-pressed="false" style="min-height:26px;padding:2px 8px;font-size:0.68rem;" title="แก้ไขข้อมูลเพลง / Trim / Bar Jump">EDIT</button>
+            </div>
           </div>
         </div>
 
@@ -3080,7 +3083,7 @@
         <div class="section-head">
           <span class="section-label">QUEUE (<span id="setlistCountLabel">0</span>)</span>
           <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
-            <button type="button" id="openOfflinePickerBtn" class="btn-sm btn-on guard" title="เลือกเพลงที่ดาวน์โหลดเก็บไว้แบบออฟไลน์ในเครื่อง">+ OFFLINE (<span id="offlineSongCountBtn">0</span>)</button>
+            <button type="button" id="openOfflinePickerBtn" class="btn-sm btn-on guard" title="เลือกเพลงที่ดาวน์โหลดออฟไลน์เก็บไว้ในเครื่องเพื่อเพิ่มลงคิว">+ เพิ่มเพลงลงคิว (<span id="offlineSongCountBtn">0</span>)</button>
             <button type="button" id="addQueueSongsBtn" class="btn-sm guard" style="display:none;" title="เพิ่มไฟล์เสียงจากเครื่อง">+ FILES</button>
             <button type="button" id="addQueueFolderBtn" class="btn-sm guard" style="display:none;" title="Import entire folder / playlist from iPad Files">+ FOLDER</button>
             <input id="quickAddQueueInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" multiple style="display:none;" />
@@ -3832,7 +3835,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.6.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.6.1</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4115,7 +4118,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.6.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.6.1</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4134,7 +4137,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.6.0';
+    const APP_VERSION = '2.6.1';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -7286,7 +7289,20 @@ OFF</button>
       transitionStatusEl.textContent = `AUTO-TRIMMED (${formatClockTime(state.trimStartSec)}–${formatClockTime(state.trimEndSec)})`;
     }
 
-    document.getElementById('autoTrimBtn').addEventListener('click', () => applyAutoTrimToCurrentTrack(false));
+    document.getElementById('autoTrimBtn').addEventListener('click', async () => {
+      if (!state.dataBuffer) return notify('กรุณาโหลดเพลงก่อนครับ');
+      applyAutoTrimToCurrentTrack(true);
+      await persistCurrentTrim();
+    });
+
+    const quickAutoTrimSaveBtnEl = document.getElementById('quickAutoTrimSaveBtn');
+    if (quickAutoTrimSaveBtnEl) {
+      quickAutoTrimSaveBtnEl.addEventListener('click', async () => {
+        if (!state.dataBuffer) return notify('กรุณาโหลดเพลงก่อนครับ');
+        applyAutoTrimToCurrentTrack(true);
+        await persistCurrentTrim();
+      });
+    }
 
     document.getElementById('resetTrimBtn').addEventListener('click', () => {
       if (!state.dataBuffer) return;
