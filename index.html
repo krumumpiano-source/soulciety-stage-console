@@ -2866,6 +2866,43 @@
     .bpm-vfader-col.next-mode .bpm-vfader-now-mark {
       display: block;
     }
+    .bpm-vfader-next-badge {
+      display: none;
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 800;
+      color: #082f49;
+      background: #38bdf8;
+      border-radius: 999px;
+      padding: 1px 6px;
+      margin-top: 2px;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .bpm-vfader-col.has-next .bpm-vfader-next-badge {
+      display: inline-block;
+    }
+    .bpm-vfader-col.has-next {
+      border-color: rgba(56, 189, 248, 0.55);
+    }
+    .bpm-vfader-next-mark {
+      position: absolute;
+      left: 58%;
+      transform: translate(-50%, 50%);
+      width: 28px;
+      height: 4px;
+      border-radius: 2px;
+      background: #38bdf8;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.95);
+      pointer-events: none;
+      display: none;
+    }
+    .bpm-vfader-col.has-next:not(.next-mode) .bpm-vfader-next-mark {
+      display: block;
+    }
+    .bpm-step-group {
+      display: none !important;
+    }
 
     /* ===== STANDARD SOFTWARE UPDATE NOTIFICATION & RELEASE NOTES MODAL ===== */
     .update-pill-btn {
@@ -2949,7 +2986,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.5.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.6.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -3795,7 +3832,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.5.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.6.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3824,8 +3861,9 @@ OFF</button>
           <div class="bpm-vfader-head">
             <span id="bpmVfaderLbl" class="bpm-vfader-lbl">BPM</span>
             <span id="bpmVfaderVal" class="bpm-vfader-val">120</span>
+            <span id="bpmVfaderNextBadge" class="bpm-vfader-next-badge">N 120</span>
           </div>
-          <div id="bpmVerticalFader" class="bpm-vfader-track guard" role="slider" aria-label="Master Tempo BPM" aria-valuemin="30" aria-valuemax="280" aria-valuenow="120" tabindex="0">
+          <div id="bpmVerticalFader" class="bpm-vfader-track guard" role="slider" aria-label="Master Tempo BPM" aria-valuemin="30" aria-valuemax="280" aria-valuenow="120" tabindex="0" title="แตะเลื่อน = ปรับ BPM ทันที · กดค้างแล้วเลื่อน = ตั้ง NEXT BPM · ดับเบิ้ลแตะ = รีเซ็ต 120">
             <div class="bpm-vfader-ticks" aria-hidden="true">
               <span>280</span><span>220</span><span>160</span><span>120</span><span>80</span><span>30</span>
             </div>
@@ -3833,6 +3871,7 @@ OFF</button>
               <div id="bpmVfaderFill" class="bpm-vfader-fill"></div>
             </div>
             <div id="bpmVfaderNowMark" class="bpm-vfader-now-mark" aria-hidden="true"></div>
+            <div id="bpmVfaderNextMark" class="bpm-vfader-next-mark" aria-hidden="true"></div>
             <div id="bpmVfaderThumb" class="bpm-vfader-thumb" aria-hidden="true"></div>
           </div>
           <input id="bpmSlider" type="range" min="30" max="280" value="120" style="display:none;" aria-hidden="true" />
@@ -4076,7 +4115,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.5.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.6.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4095,7 +4134,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.5.0';
+    const APP_VERSION = '2.6.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -10831,98 +10870,140 @@ OFF</button>
 
     bpmSlider.addEventListener('input', (e) => requestBpmChange(Number(e.target.value)));
 
-    function isVerticalFaderInNextMode() {
-      return Boolean(state.isRunning && !state.isDataPlaying);
-    }
+    let vfaderDragMode = null; // null | 'now' | 'next'
 
     function syncVerticalBpmFaderUI(overrideVal) {
-      const nextMode = isVerticalFaderInNextMode();
-      const rawVal = overrideVal !== undefined
-        ? overrideVal
-        : (nextMode ? (state.nextCueBpm || state.bpm || 120) : (state.bpm || 120));
-      const clamped = Math.max(30, Math.min(280, Math.round(Number(rawVal) || 120)));
-      const pct = ((clamped - 30) / (280 - 30)) * 100;
+      const editingNext = vfaderDragMode === 'next';
       const nowBpm = Math.max(30, Math.min(280, Math.round(Number(state.bpm) || 120)));
+      const nextBpm = Math.max(30, Math.min(280, Math.round(Number(state.nextCueBpm) || nowBpm)));
+      const hasNext = typeof hasPendingNextCue === 'function' ? hasPendingNextCue() : (nextBpm !== nowBpm);
+
+      const displayVal = overrideVal !== undefined
+        ? Math.max(30, Math.min(280, Math.round(Number(overrideVal) || 120)))
+        : (editingNext ? nextBpm : nowBpm);
+      const pct = ((displayVal - 30) / (280 - 30)) * 100;
       const nowPct = ((nowBpm - 30) / (280 - 30)) * 100;
+      const nextPct = ((nextBpm - 30) / (280 - 30)) * 100;
 
       const col = document.getElementById('bpmVfaderCol');
       const lbl = document.getElementById('bpmVfaderLbl');
       const thumb = document.getElementById('bpmVfaderThumb');
       const fill = document.getElementById('bpmVfaderFill');
       const nowMark = document.getElementById('bpmVfaderNowMark');
+      const nextMark = document.getElementById('bpmVfaderNextMark');
+      const nextBadge = document.getElementById('bpmVfaderNextBadge');
       const valEl = document.getElementById('bpmVfaderVal');
       const track = document.getElementById('bpmVerticalFader');
 
-      if (col) col.classList.toggle('next-mode', nextMode);
-      if (lbl) lbl.textContent = nextMode ? 'NEXT' : 'BPM';
+      if (col) {
+        col.classList.toggle('next-mode', editingNext);
+        col.classList.toggle('has-next', hasNext);
+      }
+      if (lbl) lbl.textContent = editingNext ? 'NEXT' : 'BPM';
       if (thumb) thumb.style.bottom = `calc(16px + (100% - 32px) * ${(pct / 100).toFixed(4)})`;
       if (fill) fill.style.height = `${pct.toFixed(2)}%`;
       if (nowMark) nowMark.style.bottom = `calc(16px + (100% - 32px) * ${(nowPct / 100).toFixed(4)})`;
-      if (valEl) valEl.textContent = String(clamped);
-      if (track) track.setAttribute('aria-valuenow', String(clamped));
+      if (nextMark) nextMark.style.bottom = `calc(16px + (100% - 32px) * ${(nextPct / 100).toFixed(4)})`;
+      if (nextBadge) nextBadge.textContent = `NEXT ${nextBpm}`;
+      if (valEl) valEl.textContent = String(displayVal);
+      if (track) track.setAttribute('aria-valuenow', String(displayVal));
     }
 
     (function initVerticalBpmFader() {
       const track = document.getElementById('bpmVerticalFader');
       if (!track) return;
-      let dragging = false;
+      let pointerActive = false;
+      let holdTimer = null;
+      let startY = 0;
+      let lastY = 0;
       let lastTapTs = 0;
       let lastTapY = 0;
-      const updateFromPointer = (clientY) => {
+
+      const bpmFromClientY = (clientY) => {
         const rect = track.getBoundingClientRect();
         const pad = 16;
         const usable = Math.max(1, rect.height - pad * 2);
         const relFromBottom = (rect.bottom - pad) - clientY;
         const ratio = Math.max(0, Math.min(1, relFromBottom / usable));
-        const pickedBpm = Math.round(30 + ratio * (280 - 30));
-        if (isVerticalFaderInNextMode()) {
-          if (typeof setNextCueBpm === 'function') setNextCueBpm(pickedBpm);
-          syncVerticalBpmFaderUI(pickedBpm);
+        return Math.round(30 + ratio * (280 - 30));
+      };
+
+      const applyBpmValue = (bpmVal) => {
+        if (vfaderDragMode === 'next') {
+          if (typeof setNextCueBpm === 'function') setNextCueBpm(bpmVal);
+          syncVerticalBpmFaderUI(bpmVal);
         } else {
-          syncVerticalBpmFaderUI(pickedBpm);
-          requestBpmChange(pickedBpm);
-          if (typeof setNextCueBpm === 'function') setNextCueBpm(pickedBpm);
+          const hadNext = typeof hasPendingNextCue === 'function' && hasPendingNextCue();
+          syncVerticalBpmFaderUI(bpmVal);
+          requestBpmChange(bpmVal);
+          if (!hadNext && typeof setNextCueBpm === 'function') setNextCueBpm(bpmVal);
         }
       };
+
+      track.addEventListener('contextmenu', (e) => e.preventDefault());
       track.addEventListener('pointerdown', (e) => {
         if (state.stageLocked) return;
+        e.preventDefault();
         const nowTs = performance.now();
         if ((nowTs - lastTapTs) < 340 && Math.abs(e.clientY - lastTapY) < 28) {
           lastTapTs = 0;
-          dragging = false;
+          clearTimeout(holdTimer); holdTimer = null;
+          pointerActive = false;
+          vfaderDragMode = null;
           track.classList.remove('dragging');
-          if (isVerticalFaderInNextMode()) {
-            const curBpm = Math.round(state.bpm || 120);
-            if (typeof setNextCueBpm === 'function') setNextCueBpm(curBpm);
-            syncVerticalBpmFaderUI(curBpm);
-            if (typeof notify === 'function') notify(`ยกเลิก NEXT — กลับเป็นความเร็วปัจจุบัน (${curBpm} BPM)`, 1800);
-          } else {
-            syncVerticalBpmFaderUI(120);
-            requestBpmChange(120);
-            if (typeof setNextCueBpm === 'function') setNextCueBpm(120);
-            if (typeof notify === 'function') notify('รีเซ็ตความเร็วเมโทรนอมเป็น 120 BPM', 1800);
-          }
+          requestBpmChange(120);
+          if (typeof setNextCueBpm === 'function') setNextCueBpm(120);
+          syncVerticalBpmFaderUI(120);
+          if (typeof notify === 'function') notify('รีเซ็ตความเร็วเมโทรนอมเป็น 120 BPM', 1800);
           return;
         }
         lastTapTs = nowTs;
         lastTapY = e.clientY;
-        dragging = true;
+        startY = e.clientY;
+        lastY = e.clientY;
+        pointerActive = true;
+        vfaderDragMode = 'pending';
         track.classList.add('dragging');
-        track.setPointerCapture(e.pointerId);
-        updateFromPointer(e.clientY);
+        try { track.setPointerCapture(e.pointerId); } catch (_) {}
+
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(() => {
+          if (!pointerActive || vfaderDragMode !== 'pending') return;
+          vfaderDragMode = 'next';
+          if (navigator.vibrate) { try { navigator.vibrate(14); } catch (_) {} }
+          const picked = bpmFromClientY(lastY);
+          applyBpmValue(picked);
+        }, 360);
       });
+
       track.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        updateFromPointer(e.clientY);
+        if (!pointerActive) return;
+        lastY = e.clientY;
+        if (vfaderDragMode === 'pending') {
+          if (Math.abs(e.clientY - startY) < 8) return;
+          // Moved immediately before hold threshold -> instant live BPM mode
+          clearTimeout(holdTimer); holdTimer = null;
+          vfaderDragMode = 'now';
+        }
+        applyBpmValue(bpmFromClientY(e.clientY));
       });
+
       const endDrag = () => {
-        if (!dragging) return;
-        dragging = false;
+        if (!pointerActive) return;
+        clearTimeout(holdTimer); holdTimer = null;
+        if (vfaderDragMode === 'pending') {
+          // Quick single tap on track -> jump live BPM immediately
+          vfaderDragMode = 'now';
+          applyBpmValue(bpmFromClientY(lastY));
+        }
+        pointerActive = false;
+        vfaderDragMode = null;
         track.classList.remove('dragging');
+        syncVerticalBpmFaderUI();
       };
       track.addEventListener('pointerup', endDrag);
       track.addEventListener('pointercancel', endDrag);
-      syncVerticalBpmFaderUI(state.bpm || 120);
+      syncVerticalBpmFaderUI();
     })();
 
     // Universal double-tap / double-click reset to default value for all range sliders
