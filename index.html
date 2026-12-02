@@ -2170,11 +2170,15 @@
       grid-template-columns: 1.38fr 1.02fr 0.88fr 0.82fr;
     }
     .metro-bottom-dock {
-      grid-template-columns: 0.72fr 0.92fr 1.08fr 1.38fr;
+      grid-template-columns: 0.62fr 0.78fr 0.88fr 1.05fr 1.15fr;
     }
     .data-bottom-dock .btn-hero,
     .metro-bottom-dock .btn-hero {
       min-height: 62px;
+    }
+    .metro-bottom-dock .btn-hero {
+      font-size: 0.82rem;
+      padding: 6px 5px;
     }
     .data-bottom-dock #autoChainBtn {
       font-size: 0.78rem;
@@ -2337,12 +2341,10 @@
       gap: 7px;
       padding-right: 2px;
     }
-    /* Full-width for Percussion & Setup tabs */
-    #rightPane[data-mode-theme="percussion"] .right-console-body,
+    /* Full-width for Setup tab only; keep vertical BPM fader in both Metronome & Percussion */
     #rightPane[data-mode-theme="setup"] .right-console-body {
       grid-template-columns: minmax(0, 1fr);
     }
-    #rightPane[data-mode-theme="percussion"] .bpm-vfader-col,
     #rightPane[data-mode-theme="setup"] .bpm-vfader-col {
       display: none !important;
     }
@@ -2590,7 +2592,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.8.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.9.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -2966,9 +2968,6 @@ OFF</button>
 
       <!-- ===== Right Tab 2: PERCUSSION RHYTHM ===== -->
       <div id="view-percussion" class="subview">
-        <div>
-          <button id="percPlayBtn" class="btn-hero btn-perc-toggle guard" style="width:100%;">🥁 ▶ PLAY PERC</button>
-        </div>
         <div class="section">
           <div class="pad-tools">
             <span class="section-label">BEAT PAD (S / M / H)</span>
@@ -3469,7 +3468,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v1.8.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v1.9.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3512,11 +3511,12 @@ OFF</button>
         </aside>
       </div><!-- /.right-console-body -->
 
-      <!-- ===== BOTTOM TRANSPORT DOCK: TAP | BEAT 1 | COUNT-IN | START METRO ===== -->
+      <!-- ===== BOTTOM TRANSPORT DOCK: TAP | BEAT 1 | COUNT-IN | PERC | START METRO ===== -->
       <div class="transport-grid metro-bottom-dock">
         <button id="tapBtn" class="btn-hero guard" title="Tap Tempo (Shortcut: T)">TAP</button>
         <button id="metroBeat1Btn" class="btn-hero btn-arm guard" title="กดเพื่อดึงเมโทรนอมกลับจังหวะที่ 1 ทันทีโดยคงความเร็ว BPM เดิม (Shortcut: B)">↺ BEAT 1</button>
         <button id="voiceCountBtn" class="btn-hero btn-live guard" title="นับเสียงเคาน์อิน 1-2-3-4 (ใช้ได้ทั้งหน้าเมโทรนอมและเพอคัสชัน)">🎙 COUNT-IN</button>
+        <button id="percPlayBtn" class="btn-hero btn-perc-toggle guard" title="เปิด/ปิดเสียงเพอร์คัสชันได้ทันทีจากทุกหน้า">🥁 PERC</button>
         <button id="toggleBtn" class="btn-hero btn-go guard" title="Start or Stop Metronome (Shortcut: Space)">▶ START METRO</button>
       </div>
     </section>
@@ -3644,7 +3644,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v1.8.0</span>
+          <span id="updateModalVerBadge" class="tag data">v1.9.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -3663,7 +3663,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.8.0';
+    const APP_VERSION = '1.9.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5349,7 +5349,7 @@ OFF</button>
     function applyPercGains(atTime = null) {
       if (!audioCtx || !percGainNodeL || !percGainNodeR) return;
       const now = audioCtx.currentTime;
-      const active = state.percEnabled && state.percPlaying && (state.rightView === 'percussion' || state.rightView === 'setup') && !state.isDataPlaying;
+      const active = state.percEnabled && state.percPlaying && !state.isDataPlaying;
       const valL = active ? state.percGainL : 0;
       const valR = active ? state.percGainR : 0;
       if (atTime !== null && atTime > now) {
@@ -8346,8 +8346,7 @@ OFF</button>
         document.getElementById('view-percussion').classList.toggle('active', target === 'percussion');
         document.getElementById('view-setup').classList.toggle('active', target === 'setup');
         document.getElementById('rightPane').dataset.modeTheme = target;
-        // Switching to METRONOME silences percussion; switching to SETUP keeps percussion running if already playing
-        if (target === 'metronome') setPercPlaying(false);
+        // Never silence percussion when switching between METRONOME, PERCUSSION, and SETUP
 
         if (target === 'percussion') {
           state.rightView = 'percussion';
@@ -8360,7 +8359,6 @@ OFF</button>
         } else {
           state.rightView = 'metronome';
           document.getElementById('rightViewTitle').textContent = 'METRONOME';
-          setPercPlaying(false);
           applyPercGains();
         }
         updateModeBadge();
@@ -9771,13 +9769,13 @@ OFF</button>
     function updatePercPlayButtonUI() {
       const b = document.getElementById('percPlayBtn');
       if (!b) return;
-      b.textContent = state.percPlaying ? '🥁 ■ STOP PERC' : '🥁 ▶ PLAY PERC';
+      b.textContent = state.percPlaying ? '🥁 ■ PERC' : '🥁 ▶ PERC';
       b.classList.toggle('running', state.percPlaying);
     }
 
     function setPercPlaying(on) {
       on = Boolean(on);
-      if (on && state.rightView !== 'percussion' && state.rightView !== 'setup') on = false;
+      if (on && state.isDataPlaying) on = false;
       if (state.percPlaying === on) { updatePercPlayButtonUI(); return; }
       state.percPlaying = on;
       const badge = document.getElementById('autoLinkBadge');
@@ -9793,7 +9791,6 @@ OFF</button>
     }
 
     document.getElementById('percPlayBtn').addEventListener('click', async () => {
-      if (state.rightView !== 'percussion') return;
       if (state.percPlaying) {
         setPercPlaying(false);
         return;
