@@ -2712,7 +2712,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.1.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.2.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -3018,7 +3018,8 @@ OFF</button>
               <option value="12/8">12/8</option>
             </select>
           </div>
-          <button type="button" id="countInNextBtn" class="btn-count-go guard">1-2-3-4 → NEXT (120)</button>
+          <button type="button" id="countInNextBtn" class="btn-count-go guard" style="display:none;">1-2-3-4 → NEXT (120)</button>
+          <span class="dim-txt" style="font-size:0.68rem;white-space:nowrap;">ตั้งรอแล้วแตะปุ่มล่างขวา · กดค้าง = หยุด</span>
         </div>
       </div>
 
@@ -3557,7 +3558,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.1.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.2.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3814,7 +3815,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.1.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.2.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -3833,7 +3834,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.1.0';
+    const APP_VERSION = '2.2.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -7674,20 +7675,30 @@ OFF</button>
       return false;
     }
 
+    function hasPendingNextCue() {
+      const targetBpm = Math.round(state.nextCueBpm || state.bpm);
+      const bpmDiff = targetBpm !== Math.round(state.bpm);
+      const curTs = `${state.beatsPerBar}/${state.beatUnit}`;
+      const tsDiff = Boolean(state.nextCueTs && state.nextCueTs !== 'SAME' && state.nextCueTs !== curTs);
+      return bpmDiff || tsDiff;
+    }
+
     function updateNextCueButtonUI() {
       const btn = document.getElementById('countInNextBtn');
-      if (!btn) return;
-      const bpmTxt = `${state.nextCueBpm}`;
-      const tsTxt = state.nextCueTs && state.nextCueTs !== 'SAME' ? ` · ${state.nextCueTs}` : '';
-      btn.classList.toggle('armed', Boolean(state.armNextTempoCountIn));
-      btn.classList.toggle('counting', Boolean(state.nextTempoCountInActive));
-      if (state.nextTempoCountInActive) {
-        btn.textContent = `COUNTING 1-2-3-4 → ${bpmTxt}${tsTxt}`;
-      } else if (state.armNextTempoCountIn) {
-        btn.textContent = `ARMED NEXT BAR → ${bpmTxt}${tsTxt}`;
-      } else {
-        btn.textContent = `1-2-3-4 → NEXT (${bpmTxt}${tsTxt})`;
+      if (btn) {
+        const bpmTxt = `${state.nextCueBpm}`;
+        const tsTxt = state.nextCueTs && state.nextCueTs !== 'SAME' ? ` · ${state.nextCueTs}` : '';
+        btn.classList.toggle('armed', Boolean(state.armNextTempoCountIn));
+        btn.classList.toggle('counting', Boolean(state.nextTempoCountInActive));
+        if (state.nextTempoCountInActive) {
+          btn.textContent = `COUNTING 1-2-3-4 → ${bpmTxt}${tsTxt}`;
+        } else if (state.armNextTempoCountIn) {
+          btn.textContent = `ARMED NEXT BAR → ${bpmTxt}${tsTxt}`;
+        } else {
+          btn.textContent = `1-2-3-4 → NEXT (${bpmTxt}${tsTxt})`;
+        }
       }
+      if (typeof updateToggleButton === 'function') updateToggleButton();
     }
 
     function applyNextCueTempoNow() {
@@ -7701,8 +7712,12 @@ OFF</button>
           state.beatUnit = unit;
           buildBeatLeds();
         }
+        state.nextCueTs = 'SAME';
+        const tsSel = document.getElementById('nextCueTsSelect');
+        if (tsSel) tsSel.value = 'SAME';
       }
       setBpm(targetBpm, true);
+      updateNextCueButtonUI();
     }
 
     function updateVoiceCountButtonUI() {
@@ -10148,6 +10163,7 @@ OFF</button>
       bpmDisplay.textContent = state.bpm;
       bpmSlider.value = state.bpm;
       if (typeof syncVerticalBpmFaderUI === 'function') syncVerticalBpmFaderUI(state.bpm);
+      if (typeof updateToggleButton === 'function') updateToggleButton();
       const directEl = document.getElementById('bpmDirectInput');
       if (directEl && document.activeElement !== directEl) directEl.value = state.bpm;
       updatePlaybackRateIfPlaying();
@@ -10257,10 +10273,25 @@ OFF</button>
 
     function updateToggleButton() {
       const metroActive = state.isRunning && !state.isDataPlaying;
-      toggleBtn.textContent = metroActive ? '■ STOP METRO' : '▶ START METRO';
-      toggleBtn.classList.toggle('running', metroActive);
-      toggleBtn.classList.toggle('btn-stop', metroActive);
-      toggleBtn.classList.toggle('btn-go', !metroActive);
+      const pendingNext = metroActive && (state.armNextTempoCountIn || state.nextTempoCountInActive || hasPendingNextCue());
+      toggleBtn.classList.remove('running', 'btn-stop', 'btn-go', 'btn-arm', 'btn-live');
+      if (!metroActive) {
+        toggleBtn.textContent = '▶ START METRO';
+        toggleBtn.classList.add('btn-go');
+      } else if (state.nextTempoCountInActive) {
+        toggleBtn.textContent = `🎙 COUNT → ${state.nextCueBpm}`;
+        toggleBtn.classList.add('running', 'btn-live');
+      } else if (state.armNextTempoCountIn) {
+        toggleBtn.textContent = `⏳ NEXT (${state.nextCueBpm})`;
+        toggleBtn.classList.add('running', 'btn-arm');
+      } else if (pendingNext) {
+        const tsTxt = state.nextCueTs && state.nextCueTs !== 'SAME' ? ` ${state.nextCueTs}` : '';
+        toggleBtn.textContent = `🎙 NEXT (${state.nextCueBpm}${tsTxt})`;
+        toggleBtn.classList.add('running', 'btn-arm');
+      } else {
+        toggleBtn.textContent = '■ STOP METRO';
+        toggleBtn.classList.add('running', 'btn-stop');
+      }
 
       const playDataBtnEl = document.getElementById('playDataBtn');
       if (playDataBtnEl) {
@@ -10457,7 +10488,31 @@ OFF</button>
       transitionStatusEl.textContent = `CUE → IN (${formatClockTime(state.trimStartSec || 0)})`;
     });
 
+    // Long-press on START/NEXT/STOP button always stops metronome immediately
+    let toggleHoldTimer = null;
+    let toggleDidHoldStop = false;
+    toggleBtn.addEventListener('pointerdown', () => {
+      toggleDidHoldStop = false;
+      clearTimeout(toggleHoldTimer);
+      if (state.isRunning && !state.isDataPlaying) {
+        toggleHoldTimer = setTimeout(() => {
+          toggleDidHoldStop = true;
+          stopMasterClock();
+          if (typeof notify === 'function') notify('■ หยุดเมโทรนอมแล้ว', 1600);
+        }, 480);
+      }
+    });
+    const cancelToggleHold = () => { if (toggleHoldTimer) { clearTimeout(toggleHoldTimer); toggleHoldTimer = null; } };
+    toggleBtn.addEventListener('pointerup', cancelToggleHold);
+    toggleBtn.addEventListener('pointercancel', cancelToggleHold);
+    toggleBtn.addEventListener('pointerleave', cancelToggleHold);
+    toggleBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
     toggleBtn.addEventListener('click', async () => {
+      if (toggleDidHoldStop) {
+        toggleDidHoldStop = false;
+        return;
+      }
       if (state.isDataPlaying && audioCtx) {
         // Always wait for the end of the Data Track's current bar before entering Metronome
         state.queuedManualNextSong = null;
@@ -10468,7 +10523,12 @@ OFF</button>
         updateToggleButton();
         updateModeBadge();
       } else if (state.isRunning) {
-        stopMasterClock();
+        if (state.armNextTempoCountIn || hasPendingNextCue()) {
+          const nextBtn = document.getElementById('countInNextBtn');
+          if (nextBtn) nextBtn.click();
+        } else {
+          stopMasterClock();
+        }
       } else {
         await startMasterClock();
       }
