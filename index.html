@@ -452,7 +452,7 @@
       letter-spacing: 0.04em;
       opacity: 0.8;
     }
-    .transport-grid { display: grid; grid-template-columns: 1.2fr 1.2fr 0.85fr; gap: 6px; }
+    .transport-grid { display: grid; grid-template-columns: 1.15fr 1.15fr 0.95fr 0.75fr; gap: 6px; }
 
     /* ===== NEXT SONG TEMPO CUE STRIP ===== */
     .next-cue-bar {
@@ -1973,6 +1973,7 @@
         <div class="transport-grid">
           <button id="toggleBtn" class="btn-hero btn-go guard">▶ START METRO</button>
           <button id="stopMetroBtn" class="btn-hero btn-stop guard">■ STOP METRO</button>
+          <button id="metroBeat1Btn" class="btn-hero btn-arm guard" title="กดเพื่อดึงเมโทรนอมกลับจังหวะที่ 1 ทันทีโดยคงความเร็ว BPM เดิม">↺ BEAT 1</button>
           <button id="tapBtn" class="btn-hero guard">TAP</button>
         </div>
 
@@ -2313,7 +2314,7 @@
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v65)</button>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v66)</button>
             </div>
           </div>
           <div class="dim-txt" style="font-size:0.68rem;">ซิงก์และโหลดเก็บออฟไลน์ให้อัตโนมัติทุกครั้งที่มีอินเทอร์เน็ต — กด "+ เลือกเพลงออฟไลน์" ที่หน้าแรกเพื่อหยิบใส่คิว</div>
@@ -5788,11 +5789,27 @@
       handoffDataToMetronomeAt(scheduledTime, startBeat);
     }
 
+    let scheduledClickNodes = [];
+    function cancelScheduledFutureClicks() {
+      if (!audioCtx || !scheduledClickNodes.length) return;
+      const now = audioCtx.currentTime;
+      for (const item of scheduledClickNodes) {
+        if (item.startTime > now - 0.005) {
+          try { item.node.stop(0); } catch (_) {}
+        }
+      }
+      scheduledClickNodes = scheduledClickNodes.filter((item) => item.endTime > now && item.startTime <= now - 0.005);
+    }
+
     function triggerMetroSlotType(slotType, time, gainScale = 1.0) {
       if (!audioCtx) return;
       const safeTime = Math.max(audioCtx.currentTime, Number.isFinite(time) ? time : audioCtx.currentTime);
       const safeScale = Math.max(0, Number.isFinite(gainScale) ? gainScale : 1.0);
       if (safeScale <= 0.0001) return;
+      if (scheduledClickNodes.length > 24) {
+        const nowPrune = audioCtx.currentTime;
+        scheduledClickNodes = scheduledClickNodes.filter((it) => it.endTime > nowPrune);
+      }
       const customBuf = metroSampleSlots[slotType]?.buffer;
       const bundledBuf = bundledMetroKits[state.metroSoundKit]?.[slotType];
       const activeBuf = customBuf || bundledBuf;
@@ -5805,6 +5822,7 @@
         g.connect(clickGainL);
         g.connect(clickGainR);
         src.start(safeTime);
+        scheduledClickNodes.push({ node: src, startTime: safeTime, endTime: safeTime + (activeBuf.duration || 0.2) });
         return;
       }
 
@@ -5823,6 +5841,7 @@
       env.gain.exponentialRampToValueAtTime(0.0001, safeTime + duration);
       osc.connect(env); env.connect(clickGainL); env.connect(clickGainR);
       osc.start(safeTime); osc.stop(safeTime + duration + 0.01);
+      scheduledClickNodes.push({ node: osc, startTime: safeTime, endTime: safeTime + duration + 0.02 });
     }
 
     function refreshVoiceCountUI() {
@@ -6126,7 +6145,9 @@
       if (!state.isRunning) return await startMasterClock();
       await initAudioGraph();
       if (audioCtx.state === 'suspended') await audioCtx.resume();
-      const snap = audioCtx.currentTime + 0.01;
+      // Cancel any future clicks already pre-scheduled in the lookahead window so Beat 1 snaps cleanly with zero double-hit
+      cancelScheduledFutureClicks();
+      const snap = audioCtx.currentTime + 0.005;
       uiQueue.length = 0; seqUiQueue.length = 0;
       state.currentBeat = 0; state.currentSubStep = 0; state.nextNoteTime = snap;
       state.seqStepIndex = 0; state.nextSeqStepTime = snap;
@@ -6138,8 +6159,9 @@
       if (state.isDataPlaying && state.exitToLiveNextBar) {
         exitDataToLiveAtDownbeat(snap);
       }
-      // The scheduler will place Beat 1 at `snap` (no manual trigger => no double click)
-      document.getElementById('transitionStatus').textContent = 'BEAT 1 SYNCED';
+      // Run scheduler immediately so Beat 1 fires right away (~5ms) at the exact same BPM
+      scheduler();
+      document.getElementById('transitionStatus').textContent = `BEAT 1 SYNCED (${state.bpm} BPM)`;
     }
 
     let masterClockStarting = false;
@@ -6720,6 +6742,7 @@
     });
 
     resyncBeat1Btn.addEventListener('click', resyncDownbeatToBeat1);
+    document.getElementById('metroBeat1Btn')?.addEventListener('click', resyncDownbeatToBeat1);
     stageLockBtn.addEventListener('click', () => { state.stageLocked = !state.stageLocked; applyStageLockUI(); });
 
     function getStepLabel(vel, stepIdx = -1) {
