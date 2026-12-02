@@ -1871,17 +1871,118 @@
       overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
     }
-    /* Left pane: now-playing + queue on top, transport dock anchored at bottom (matching Metronome) */
+    /* Left pane: now-playing + waveform, L/R mixer faders, queue, then bar-jump/key, sticky bottom dock */
     .pane-data > .pane-head {
       flex-wrap: nowrap;
       gap: 6px;
     }
-    .pane-data > * { order: 3; }
+    .pane-data > * { order: 4; }
     .pane-data > .pane-head { order: 0; }
     .pane-data > .section:first-of-type { order: 1; }
-    .pane-data > .data-queue-sec { order: 2; }
+    .pane-data > .data-output-sec { order: 2; }
+    .pane-data > .data-queue-sec { order: 3; }
     .pane-data > .data-bottom-dock { order: 99; }
-    .pane-data .live-queue-list { max-height: 36dvh; }
+    .pane-data .live-queue-list { max-height: 30dvh; min-height: 132px; }
+
+    /* Tactile hardware mixer faders for DATA L / DATA R */
+    .data-output-sec .lr-box {
+      background: linear-gradient(180deg, #111317 0%, #181b21 100%);
+      border: 1px solid var(--line-strong);
+      border-radius: 7px;
+      padding: 6px 10px 4px;
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7);
+    }
+    #dataGainLSlider,
+    #dataGainRSlider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 36px;
+      margin: 0;
+      background: transparent;
+      cursor: grab;
+      touch-action: none;
+    }
+    #dataGainLSlider:active,
+    #dataGainRSlider:active {
+      cursor: grabbing;
+    }
+    #dataGainLSlider::-webkit-slider-runnable-track,
+    #dataGainRSlider::-webkit-slider-runnable-track {
+      height: 10px;
+      border-radius: 5px;
+      background: linear-gradient(180deg, #07080a 0%, #0d0f13 55%, #161920 100%);
+      border: 1px solid #2e333d;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.95);
+    }
+    #dataGainLSlider::-webkit-slider-thumb,
+    #dataGainRSlider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 42px;
+      height: 32px;
+      margin-top: -12px;
+      border-radius: 5px;
+      border: 1px solid #0b0d10;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        inset 0 -1px 1px rgba(0, 0, 0, 0.65),
+        0 3px 8px rgba(0, 0, 0, 0.8);
+      transition: transform 80ms ease, box-shadow 100ms ease;
+    }
+    #dataGainLSlider::-webkit-slider-thumb {
+      background:
+        linear-gradient(90deg,
+          transparent 45%,
+          #38bdf8 46%,
+          #38bdf8 54%,
+          transparent 55%
+        ),
+        linear-gradient(180deg, #9aa2b0 0%, #5c6370 14%, #3c424d 48%, #2d323b 52%, #4a505c 86%, #747c8a 100%);
+    }
+    #dataGainRSlider::-webkit-slider-thumb {
+      background:
+        linear-gradient(90deg,
+          transparent 45%,
+          #f0a13a 46%,
+          #f0a13a 54%,
+          transparent 55%
+        ),
+        linear-gradient(180deg, #9aa2b0 0%, #5c6370 14%, #3c424d 48%, #2d323b 52%, #4a505c 86%, #747c8a 100%);
+    }
+    #dataGainLSlider:active::-webkit-slider-thumb {
+      transform: scale(1.05);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 4px 12px rgba(0, 0, 0, 0.9), 0 0 9px rgba(56, 189, 248, 0.5);
+    }
+    #dataGainRSlider:active::-webkit-slider-thumb {
+      transform: scale(1.05);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 4px 12px rgba(0, 0, 0, 0.9), 0 0 9px rgba(240, 161, 58, 0.5);
+    }
+    #dataGainLSlider::-moz-range-track,
+    #dataGainRSlider::-moz-range-track {
+      height: 10px;
+      border-radius: 5px;
+      background: linear-gradient(180deg, #07080a 0%, #0d0f13 55%, #161920 100%);
+      border: 1px solid #2e333d;
+    }
+    #dataGainLSlider::-moz-range-thumb {
+      width: 42px;
+      height: 32px;
+      border-radius: 5px;
+      border: 1px solid #0b0d10;
+      background:
+        linear-gradient(90deg, transparent 45%, #38bdf8 46%, #38bdf8 54%, transparent 55%),
+        linear-gradient(180deg, #9aa2b0 0%, #5c6370 14%, #3c424d 48%, #2d323b 52%, #4a505c 86%, #747c8a 100%);
+    }
+    #dataGainRSlider::-moz-range-thumb {
+      width: 42px;
+      height: 32px;
+      border-radius: 5px;
+      border: 1px solid #0b0d10;
+      background:
+        linear-gradient(90deg, transparent 45%, #f0a13a 46%, #f0a13a 54%, transparent 55%),
+        linear-gradient(180deg, #9aa2b0 0%, #5c6370 14%, #3c424d 48%, #2d323b 52%, #4a505c 86%, #747c8a 100%);
+    }
     /* Right pane header: compact Beat LEDs on left, 3 mode tabs flush-right on same row */
     #rightPane > .pane-head {
       flex-wrap: nowrap;
@@ -1931,7 +2032,7 @@
       gap: 6px;
     }
     .data-bottom-dock {
-      grid-template-columns: 0.82fr 0.88fr 1.02fr 1.38fr;
+      grid-template-columns: 1.45fr 1fr 0.95fr;
     }
     .metro-bottom-dock {
       grid-template-columns: 0.72fr 0.92fr 1.08fr 1.38fr;
@@ -1945,6 +2046,11 @@
       .metro-bottom-dock {
         margin: auto -10px -10px;
         padding: 8px 10px max(8px, env(safe-area-inset-bottom));
+      }
+      .data-bottom-dock {
+        grid-template-columns: 1.35fr 1fr 0.95fr;
+      }
+      .metro-bottom-dock {
         grid-template-columns: repeat(4, minmax(0, 1fr));
       }
       .data-bottom-dock .btn-hero,
@@ -2078,7 +2184,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.1.1</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.2.0</span>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
       <span id="transitionStatus" class="dim-txt">READY</span>
@@ -2233,9 +2339,9 @@
         </div>
       </div>
 
-      <div class="section">
+      <div class="section data-output-sec">
         <div class="section-head" style="gap:6px;flex-wrap:wrap;">
-          <span class="section-label">DATA OUTPUT (EXCLUSIVE HANDOFF)</span>
+          <span class="section-label">DATA OUTPUT (L / R MIXER)</span>
           <div style="display:flex;gap:5px;align-items:center;">
             <button id="autoHandoffBtn" class="btn-sm btn-on guard" aria-pressed="true">AUTO HANDOFF: ON</button>
             <button id="resetDataGain100Btn" class="btn-sm guard">L/R 100%</button>
@@ -2244,11 +2350,11 @@
         <div class="lr-pair">
           <div class="lr-box">
             <div class="lr-head"><span class="l-txt">DATA L</span><span id="dataGainLVal">100%</span></div>
-            <input id="dataGainLSlider" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="Data Track Left Output Gain" />
+            <input id="dataGainLSlider" type="range" min="0" max="1.5" step="0.01" value="1" aria-label="Data Track Left Output Gain" />
           </div>
           <div class="lr-box">
             <div class="lr-head"><span class="r-txt">DATA R</span><span id="dataGainRVal">100%</span></div>
-            <input id="dataGainRSlider" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="Data Track Right Output Gain" />
+            <input id="dataGainRSlider" type="range" min="0" max="1.5" step="0.01" value="1" aria-label="Data Track Right Output Gain" />
           </div>
         </div>
       </div>
@@ -2268,12 +2374,12 @@
         <div id="liveQueueList" class="live-queue-list"></div>
       </div>
 
-      <!-- ===== BOTTOM TRANSPORT DOCK: ARM | NEXT SONG | CUE | PLAY DATA ===== -->
+      <!-- ===== BOTTOM TRANSPORT DOCK: PLAY DATA (LEFT) | CUE | NEXT ===== -->
+      <button id="armDataBtn" class="btn-arm guard" aria-pressed="false" style="display:none;">ARM BAR</button>
       <div class="data-transport-grid data-bottom-dock">
-        <button id="armDataBtn" class="btn-hero btn-arm guard" aria-pressed="false">ARM BAR</button>
-        <button id="nextSetlistBtn" class="btn-hero btn-next guard">⏭ NEXT</button>
-        <button id="cueTrimStartBtn" class="btn-hero btn-arm guard" title="djay Pro CUE: หยุดและกรอกลับไปจุดเริ่มเพลงตามมาร์คตัดหัว (IN) ทันที">⏮ CUE</button>
         <button id="playDataBtn" class="btn-hero btn-go guard">▶ PLAY DATA</button>
+        <button id="cueTrimStartBtn" class="btn-hero btn-arm guard" title="djay Pro CUE: หยุดและกรอกลับไปจุดเริ่มเพลงตามมาร์คตัดหัว (IN) ทันที">⏮ CUE</button>
+        <button id="nextSetlistBtn" class="btn-hero btn-next guard">⏭ NEXT</button>
       </div>
     </section>
 
@@ -2645,8 +2751,8 @@
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveDownloadAllBtn" class="btn-sm btn-go guard" title="ดาวน์โหลดเพลงทั้งหมดในโฟลเดอร์เก็บไว้ในเครื่องเพื่อใช้งานออฟไลน์">⬇ โหลดทั้งหมด</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" aria-pressed="true" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.1.1)</button>
-          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.1.1</div>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.2.0)</button>
+          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.2.0</div>
             </div>
           </div>
 
@@ -3060,7 +3166,7 @@
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.1.1';
+    const APP_VERSION = '1.2.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
