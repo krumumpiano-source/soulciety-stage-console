@@ -3092,7 +3092,7 @@
     }
     .expr-bars-strip {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       gap: 6px;
     }
     .expr-bars-strip button {
@@ -3511,7 +3511,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.15.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.15.1</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4425,7 +4425,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.15.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.15.1</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4621,12 +4621,11 @@ OFF</button>
         </div>
         <div class="pad-ed-row">
           <span class="pad-ed-label">ความยาว (BARS)</span>
-          <div id="exprBarsStrip" class="expr-bars-strip" style="flex:1;max-width:340px;">
-            <button type="button" class="btn-sm" data-expr-bars="0.5">0.5B</button>
-            <button type="button" class="btn-sm" data-expr-bars="1">1B</button>
-            <button type="button" class="btn-sm" data-expr-bars="1.5">1.5B</button>
-            <button type="button" class="btn-sm" data-expr-bars="2">2B</button>
-            <button type="button" class="btn-sm" data-expr-bars="3">3B</button>
+          <div id="exprBarsStrip" class="expr-bars-strip" style="flex:1;max-width:300px;">
+            <button type="button" class="btn-sm" data-expr-bars="1">1 ห้อง</button>
+            <button type="button" class="btn-sm" data-expr-bars="2">2 ห้อง</button>
+            <button type="button" class="btn-sm" data-expr-bars="3">3 ห้อง</button>
+            <button type="button" class="btn-sm" data-expr-bars="4">4 ห้อง</button>
           </div>
         </div>
       </div>
@@ -4896,7 +4895,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.15.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.15.1</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4915,7 +4914,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.15.0';
+    const APP_VERSION = '2.15.1';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5659,11 +5658,11 @@ OFF</button>
       ritardSavedSubPattern: null,
       ritardAutoStopScheduled: false,
       ritardAutoStopTimer: null,
-      accelBars: 1.5,
+      accelBars: 1,
       accelEndPct: 125,
       accelCurveExp: 1.25,
       accelStartBpm: 120,
-      accelTotalBeats: 6,
+      accelTotalBeats: 4,
       accelBeatProgress: 0,
       beatsPerBar: 4,
       beatUnit: 4,
@@ -9197,8 +9196,8 @@ OFF</button>
             const totalBeats = Math.max(2, Number(state.ritardTotalBeats) || 4);
             state.ritardBeatProgress = (state.ritardBeatProgress || 0) + 1;
 
-            if (state.ritardBeatProgress > totalBeats) {
-              // Final landing beat was JUST scheduled above by scheduleMetronomeNote!
+            if (state.ritardBeatProgress > totalBeats && state.currentBeat === 0) {
+              // Final landing BEAT 1 of the target bar was JUST scheduled above by scheduleMetronomeNote!
               // Lock scheduler immediately so ZERO overlapping clicks or stray percussion steps can fire after this hit!
               const finalHitTime = state.nextNoteTime;
               state.ritardAutoStopScheduled = true;
@@ -9451,18 +9450,18 @@ OFF</button>
 
     const EXPR_CURVE_PRESETS = {
       ritard: [
-        { id: 'pop1',    label: 'จบป๊อป\n1 ห้อง',      bars: 1,   endPct: 55, exp: 1.35 },
-        { id: 'rock05',  label: 'เบรคร็อก\n0.5 ห้อง',   bars: 0.5, endPct: 60, exp: 1.10 },
-        { id: 'ballad2', label: 'บัลลาด\n2 ห้อง',      bars: 2,   endPct: 45, exp: 1.65 },
-        { id: 'deep15',  label: 'ยืดท้ายลึก\n1.5 ห้อง', bars: 1.5, endPct: 40, exp: 2.15 },
-        { id: 'lin2',    label: 'เส้นตรง\n2 ห้อง',      bars: 2,   endPct: 55, exp: 1.00 }
+        { id: 'pop1',    label: 'จบป๊อป\n1 ห้อง',       bars: 1, endPct: 55, exp: 1.35 },
+        { id: 'deep1',   label: 'ยืดลึก\n1 ห้อง',       bars: 1, endPct: 40, exp: 2.00 },
+        { id: 'ballad2', label: 'บัลลาด\n2 ห้อง',       bars: 2, endPct: 45, exp: 1.60 },
+        { id: 'long3',   label: 'ยืดยาว\n3 ห้อง',       bars: 3, endPct: 42, exp: 1.50 },
+        { id: 'grand4',  label: 'จบอลังการ\n4 ห้อง',    bars: 4, endPct: 40, exp: 1.40 }
       ],
       accel: [
-        { id: 'hook1',   label: 'เข้าฮุค\n1 ห้อง',      bars: 1,   endPct: 120, exp: 1.20 },
-        { id: 'dance2',  label: 'รำวง/โจ๊ะ\n2 ห้อง',    bars: 2,   endPct: 135, exp: 1.00 },
-        { id: 'surge1',  label: 'พุ่งท้าย\n1 ห้อง',      bars: 1,   endPct: 130, exp: 2.00 },
-        { id: 'climax3', label: 'เร่งยาว\n3 ห้อง',       bars: 3,   endPct: 145, exp: 1.35 },
-        { id: 'gentle2', label: 'เร่งเบาๆ\n2 ห้อง',      bars: 2,   endPct: 115, exp: 0.80 }
+        { id: 'hook1',   label: 'เข้าฮุค\n1 ห้อง',      bars: 1, endPct: 120, exp: 1.20 },
+        { id: 'surge1',  label: 'พุ่งท้าย\n1 ห้อง',      bars: 1, endPct: 130, exp: 2.00 },
+        { id: 'dance2',  label: 'รำวง/โจ๊ะ\n2 ห้อง',    bars: 2, endPct: 135, exp: 1.00 },
+        { id: 'climax3', label: 'เร่งยาว\n3 ห้อง',       bars: 3, endPct: 145, exp: 1.35 },
+        { id: 'concert4',label: 'คอนเสิร์ต\n4 ห้อง',    bars: 4, endPct: 155, exp: 1.30 }
       ]
     };
 
@@ -9538,8 +9537,10 @@ OFF</button>
         ctx.lineWidth = isBarLine ? 1.2 : 1;
         ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
         if (b === 0 || b === totalBeats || isBarLine || totalBeats <= 6) {
+          const barNum = Math.floor(b / (state.beatsPerBar || 4)) + 1;
           ctx.fillStyle = b === totalBeats ? accent : '#64748b';
-          ctx.fillText(b === 0 ? 'START' : (b === totalBeats ? 'END' : `B${b}`), x, h - 8);
+          const lbl = b === 0 ? 'BAR 1' : (b === totalBeats ? (isRit ? `BAR ${barNum} (B1 จบ)` : `BAR ${barNum}`) : (isBarLine ? `BAR ${barNum}` : `B${b}`));
+          ctx.fillText(lbl, x, h - 8);
         }
       }
 
@@ -9836,10 +9837,14 @@ OFF</button>
       if (!turningOn) {
         restoreRitardAutoSubIfNeeded(false);
       } else {
+        const bpb = Math.max(1, state.beatsPerBar || 4);
+        const barsWanted = Math.max(1, Math.min(4, Math.round(Number(state.ritardBars) || 1)));
+        const curBeatMod = ((state.currentBeat || 0) % bpb + bpb) % bpb;
+        const beatsLeftInCurrentBar = Math.max(1, bpb - curBeatMod);
         state.ritardStartBpm = state.bpm;
-        state.ritardTotalBeats = Math.max(2, Math.round((Number(state.ritardBars) || 1) * (state.beatsPerBar || 4)));
+        state.ritardTotalBeats = beatsLeftInCurrentBar + (barsWanted - 1) * bpb;
         state.ritardBeatProgress = 0;
-        transitionStatusEl.textContent = `RIT. ${state.ritardBars} BAR → STOP`;
+        transitionStatusEl.textContent = `RIT. ${barsWanted} BAR → BEAT 1 STOP`;
       }
       refreshExpressionButtonsUI();
     });
@@ -9850,8 +9855,10 @@ OFF</button>
       state.expressionMode = turningOn ? 'accel' : 'none';
       if (turningOn) {
         restoreRitardAutoSubIfNeeded(false);
+        const bpb = Math.max(1, state.beatsPerBar || 4);
+        const barsWanted = Math.max(1, Math.min(4, Math.round(Number(state.accelBars) || 1)));
         state.accelStartBpm = state.bpm;
-        state.accelTotalBeats = Math.max(2, Math.round((Number(state.accelBars) || 1.5) * (state.beatsPerBar || 4)));
+        state.accelTotalBeats = Math.max(2, barsWanted * bpb);
         state.accelBeatProgress = 0;
         transitionStatusEl.textContent = `ACCEL. ${state.accelBars} BAR → ${Math.min(280, Math.round(state.bpm * (state.accelEndPct / 100)))} BPM`;
       }
@@ -13871,12 +13878,12 @@ OFF</button>
         state.keepScreenAwake = prefs.keepScreenAwake;
         if (typeof updateKeepAwakeButtonUI === 'function') updateKeepAwakeButtonUI();
       }
-      if (typeof prefs.ritardBars === 'number') state.ritardBars = Math.max(0.5, Math.min(3, prefs.ritardBars));
+      if (typeof prefs.ritardBars === 'number') state.ritardBars = Math.max(1, Math.min(4, Math.round(prefs.ritardBars)));
       if (typeof prefs.ritardEndPct === 'number') state.ritardEndPct = Math.max(35, Math.min(85, prefs.ritardEndPct));
       if (typeof prefs.ritardCurveExp === 'number') state.ritardCurveExp = Math.max(0.4, Math.min(2.6, prefs.ritardCurveExp));
       if (typeof prefs.ritardAutoSubEnabled === 'boolean') state.ritardAutoSubEnabled = prefs.ritardAutoSubEnabled;
       if (typeof prefs.ritardAutoSubBpm === 'number') state.ritardAutoSubBpm = Math.max(40, Math.min(100, prefs.ritardAutoSubBpm));
-      if (typeof prefs.accelBars === 'number') state.accelBars = Math.max(0.5, Math.min(3, prefs.accelBars));
+      if (typeof prefs.accelBars === 'number') state.accelBars = Math.max(1, Math.min(4, Math.round(prefs.accelBars)));
       if (typeof prefs.accelEndPct === 'number') state.accelEndPct = Math.max(110, Math.min(180, prefs.accelEndPct));
       if (typeof prefs.accelCurveExp === 'number') state.accelCurveExp = Math.max(0.4, Math.min(2.6, prefs.accelCurveExp));
         if (typeof prefs.activePresetKey === 'string' && prefs.activePresetKey !== 'clear' && groovePresets[prefs.activePresetKey]) {
