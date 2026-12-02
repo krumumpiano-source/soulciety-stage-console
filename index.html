@@ -2493,8 +2493,8 @@
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveDownloadAllBtn" class="btn-sm btn-go guard" title="ดาวน์โหลดเพลงทั้งหมดในโฟลเดอร์เก็บไว้ในเครื่องเพื่อใช้งานออฟไลน์">⬇ โหลดทั้งหมด</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" aria-pressed="true" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v71)</button>
-          <div style="font-size:11px;opacity:.7;margin-top:4px">เวอร์ชันปัจจุบัน: v71</div>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v72)</button>
+          <div style="font-size:11px;opacity:.7;margin-top:4px">เวอร์ชันปัจจุบัน: v72</div>
             </div>
           </div>
 
@@ -6486,6 +6486,17 @@
         transitionStatusEl.textContent = `RETURNED → ${prevBeats}/${prevUnit}`;
       }
 
+      if (state.pendingMeter) {
+        const pm = state.pendingMeter; state.pendingMeter = null;
+        state.beatsPerBar = pm.beats; state.beatUnit = pm.unit;
+        state.pendingOneBarCut = null;
+        buildBeatLeds(); updateOneBarCutButtonsUI(); persistConsolePreferences();
+      }
+      if (state.pendingBpm) {
+        const pb = state.pendingBpm; state.pendingBpm = null;
+        setBpm(pb, true);
+      }
+
       // Apply Tempo Map BEFORE 1-bar cut so an intentional 1-bar odd-meter cut is never overwritten
       applyTempoMapForBar(state.currentBarNumber, true);
 
@@ -8631,6 +8642,19 @@
       updateDataProgressMeter();
     }
 
+    function shouldDeferToBar() {
+      return !!(state.isRunning && !state.isDataPlaying && state.percPlaying);
+    }
+    function requestBpmChange(val) {
+      val = Math.max(30, Math.min(280, Math.round(val)));
+      if (shouldDeferToBar()) {
+        state.pendingBpm = val;
+        transitionStatusEl.textContent = 'NEXT BAR: ' + val + ' BPM';
+        return;
+      }
+      setBpm(val, true);
+    }
+
     function setBpm(nextBpm, shouldPersist = true, keepAnchor = false) {
       state.bpm = Math.max(30, Math.min(280, Math.round(nextBpm)));
       if (!keepAnchor) state.baseAnchorBpm = state.bpm;
@@ -8949,14 +8973,14 @@
       }
     });
 
-    bpmSlider.addEventListener('input', (e) => setBpm(Number(e.target.value), true));
-    document.querySelectorAll('[data-bpm-delta]').forEach((b) => b.addEventListener('click', () => setBpm(state.bpm + Number(b.dataset.bpmDelta), true)));
+    bpmSlider.addEventListener('input', (e) => requestBpmChange(Number(e.target.value)));
+    document.querySelectorAll('[data-bpm-delta]').forEach((b) => b.addEventListener('click', () => requestBpmChange((state.pendingBpm || state.bpm) + Number(b.dataset.bpmDelta))));
 
     const bpmDirectInput = document.getElementById('bpmDirectInput');
     bpmDirectInput.addEventListener('focus', () => bpmDirectInput.select());
     bpmDirectInput.addEventListener('change', () => {
       const val = Number(bpmDirectInput.value);
-      if (Number.isFinite(val) && val >= 30 && val <= 280) setBpm(val, true);
+      if (Number.isFinite(val) && val >= 30 && val <= 280) requestBpmChange(val);
       else bpmDirectInput.value = state.bpm;
     });
     bpmDirectInput.addEventListener('keydown', (e) => {
@@ -9010,7 +9034,7 @@
         } else if (key === 'set') {
           const val = Number(bpmKeypadBuffer);
           if (Number.isFinite(val) && val >= 30 && val <= 280) {
-            setBpm(val, true);
+            requestBpmChange(val);
           }
           toggleBpmKeypad(false);
         } else if (key === 'setnext') {
@@ -9029,7 +9053,7 @@
 
     document.querySelectorAll('[data-bpm-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        setBpm(Number(btn.dataset.bpmPreset), true);
+        requestBpmChange(Number(btn.dataset.bpmPreset));
         toggleBpmKeypad(false);
       });
     });
@@ -9042,7 +9066,7 @@
       if (state.tapTimes.length >= 2) {
         let sum = 0;
         for (let i = 1; i < state.tapTimes.length; i++) sum += state.tapTimes[i] - state.tapTimes[i - 1];
-        setBpm(60000 / (sum / (state.tapTimes.length - 1)), true);
+        requestBpmChange(60000 / (sum / (state.tapTimes.length - 1)));
       }
     });
 
@@ -9050,6 +9074,7 @@
       const val = e.target.value;
       const [beats, unit] = val.split('/').map(Number);
       if (!beats || !unit) return;
+      if (shouldDeferToBar()) { state.pendingMeter = { beats, unit }; transitionStatusEl.textContent = 'NEXT BAR: ' + beats + '/' + unit; return; }
       state.beatsPerBar = beats; state.beatUnit = unit; state.currentBeat = 0; state.currentSubStep = 0;
       state.pendingOneBarCut = null; state.activeOneBarCut = null;
       updateOneBarCutButtonsUI();
@@ -9078,6 +9103,11 @@
     });
 
     document.getElementById('applyCustomTsBtn').addEventListener('click', () => {
+      if (shouldDeferToBar()) {
+        state.pendingMeter = { beats: Math.max(1, Math.min(16, Math.round(Number(document.getElementById('beatsInput').value) || 4))), unit: Number(document.getElementById('unitSelect').value) || 4 };
+        transitionStatusEl.textContent = 'NEXT BAR: ' + state.pendingMeter.beats + '/' + state.pendingMeter.unit;
+        return;
+      }
       state.beatsPerBar = Math.max(1, Math.min(16, Math.round(Number(document.getElementById('beatsInput').value) || 4)));
       state.beatUnit = Number(document.getElementById('unitSelect').value) || 4;
       state.pendingOneBarCut = null;
