@@ -4975,7 +4975,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.3';
+    const APP_VERSION = '2.17.4';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5048,13 +5048,19 @@ OFF</button>
     });
 
     let wakeLockSentinel = null;
+    let wakeLockPending = false;
 
     async function requestScreenWakeLock() {
       try {
-        if ('wakeLock' in navigator && !wakeLockSentinel) {
-          const s = await navigator.wakeLock.request('screen');
-          wakeLockSentinel = s;
-          s.addEventListener('release', () => { if (wakeLockSentinel === s) wakeLockSentinel = null; });
+        if ('wakeLock' in navigator && !wakeLockSentinel && !wakeLockPending) {
+          wakeLockPending = true;
+          try {
+            const s = await navigator.wakeLock.request('screen');
+            wakeLockSentinel = s;
+            s.addEventListener('release', () => { if (wakeLockSentinel === s) wakeLockSentinel = null; });
+          } finally {
+            wakeLockPending = false;
+          }
         }
       } catch (_) {}
     }
@@ -5198,15 +5204,34 @@ OFF</button>
       if (typeof notify === 'function') notify('กำลังดาวน์โหลดและติดตั้งเวอร์ชันล่าสุด...');
       try {
         if (swRegistrationRef) {
-          await swRegistrationRef.update();
-          if (swRegistrationRef.waiting) {
-            swRegistrationRef.waiting.postMessage({ type: 'SKIP_WAITING' });
+          const reg = swRegistrationRef;
+          await reg.update();
+          let willActivate = false;
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            willActivate = true;
+          } else if (reg.installing) {
+            await new Promise((resolve) => {
+              const timer = setTimeout(resolve, 6000);
+              const poll = setInterval(() => {
+                if (reg.waiting) {
+                  clearInterval(poll); clearTimeout(timer);
+                  reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                  willActivate = true;
+                  resolve();
+                }
+              }, 100);
+            });
           }
-        }
-        // Clear app-shell CacheStorage only (IndexedDB songs & settings remain untouched)
-        if ('caches' in window) {
-          const keys = await caches.keys();
-          await Promise.all(keys.map((k) => caches.delete(k)));
+          // Wait for the newly-activated SW to take control so we reload straight into the fresh
+          // shell. We no longer wipe CacheStorage manually here — the new SW's activate cleans it
+          // (so a brief loss of internet on a mixer Wi-Fi no longer risks a blank shell after update).
+          if (willActivate) {
+            await new Promise((resolve) => {
+              const timer = setTimeout(resolve, 4000);
+              navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(timer); resolve(); }, { once: true });
+            });
+          }
         }
         const url = new URL(window.location.href);
         url.searchParams.set('v', String(Date.now()));
@@ -6727,14 +6752,18 @@ OFF</button>
       const active = state.percEnabled && state.percPlaying && !state.isDataPlaying;
       const valL = active ? state.percGainL : 0;
       const valR = active ? state.percGainR : 0;
-      try {
-        percGainNodeL.gain.cancelScheduledValues(now);
-        percGainNodeR.gain.cancelScheduledValues(now);
-      } catch (_) {}
       if (atTime !== null && atTime > now) {
+        try {
+          percGainNodeL.gain.cancelScheduledValues(atTime);
+          percGainNodeR.gain.cancelScheduledValues(atTime);
+        } catch (_) {}
         percGainNodeL.gain.setValueAtTime(valL, atTime);
         percGainNodeR.gain.setValueAtTime(valR, atTime);
       } else {
+        try {
+          percGainNodeL.gain.cancelScheduledValues(now);
+          percGainNodeR.gain.cancelScheduledValues(now);
+        } catch (_) {}
         percGainNodeL.gain.setTargetAtTime(valL, now, 0.004);
         percGainNodeR.gain.setTargetAtTime(valR, now, 0.004);
       }
@@ -6754,6 +6783,17 @@ OFF</button>
       const allowR = state.sfxRoute === 'R' || state.sfxRoute === 'LR';
       sfxGainNodeL.gain.setTargetAtTime(allowL ? state.sfxGain : 0, now, 0.006);
       sfxGainNodeR.gain.setTargetAtTime(allowR ? state.sfxGain : 0, now, 0.006);
+      // Per-pad ROUTED voices bypass sfxGainNodeL/R (they connect straight to the limiter), so
+      // keep their level tracking the live SFX Master fader too.
+      if (typeof activeSfxVoices !== 'undefined' && activeSfxVoices.size) {
+        const master = Math.max(0, Number(state.sfxGain) || 0);
+        activeSfxVoices.forEach((v) => {
+          const base = v.gainNode && v.gainNode.__sfxRoutedBase;
+          if (base != null) {
+            try { v.gainNode.gain.setTargetAtTime(base * master, now, 0.012); } catch (_) {}
+          }
+        });
+      }
     }
 
     function stopVoiceSmooth(voice, fadeSec = 0.018) {
@@ -6892,6 +6932,11 @@ OFF</button>
 
       await initAudioGraph();
       await ensureAudioRunning();
+      // LOOP pads: another tap may have just started this loop during the audio wake-up race — never stack it
+      if (pad.mode === 'loop') {
+        const justStarted = Array.from(activeSfxVoices).some((v) => v.padIdx === padIdx && !v.stopped);
+        if (justStarted) return;
+      }
       // HOLD pads: finger already lifted while audio was waking up => do not start (would never release)
       if (pad.mode === 'hold' && ![...sfxHeld.values()].includes(padIdx)) return;
       const now = audioCtx.currentTime;
@@ -6913,6 +6958,7 @@ OFF</button>
         if (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') {
           const masterScale = Math.max(0, Number(state.sfxGain ?? 0.85));
           node.gain.setValueAtTime(padGainAmt * masterScale, now);
+          node.__sfxRoutedBase = padGainAmt; // let applySfxGains() live-update this routed voice
           if (effRoute === 'L' || effRoute === 'LR') node.connect(limiterL);
           if (effRoute === 'R' || effRoute === 'LR') node.connect(limiterR);
         } else {
@@ -7429,38 +7475,46 @@ OFF</button>
     }
 
     function analyzeRightChannelClicks(buffer) {
-      if (!buffer || buffer.numberOfChannels < 2) {
+      if (!buffer || !buffer.length) {
         return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
       }
-      const clickIdx = state.clickChannel === 'L' ? 0 : 1;
+      const clickIdx = buffer.numberOfChannels < 2 ? 0 : (state.clickChannel === 'L' ? 0 : 1);
       const chR = buffer.getChannelData(clickIdx);
       const sr = buffer.sampleRate;
       const totalSamples = chR.length;
-      const hop = Math.max(1, Math.floor(sr * 0.005));
+      const hop = Math.max(1, Math.floor(sr * 0.005)); // 5 ms frames
       const numFrames = Math.floor(totalSamples / hop);
-      if (numFrames < 20) return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
+      if (numFrames < 40) return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
 
+      // ---- Onset strength envelope: half-wave-rectified energy rise (time-domain novelty) ----
       const env = new Float32Array(numFrames);
-      let maxAmp = 0;
-      for (let f = 0; f < numFrames; f++) {
-        let peak = 0;
-        const start = f * hop;
-        const end = Math.min(totalSamples, start + hop);
-        for (let i = start; i < end; i++) {
-          const v = Math.abs(chR[i]);
-          if (v > peak) peak = v;
+      let maxE = 0;
+      {
+        let prev = 0;
+        for (let f = 0; f < numFrames; f++) {
+          const start = f * hop;
+          const end = Math.min(totalSamples, start + hop);
+          let e = 0;
+          for (let i = start; i < end; i++) { const v = chR[i]; e += v * v; }
+          e /= (end - start);
+          const rise = Math.max(0, e - prev);
+          env[f] = rise;
+          if (rise > maxE) maxE = rise;
+          prev = (prev + e) / 2;
         }
-        env[f] = peak;
-        if (peak > maxAmp) maxAmp = peak;
       }
+      if (maxE < 1e-7) return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
+      for (let f = 0; f < numFrames; f++) env[f] /= maxE;
 
-      if (maxAmp < 0.03) return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
+      // ---- DJ-pro tempo estimate: autocorrelation of the envelope + octave resolution ----
+      const envRate = sr / hop; // envelope frames per second (~200 Hz)
+      const bpmAC = tempoFromOnsetAutocorr(env, numFrames, envRate);
 
-      const threshold = Math.max(0.04, maxAmp * 0.16);
+      // ---- Click onsets via local peak picking (feeds R-click sync + IOI cross-check) ----
+      const threshold = 0.15;
       const minLockoutFrames = Math.max(1, Math.floor(0.17 / 0.005));
       const rawClicks = [];
       let lastClickFrame = -minLockoutFrames;
-
       for (let f = 1; f < numFrames - 1; f++) {
         if (f - lastClickFrame < minLockoutFrames) continue;
         if (env[f] >= threshold && env[f] > env[f - 1] * 1.35) {
@@ -7474,54 +7528,83 @@ OFF</button>
           const onsetLevel = localPeak * 0.25;
           let onsetSample = f * hop;
           for (let i = searchStart; i < searchEnd; i++) {
-            if (Math.abs(chR[i]) >= onsetLevel) {
-              onsetSample = i;
-              break;
-            }
+            if (Math.abs(chR[i]) >= onsetLevel) { onsetSample = i; break; }
           }
           rawClicks.push(onsetSample / sr);
           lastClickFrame = f;
         }
       }
 
-      if (rawClicks.length < 4) return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
-
-      const iois = [];
-      for (let i = 1; i < rawClicks.length; i++) {
-        const dt = rawClicks[i] - rawClicks[i - 1];
-        if (dt >= 0.2 && dt <= 2.0) iois.push(dt);
-      }
-      if (!iois.length) return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
-
-      let bestCenter = iois[0];
-      let bestCount = 0;
-      const stride = Math.max(1, Math.floor(iois.length / 120));
-      for (let i = 0; i < iois.length; i += stride) {
-        const c = iois[i];
-        let count = 0;
-        for (let j = 0; j < iois.length; j++) {
-          if (Math.abs(iois[j] - c) <= c * 0.03) count++;
+      // ---- BPM from inter-onset intervals (secondary / cross-check with the autocorr estimate) ----
+      let ioiBpm = 0, intervalSec = 0;
+      if (rawClicks.length >= 4) {
+        const iois = [];
+        for (let i = 1; i < rawClicks.length; i++) {
+          const dt = rawClicks[i] - rawClicks[i - 1];
+          if (dt >= 0.2 && dt <= 2.0) iois.push(dt);
         }
-        if (count > bestCount) {
-          bestCount = count;
-          bestCenter = c;
-        }
-      }
-
-      let sum = 0, cnt = 0;
-      for (let j = 0; j < iois.length; j++) {
-        if (Math.abs(iois[j] - bestCenter) <= bestCenter * 0.03) {
-          sum += iois[j];
-          cnt++;
+        if (iois.length) {
+          let bestCenter = iois[0], bestCount = 0;
+          const stride = Math.max(1, Math.floor(iois.length / 120));
+          for (let i = 0; i < iois.length; i += stride) {
+            const c = iois[i]; let count = 0;
+            for (let j = 0; j < iois.length; j++) { if (Math.abs(iois[j] - c) <= c * 0.03) count++; }
+            if (count > bestCount) { bestCount = count; bestCenter = c; }
+          }
+          let sum = 0, cnt = 0;
+          for (let j = 0; j < iois.length; j++) {
+            if (Math.abs(iois[j] - bestCenter) <= bestCenter * 0.03) { sum += iois[j]; cnt++; }
+          }
+          if (cnt > 0 && cnt / iois.length >= 0.45) {
+            intervalSec = sum / cnt;
+            ioiBpm = 60 / intervalSec;
+          }
         }
       }
-      const intervalSec = cnt > 0 ? sum / cnt : bestCenter;
-      if (cnt / iois.length < 0.45) {
-        return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
+
+      // ---- Combine autocorrelation + IOI into the final BPM ----
+      // The IOI (real metronome-click intervals) is ground truth when reliable; autocorrelation
+      // confirms it and fills in when click-onset detection was too sparse / noisy.
+      let bpm = 0;
+      if (ioiBpm > 0) {
+        bpm = (bpmAC > 0 && Math.abs(bpmAC - ioiBpm) <= Math.max(2, ioiBpm * 0.04))
+          ? (bpmAC + ioiBpm) / 2
+          : ioiBpm;
+      } else if (bpmAC > 0) {
+        bpm = bpmAC;
       }
 
-      const bpm = Number((60 / intervalSec).toFixed(1));
-      return { found: true, clicks: rawClicks, intervalSec, bpm };
+      if (bpm >= 40 && bpm <= 240) {
+        const finalInterval = intervalSec > 0 ? intervalSec : 60 / bpm;
+        return { found: true, clicks: rawClicks, intervalSec: finalInterval, bpm: Number(bpm.toFixed(1)) };
+      }
+      return { found: false, clicks: rawClicks.length >= 4 ? rawClicks : [], intervalSec: 0, bpm: 0 };
+    }
+
+    // DJ-pro tempo estimation: normalized autocorrelation of the onset envelope.
+    // IOI (real click intervals) is preferred by the caller; this supplies the period for when
+    // the click onsets are too sparse or noisy, and confirms the IOI when they agree.
+    function tempoFromOnsetAutocorr(env, N, envRate) {
+      // Normalized autocorrelation of the onset envelope. The strongest lag in the BPM range
+      // gives the fundamental click period; for a metronome click track this IS the BPM, so we
+      // trust it directly (no octave/priors that could mistake 174 for 87, 180 for 90, etc.).
+      if (N < 40) return 0;
+      const minLag = Math.max(4, Math.round(envRate * 0.25)); // 240 BPM upper bound
+      const maxLag = Math.round(envRate * 1.5);               // 40 BPM lower bound
+      if (maxLag - minLag < 4 || maxLag >= N) return 0;
+      let mean = 0;
+      for (let i = 0; i < N; i++) mean += env[i];
+      mean /= N;
+      const ac = new Float32Array(maxLag + 1);
+      for (let lag = minLag; lag <= maxLag; lag++) {
+        let s = 0, nn = 0;
+        for (let i = 0; i + lag < N; i++) { s += (env[i] - mean) * (env[i + lag] - mean); nn++; }
+        ac[lag] = nn ? s / nn : 0;
+      }
+      let bestLag = minLag, best = -Infinity;
+      for (let lag = minLag; lag <= maxLag; lag++) { if (ac[lag] > best) { best = ac[lag]; bestLag = lag; } }
+      if (best <= 0) return 0;
+      return Math.max(40, Math.min(240, Math.round(envRate * 60 / bestLag)));
     }
 
     function updateRClickSyncBadge() {
@@ -7876,12 +7959,22 @@ OFF</button>
       if (activeStretchWorker) {
         try { activeStretchWorker.terminate(); } catch (_) {}
         activeStretchWorker = null;
+        // Settle any superseded in-flight request so its caller is never left hanging forever
+        if (stretchState.pendingResolve) {
+          const pend = stretchState.pendingResolve;
+          stretchState.pendingResolve = null;
+          stretchState.pending = null;
+          stretchState.pendingBuf = null;
+          stretchState.pendingRate = 0;
+          pend(null);
+        }
       }
       const reqId = ++stretchRequestId;
       stretchState.pendingBuf = buf;
       stretchState.pendingRate = rate;
       transitionStatusEl.textContent = 'TIME-STRETCH…';
       const p = new Promise((resolve) => {
+        stretchState.pendingResolve = resolve;
         try {
           if (!stretchWorkerUrl) {
             stretchWorkerUrl = URL.createObjectURL(new Blob([STRETCH_WORKER_CODE], { type: 'application/javascript' }));
@@ -7910,6 +8003,7 @@ OFF</button>
           worker.postMessage({ L, R, s: rate }, R ? [L.buffer, R.buffer] : [L.buffer]);
         } catch (_) { resolve(null); }
       }).then((out) => {
+        stretchState.pendingResolve = null;
         if (reqId !== stretchRequestId) return null;
         stretchState.pending = null;
         stretchState.pendingBuf = null;
@@ -9113,7 +9207,7 @@ OFF</button>
         state.countInArmedExit = false;
         applyNextCueTempoNow();
         state.voiceCountState = 'counting';
-        state.voiceCountBeatsLeft = Math.min(4, state.beatsPerBar);
+        state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
         state.nextTempoCountInActive = true;
         updateVoiceCountButtonUI();
         transitionStatusEl.textContent = `COUNT-IN 1-2-3-4 → ${state.bpm} BPM`;
@@ -9133,7 +9227,7 @@ OFF</button>
         transitionStatusEl.textContent = `A TEMPO · COUNT-IN ${state.beatsPerBar}/${state.beatUnit} (${state.bpm} BPM)`;
       } else if (state.voiceCountState === 'armed') {
         state.voiceCountState = 'counting';
-        state.voiceCountBeatsLeft = Math.min(4, state.beatsPerBar);
+        state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
         updateVoiceCountButtonUI();
       }
       return false;
@@ -9461,6 +9555,7 @@ OFF</button>
       refreshExpressionButtonsUI();
       stopDataSourceImmediate();
       stopSchedulerTimer();
+      if (typeof cancelScheduledFutureClicks === 'function') cancelScheduledFutureClicks();
       releaseScreenWakeLock();
       uiQueue.length = 0; seqUiQueue.length = 0;
       clearBeatLights(); highlightSequencerStep(-1);
@@ -10136,11 +10231,15 @@ OFF</button>
     let percGrooveSaveTimer = null;
     function autoSaveActivePercGroove() {
       clearTimeout(percGrooveSaveTimer);
+      // Snapshot key + steps at schedule time: switching preset / pressing reset within the
+      // debounce window must NOT write the new state into the old preset's slot (or vice versa).
+      const savedKey = state.activePresetKey || 'samcha';
+      const savedSteps = {};
+      percussionInstruments.forEach((i) => { savedSteps[i.id] = [...i.steps]; });
       percGrooveSaveTimer = setTimeout(async () => {
         try {
-          const key = state.activePresetKey || 'samcha';
-          const snapshot = {};
-          percussionInstruments.forEach((i) => { snapshot[i.id] = [...i.steps]; });
+          const key = savedKey;
+          const snapshot = { ...savedSteps };
           if (key !== 'clear') {
             groovePresets[key] = snapshot;
             const savedAll = (await loadSettingFromDB('custom_perc_presets_v2')) || {};
@@ -10148,7 +10247,7 @@ OFF</button>
             await saveSettingToDB('custom_perc_presets_v2', savedAll);
             await savePercPresetMetaToDB(key);
           }
-          await saveSettingToDB('custom_perc_groove', percussionInstruments.map((i) => ({ id: i.id, steps: [...i.steps] })));
+          await saveSettingToDB('custom_perc_groove', Object.keys(snapshot).map((id) => ({ id, steps: snapshot[id] })));
         } catch (_) {}
       }, 300);
     }
@@ -10626,7 +10725,8 @@ OFF</button>
         chip.textContent = (hasNotes ? '● ' : (isAdded ? '✓ ' : '+ ')) + inst.name;
         chip.addEventListener('click', () => {
           if (hasNotes) {
-            if (typeof selectEzInstrument === 'function') selectEzInstrument(inst.id);
+            // Selecting an instrument that already has notes is intentionally a no-op (it is already
+            // visible); the previous selectEzInstrument() helper was never defined in the codebase.
             notify(`${inst.name} มีโน้ตอยู่แล้ว — ลบโน้ตออกก่อนหากต้องการซ่อน`, 2200);
             return;
           }
@@ -10881,6 +10981,7 @@ OFF</button>
       state.detectedClickSync = analyzeRightChannelClicks(decoded);
       state.waveformPeaks = computeWaveformPeaks(decoded);
       const savedFileTrim = song.fileName ? await loadSettingFromDB(`trim_by_file::${song.fileName}`) : null;
+      if (myToken !== recallToken) return false;
       state.currentSongId = song.id; state.currentAudioArrayBuffer = song.audioData.slice(0);
       state.dataBuffer = decoded; state.currentSongTitle = song.title; state.currentFileName = song.fileName || song.title;
       state.activeSetlistIndex = setlistIdx;
@@ -10898,6 +10999,7 @@ OFF</button>
           song.downbeatOffsetSec = state.trimStartSec;
           song.songBpm = state.songBpm;
           await saveSongRecordToDB(song);
+          if (myToken !== recallToken) return false;
         } catch (_) {}
       }
       state.dataSpeedBpmDelta = 0;
@@ -10924,6 +11026,7 @@ OFF</button>
 
       if (autoArmNextBar) {
         if (!state.isRunning) await startMasterClock();
+        if (myToken !== recallToken) return false;
         state.exitToLiveNextBar = false;
         state.armDataNextBar = true;
       }
@@ -11153,6 +11256,7 @@ OFF</button>
           }
           launchDataBufferAt(audioCtx.currentTime + 0.01, 0);
           updateModeBadge();
+          if (typeof updateToggleButton === 'function') updateToggleButton();
           renderLiveQueuePanel();
         });
 
@@ -11849,7 +11953,7 @@ OFF</button>
       document.getElementById('padEdCodeBadge').textContent = `PAD ${pad.code}`;
       const padSel = document.getElementById('padEdPadSelect');
       if (padSel) {
-        padSel.innerHTML = sfxPads.map((p, i) => `<option value="${i}">${p.code} · ${p.name}${p.mode === 'hold' ? ' (HOLD)' : ''}</option>`).join('');
+        padSel.innerHTML = sfxPads.map((p, i) => `<option value="${i}">${escapeUpdateHtml(p.code)} · ${escapeUpdateHtml(p.name)}${p.mode === 'hold' ? ' (HOLD)' : ''}</option>`).join('');
         padSel.value = String(mpcPadEditorIdx);
       }
       document.getElementById('padEdName').value = pad.name || '';
@@ -11947,7 +12051,19 @@ OFF</button>
     });
 
     document.getElementById('padEdTestBtn').addEventListener('click', () => {
-      if (mpcPadEditorIdx >= 0) triggerSfxPad(mpcPadEditorIdx, 1.0);
+      if (mpcPadEditorIdx < 0) return;
+      const testIdx = mpcPadEditorIdx;
+      const testPad = sfxPads[testIdx];
+      if (testPad && testPad.mode === 'hold') {
+        // Hold pads require a held pointer; simulate one for TEST, then stop shortly after
+        const fakeId = 'test-' + Math.random();
+        sfxHeld.set(fakeId, testIdx);
+        stopSfxPadVoices(testIdx, 0.015);
+        triggerSfxPad(testIdx, 1.0);
+        setTimeout(() => { stopSfxPadVoices(testIdx, 0.03); sfxHeld.delete(fakeId); }, 550);
+      } else {
+        triggerSfxPad(testIdx, 1.0);
+      }
     });
 
     document.getElementById('padEdName').addEventListener('input', (e) => {
@@ -12030,6 +12146,8 @@ OFF</button>
       const idx = mpcPadEditorIdx;
       const pad = sfxPads[idx];
       const def = SFX_DEFAULT_PADS[idx];
+      // Stop any currently-playing voice on this pad (e.g. a looping pad) so reset takes effect cleanly
+      stopSfxPadVoices(idx, 0.015);
       pad.buffer = pad.bundledBuffer || null;
       pad.fileName = pad.bundledBuffer ? 'bundled' : '';
       pad.name = def.name;
@@ -12055,7 +12173,7 @@ OFF</button>
       const dur = Math.max(0.02, pad.buffer.duration);
       const minGap = Math.min(0.02, dur * 0.25);
       let s = Math.max(0, Math.min(dur - minGap, Number(newStart) || 0));
-      let e = Math.max(s + minGap, Math.min(dur, Number(newEnd) || dur));
+      let e = Math.max(s + minGap, Math.min(dur, Number.isFinite(Number(newEnd)) ? Math.max(0, Number(newEnd)) : dur));
       pad.trimStart = Number(s.toFixed(3));
       pad.trimEnd = Number(e.toFixed(3));
       document.getElementById('padEdTrimStartSlider').value = pad.trimStart;
@@ -12784,6 +12902,11 @@ OFF</button>
             state.songBpm = detected.bpm;
             document.getElementById('songBpmInput').value = state.songBpm;
             applyLoadedSongBpm(false);
+          } else {
+            // No click detected in the new file: reset to a neutral 120 (don't carry over the previous track's tempo)
+            state.songBpm = 120;
+            document.getElementById('songBpmInput').value = '120';
+            applyLoadedSongBpm(false);
           }
           document.getElementById('offsetSecInput').value = state.downbeatOffsetSec.toFixed(3);
           transitionStatusEl.textContent = `AUTO-TRIMMED (${formatClockTime(state.trimStartSec)}–${formatClockTime(state.trimEndSec)})`;
@@ -12802,35 +12925,49 @@ OFF</button>
     function autoSaveLoadedSongMeta() {
       if (!state.currentSongId) return;
       clearTimeout(songMetaSaveTimer);
+      // Snapshot values at edit time: if the user loads/switches a different track within the
+      // 350ms debounce window, this pending save writes the OLD track's snapshot, not the new one.
+      const savedId = state.currentSongId;
+      const meta = {
+        title: (state.currentSongTitle || '').trim(),
+        songBpm: state.songBpm,
+        trimStartSec: state.trimStartSec,
+        trimEndSec: state.trimEndSec,
+        downbeatOffsetSec: state.trimStartSec,
+        pitchSemitones: state.pitchSemitones || 0,
+        dataGainL: state.dataGainL,
+        dataGainR: state.dataGainR,
+        fileName: state.currentFileName
+      };
       songMetaSaveTimer = setTimeout(async () => {
         try {
-          const song = await getSongByIdFromDB(state.currentSongId);
+          const song = await getSongByIdFromDB(savedId);
           if (!song) return;
-          const cleanTitle = (state.currentSongTitle || song.title || 'Untitled').trim();
+          const cleanTitle = meta.title || song.title || 'Untitled';
           song.title = cleanTitle;
-          song.songBpm = state.songBpm;
-          song.trimStartSec = state.trimStartSec;
-          song.trimEndSec = state.trimEndSec;
-          song.downbeatOffsetSec = state.trimStartSec;
-          song.pitchSemitones = state.pitchSemitones || 0;
-          song.dataGainL = state.dataGainL;
-          song.dataGainR = state.dataGainR;
+          song.songBpm = meta.songBpm;
+          song.trimStartSec = meta.trimStartSec;
+          song.trimEndSec = meta.trimEndSec;
+          song.downbeatOffsetSec = meta.downbeatOffsetSec;
+          song.pitchSemitones = meta.pitchSemitones;
+          song.dataGainL = meta.dataGainL;
+          song.dataGainR = meta.dataGainR;
           await saveSongRecordToDB(song);
-          if (state.currentFileName) {
-            await saveSettingToDB(`trim_by_file::${state.currentFileName}`, {
-              trimStartSec: state.trimStartSec,
-              trimEndSec: state.trimEndSec,
-              songBpm: state.songBpm
+          if (meta.fileName) {
+            await saveSettingToDB(`trim_by_file::${meta.fileName}`, {
+              trimStartSec: meta.trimStartSec,
+              trimEndSec: meta.trimEndSec,
+              songBpm: meta.songBpm
             });
           }
           let queueChanged = false;
           for (const item of state.setlistItems) {
-            if (item.songId === song.id) {
+            if (item.songId === savedId) {
               item.title = cleanTitle;
-              item.songBpm = state.songBpm;
-              item.pitchSemitones = song.pitchSemitones;
-              item.dataGainL = state.dataGainL;
-              item.dataGainR = state.dataGainR;
+              item.songBpm = meta.songBpm;
+              item.pitchSemitones = meta.pitchSemitones;
+              item.dataGainL = meta.dataGainL;
+              item.dataGainR = meta.dataGainR;
               await addSetlistItemToDB(item);
               queueChanged = true;
             }
@@ -13565,7 +13702,7 @@ OFF</button>
         if (!state.isRunning) {
           applyNextCueTempoNow();
           state.voiceCountState = 'counting';
-          state.voiceCountBeatsLeft = Math.min(4, state.beatsPerBar);
+          state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
           state.nextTempoCountInActive = true;
           updateVoiceCountButtonUI();
           transitionStatusEl.textContent = `COUNT-IN 1-2-3-4 → ${state.bpm} BPM`;
@@ -13593,12 +13730,12 @@ OFF</button>
       }
       if (!state.isRunning) {
         state.voiceCountState = 'counting';
-        state.voiceCountBeatsLeft = Math.min(4, state.beatsPerBar);
+        state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
         updateVoiceCountButtonUI();
         await startMasterClock();
       } else {
         state.voiceCountState = 'armed';
-        state.voiceCountBeatsLeft = Math.min(4, state.beatsPerBar);
+        state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
         updateVoiceCountButtonUI();
       }
     });
@@ -13840,7 +13977,7 @@ OFF</button>
         state.gainR = side === 'R' ? 1.0 : 0.0;
         state.percGainL = side === 'R' ? 1.0 : 0.0;
         state.percGainR = side === 'L' ? 1.0 : 0.0;
-        state.sfxRoute = side === 'R' ? 'L' : 'L+R';
+        state.sfxRoute = side === 'R' ? 'L' : 'LR';
         applyClickGains();
         applyPercGains();
         if (typeof applySfxGains === 'function') applySfxGains();
@@ -14099,7 +14236,7 @@ OFF</button>
         if (typeof prefs.nextCueBpm === 'number') state.nextCueBpm = Math.max(30, Math.min(280, Math.round(prefs.nextCueBpm)));
         if (typeof prefs.nextCueTs === 'string') state.nextCueTs = prefs.nextCueTs;
         if (typeof prefs.sfxGain === 'number') state.sfxGain = prefs.sfxGain;
-        if (typeof prefs.sfxRoute === 'string') state.sfxRoute = prefs.sfxRoute;
+        if (typeof prefs.sfxRoute === 'string') state.sfxRoute = prefs.sfxRoute === 'L' ? 'L' : 'LR';
         if (typeof prefs.sfxFullLevel === 'boolean') state.sfxFullLevel = prefs.sfxFullLevel;
         if (['A', 'B', 'C', 'D'].includes(prefs.sfxBank)) state.sfxBank = prefs.sfxBank;
       if (['A', 'B', 'C', 'D'].includes(prefs.percBank)) setPercBank(prefs.percBank);
@@ -14648,12 +14785,9 @@ OFF</button>
 
     async function downloadDriveFileToDB(item, silent = false) {
       const songId = `gdrive_${item.id}`;
-      const existing = await getSongByIdFromDB(songId);
-      if (existing && existing.audioData) {
-        driveState.cachedIds.add(songId);
-        return existing;
-      }
-      if (driveState.downloadingIds.has(item.id) && driveState.downloadingPromises?.has(item.id)) {
+      // Dedup synchronously: share any in-flight download for the same Drive file so two rapid
+      // concurrent calls never start a duplicate download (the previous check ran after an await).
+      if (driveState.downloadingPromises && driveState.downloadingPromises.has(item.id)) {
         return driveState.downloadingPromises.get(item.id);
       }
       if (!driveState.downloadingPromises) driveState.downloadingPromises = new Map();
@@ -14662,6 +14796,11 @@ OFF</button>
 
       const task = (async () => {
       try {
+        const existing = await getSongByIdFromDB(songId);
+        if (existing && existing.audioData) {
+          driveState.cachedIds.add(songId);
+          return existing;
+        }
         // Try Worker proxy first (guaranteed CORS + virus-scan bypass), fallback to direct usercontent
         let resp = null;
         try {
@@ -14690,7 +14829,7 @@ OFF</button>
           title: item.title || item.name.replace(/\.[^/.]+$/, ''),
           fileName: item.name,
           audioData: raw,
-          songBpm: savedTrim?.songBpm || item.bpmHint || 120,
+          songBpm: savedTrim?.songBpm ?? null,
           downbeatOffsetSec: savedTrim?.trimStartSec ?? null,
           trimStartSec: savedTrim?.trimStartSec ?? null,
           trimEndSec: savedTrim?.trimEndSec ?? null,
@@ -14810,7 +14949,7 @@ OFF</button>
         filtered = filtered.filter((f) => !driveState.cachedIds.has(`gdrive_${f.id}`));
       }
       if (q) {
-        filtered = filtered.filter((f) => f.title.toLowerCase().includes(q) || f.name.toLowerCase().includes(q) || String(f.bpmHint || '').includes(q));
+        filtered = filtered.filter((f) => f.title.toLowerCase().includes(q) || f.name.toLowerCase().includes(q));
       }
 
       const MAX_VISIBLE = 150;
@@ -14845,11 +14984,7 @@ OFF</button>
 
         const sub = document.createElement('div');
         sub.className = 'drive-row-sub';
-        if (item.bpmHint) {
-          const b = document.createElement('span');
-          b.textContent = `${item.bpmHint} BPM`;
-          sub.appendChild(b);
-        }
+        // BPM is never read from the filename — it is detected from the metronome click when the track is loaded.
         const st = document.createElement('span');
         st.style.fontWeight = '700';
         if (isDl) { st.style.color = '#fbbf24'; st.textContent = '⬇ LOADING...'; }

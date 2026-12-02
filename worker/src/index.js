@@ -42,23 +42,12 @@ function parseDriveEntries(html) {
     files.push({
       id,
       name,
-      title: name.replace(/\.[^/.]+$/, '').trim() || name,
-      bpmHint: parseBpmHint(name)
+      title: name.replace(/\.[^/.]+$/, '').trim() || name
     });
   }
   return files;
 }
 
-function parseBpmHint(fileName) {
-  const base = fileName.replace(/\.[^/.]+$/, '').trim();
-  // Match trailing or separated BPM numbers (e.g. "24 K magic Fm 107", "APT - Cm - 149", "จันทร์ 80 ")
-  const m = base.match(/(?:^|[\s\-_()])(\d{2,3})(?:\s*bpm)?\s*$/i);
-  if (m) {
-    const n = Number(m[1]);
-    if (n >= 40 && n <= 240) return n;
-  }
-  return null;
-}
 
 function jsonResponse(data, status = 200, cacheSec = 0) {
   const headers = {
