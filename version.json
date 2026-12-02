@@ -1,6 +1,6 @@
 {
   "name": "SoulCiety Stage Console",
-  "version": "2.9.3",
+  "version": "2.9.4",
   "releaseDate": "2026-12-02",
   "summary": "หน้าปัดดิจิทัลแสดงเฉพาะ BPM ปัจจุบัน (สีส้ม) และ NEXT BPM (สีฟ้า) สอดคล้องกับสไลด์ วิ่งตามสไลด์สดๆ และแตะที่ตัวเลขเพื่อพิมพ์แก้ไขได้ทันที",
   "changelog": [
@@ -27,7 +27,6 @@
   ],
   "releasedAt": "2026-12-02",
   "notes": [
-    "EXPRESSION → A TEMPO: เมื่อกลับจาก RIT. หรือ ACCEL. ระบบจะรอให้จบห้องปัจจุบันก่อนเสมอ แล้วจึงคืนความเร็วเดิมพร้อมนับเข้าในจังหวะที่ 1 ของห้องถัดไป",
-    "HOLD → A TEMPO: เมื่อกลับจาก HOLD (Fermata) ระบบจะคืนความเร็วเดิมและเริ่มนับเข้าทันที"
+    "แก้ขาดปัญหากดค้างบน iPadOS Safari/PWA แล้วขึ้นแถบคลุมสีฟ้า/เมนู คัดลอก-ค้นดู-แปลภาษา บนสไลด์ BPM แนวตั้งและปุ่ม MPC Pad ด้วย touchstart preventDefault + pointer-events: none บนข้อความตกแต่ง + selectionchange guard"
   ]
 }

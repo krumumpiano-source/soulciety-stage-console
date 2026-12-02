@@ -79,6 +79,21 @@
       -webkit-touch-callout: default;
     }
 
+    /* Prevent iPadOS Safari UITextInteraction from ever hitting text nodes on long-press pads/faders */
+    .sfx-pad {
+      touch-action: none;
+    }
+    .sfx-pad *,
+    .bpm-vfader-ticks,
+    .bpm-vfader-ticks *,
+    .bpm-vfader-head *,
+    #view-percussion .perc-preset-grid button * {
+      pointer-events: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
@@ -3240,7 +3255,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.9.3</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.9.4</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4096,7 +4111,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.9.3</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.9.4</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4472,7 +4487,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.9.3</span>
+          <span id="updateModalVerBadge" class="tag data">v2.9.4</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4491,7 +4506,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.9.3';
+    const APP_VERSION = '2.9.4';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -10263,6 +10278,7 @@ OFF</button>
 
         el.append(top, title, prog);
 
+        el.addEventListener('touchstart', (e) => { e.preventDefault(); }, { passive: false });
         el.addEventListener('pointerdown', (e) => {
           e.preventDefault();
           sfxHeld.set(e.pointerId, idx);
@@ -13805,6 +13821,19 @@ OFF</button>
       document.addEventListener('dragstart', (e) => {
         if (!isEditableTextTarget(e.target)) e.preventDefault();
       }, { capture: true });
+      // Nuclear iPadOS Safari guard: immediately collapse any accidental text selection outside text inputs
+      document.addEventListener('selectionchange', () => {
+        if (isEditableTextTarget(document.activeElement)) return;
+        const sel = window.getSelection ? window.getSelection() : null;
+        if (sel && !sel.isCollapsed) {
+          try { sel.removeAllRanges(); } catch (_) {}
+        }
+      });
+      // Prevent Safari native long-press text loupe on vertical BPM fader
+      const vfTrack = document.getElementById('bpmVerticalFader');
+      if (vfTrack) vfTrack.addEventListener('touchstart', (e) => { e.preventDefault(); }, { passive: false });
+      const vfCol = document.getElementById('bpmVfaderCol');
+      if (vfCol) vfCol.addEventListener('touchstart', (e) => { e.preventDefault(); }, { passive: false });
     })();
   </script>
 </body>
