@@ -1878,12 +1878,37 @@
       overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
     }
-    /* Left pane: natural DOM order = Header -> Song Title + Waveform -> Queue -> Key & Speed -> L/R Output -> Bar Jump -> Sticky Bottom Dock */
-    .pane-data > .pane-head {
-      flex-wrap: nowrap;
-      gap: 6px;
+    /* Left pane: natural DOM order = Song Title + Waveform -> Queue -> Key & Speed -> L/R Output -> Sticky Bottom Dock */
+    .pane-data {
+      gap: 7px;
     }
-    .pane-data .live-queue-list { max-height: 38dvh; min-height: 170px; }
+    .pane-data .section {
+      gap: 5px;
+    }
+    .pane-data .section + .section {
+      padding-top: 6px;
+    }
+    .pane-data .now-playing-banner {
+      padding: 8px 10px;
+    }
+    .pane-data .meter-track {
+      height: 80px;
+    }
+    .pane-data .data-queue-sec {
+      flex: 1 1 auto;
+      min-height: 150px;
+    }
+    .pane-data .live-queue-list {
+      flex: 1 1 auto;
+      min-height: 112px;
+      max-height: 28dvh;
+    }
+    .pane-data .data-barjump-sec {
+      display: none;
+    }
+    .pane-data .data-barjump-sec.open {
+      display: flex;
+    }
     .pane-data .trim-bar { display: none; }
     .pane-data .trim-bar.open { display: flex; }
     .waveform-trim-hint {
@@ -2565,7 +2590,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.7.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.7.1</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -2594,15 +2619,9 @@
   <main class="split-console">
     <!-- ==================== LEFT PANE: DATA TRACK ==================== -->
     <section class="pane pane-data" aria-label="Data Track Player">
-      <div class="pane-head">
-        <h2 class="pane-title" style="margin:0;">DATA TRACK</h2>
-        <div style="display:flex;gap:5px;align-items:center;">
-          <button type="button" id="openTrimEditorBtn" class="btn-sm btn-live guard" style="display:none;" title="เปิดหน้าต่างตัดหัว-ท้ายเพลงแบบละเอียดและบันทึก">✂ TRIM</button>
-          <button type="button" id="toggleTrackEditBtn" class="btn-sm guard" aria-pressed="false" title="Toggle track metadata & trim edit controls">EDIT</button>
-          <input id="importJsonInput" type="file" accept="application/json,.json" style="display:none;" />
-          <input id="dataFileInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" style="display:none;" />
-        </div>
-      </div>
+      <button type="button" id="openTrimEditorBtn" class="btn-sm btn-live guard" style="display:none;" title="เปิดหน้าต่างตัดหัว-ท้ายเพลงแบบละเอียดและบันทึก">✂ TRIM</button>
+      <input id="importJsonInput" type="file" accept="application/json,.json" style="display:none;" />
+      <input id="dataFileInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" style="display:none;" />
 
       <div class="section">
         <div class="now-playing-banner">
@@ -2619,6 +2638,7 @@
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
             <span id="dataDurationLabel" class="dim-txt" style="font-variant-numeric:tabular-nums;font-weight:700;">00:00.0</span>
+            <button type="button" id="toggleTrackEditBtn" class="btn-sm guard" aria-pressed="false" style="min-height:26px;padding:2px 8px;font-size:0.68rem;" title="แก้ไขข้อมูลเพลง / Trim / Bar Jump">EDIT</button>
           </div>
         </div>
 
@@ -3449,7 +3469,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v1.7.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v1.7.1</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3624,7 +3644,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v1.7.0</span>
+          <span id="updateModalVerBadge" class="tag data">v1.7.1</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -3643,7 +3663,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.7.0';
+    const APP_VERSION = '1.7.1';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -8208,9 +8228,11 @@ OFF</button>
       const bar = document.getElementById('trackEditBar');
       const trimBar = document.getElementById('trimBarRow');
       const trimActions = document.getElementById('trimEditActions');
+      const barJumpSec = document.querySelector('.data-barjump-sec');
       const open = bar.classList.toggle('open');
       if (trimBar) trimBar.classList.toggle('open', open);
       if (trimActions) trimActions.classList.toggle('open', open);
+      if (barJumpSec) barJumpSec.classList.toggle('open', open);
       e.currentTarget.classList.toggle('btn-on', open);
       e.currentTarget.setAttribute('aria-pressed', String(open));
     });
