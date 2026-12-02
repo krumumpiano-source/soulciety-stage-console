@@ -97,33 +97,56 @@
     ::-webkit-scrollbar-thumb { background: #33373f; border-radius: 2px; }
     ::-webkit-scrollbar-thumb:hover { background: #474d58; }
 
-    /* ===== TOP HARDWARE STATUS BAR ===== */
+    /* ===== TOP HARDWARE STATUS BAR (STRICT SINGLE-ROW FULL-WIDTH, NEVER EXPANDS) ===== */
     .topbar {
       width: 100%;
+      max-width: 100vw;
+      flex-shrink: 0;
       background: var(--chassis);
       border-bottom: 1px solid var(--bezel);
       box-shadow: inset 0 -1px 0 var(--line);
-      padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+      padding: calc(env(safe-area-inset-top, 0px) + 6px) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      overflow: hidden;
     }
 
     .topbar-left {
+      flex: 1 1 0;
+      min-width: 0;
       display: flex;
       align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+      gap: 8px;
+      flex-wrap: nowrap;
+      overflow: hidden;
+    }
+
+    .topbar-left > .tag,
+    .topbar-left > .update-pill-btn {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    #transitionStatus {
+      flex: 1 1 auto;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: block;
     }
 
     .brand-title {
-      font-size: 0.96rem;
+      flex-shrink: 0;
+      white-space: nowrap;
+      font-size: 0.92rem;
       font-weight: 700;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.08em;
       color: var(--ink-sec);
-      padding-right: 10px;
+      padding-right: 8px;
       border-right: 1px solid var(--line-strong);
     }
 
@@ -133,16 +156,32 @@
     }
 
     .topbar-safety {
+      flex: 0 0 auto;
+      flex-shrink: 0;
       display: flex;
       align-items: center;
       gap: 6px;
+      flex-wrap: nowrap;
     }
 
     .topbar-safety button {
-      min-height: 36px;
-      padding: 5px 12px;
-      font-size: 0.86rem;
+      flex-shrink: 0;
+      white-space: nowrap;
+      min-height: 34px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
       letter-spacing: 0.03em;
+    }
+
+    @media (max-width: 1120px) {
+      .topbar { gap: 6px; }
+      .topbar-left { gap: 6px; }
+      .brand-title { font-size: 0.8rem; letter-spacing: 0.04em; padding-right: 6px; }
+      .topbar-safety button { padding: 4px 8px; font-size: 0.74rem; }
+    }
+
+    @media (max-width: 960px) {
+      #offlineReadyBadge { display: none; }
     }
 
     /* ===== FULL-BLEED 2-BAY CONSOLE CHASSIS ===== */
@@ -1821,7 +1860,9 @@
 
     /* ===== TOUCH TARGETS (COARSE POINTER / IPAD / MOBILE) ===== */
     @media (pointer: coarse) {
-      .topbar-safety button,
+      .topbar-safety button {
+        min-height: 36px;
+      }
       .seg-tab,
       .btn-sm,
       .bar-pick-btn,
@@ -3199,7 +3240,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.9.1</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.9.2</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4055,7 +4096,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.9.1</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.9.2</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4431,7 +4472,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.9.1</span>
+          <span id="updateModalVerBadge" class="tag data">v2.9.2</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4450,7 +4491,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.9.1';
+    const APP_VERSION = '2.9.2';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -8442,7 +8483,7 @@ OFF</button>
         state.beatUnit = prevUnit;
         buildBeatLeds();
         updateOneBarCutButtonsUI();
-        transitionStatusEl.textContent = `RETURNED → ${prevBeats}/${prevUnit}`;
+        transitionStatusEl.textContent = `BACK → ${prevBeats}/${prevUnit}`;
       }
 
       if (state.pendingMeter) {
@@ -8472,7 +8513,7 @@ OFF</button>
         state.beatUnit = cut.unit;
         buildBeatLeds();
         updateOneBarCutButtonsUI();
-        transitionStatusEl.textContent = `1-BAR CUT: ${cut.label} → BACK TO ${state.activeOneBarCut.prevBeats}/${state.activeOneBarCut.prevUnit}`;
+        transitionStatusEl.textContent = `CUT ${cut.label} → ${state.activeOneBarCut.prevBeats}/${state.activeOneBarCut.prevUnit}`;
       }
 
       // Apply queued Percussion start or rhythm switch cleanly on Beat 1 of the next bar
@@ -12104,7 +12145,7 @@ OFF</button>
         const baseLabel = state.activeOneBarCut
           ? `${state.activeOneBarCut.prevBeats}/${state.activeOneBarCut.prevUnit}`
           : `${state.beatsPerBar}/${state.beatUnit}`;
-        transitionStatusEl.textContent = `NEXT BAR: ${label} (1 BAR) → ${baseLabel}`;
+        transitionStatusEl.textContent = `NEXT CUT ${label} → ${baseLabel}`;
       });
     });
 
