@@ -1880,15 +1880,187 @@
     .pane-data > .data-queue-sec { order: 4; }
     .pane-data .live-queue-list { max-height: 34dvh; }
     .pane-data .data-transport-grid .btn-hero { min-height: 64px; }
-    /* Right pane: metronome play/count/beat1/tap on top, then BPM */
+    /* Right pane header: keep 3 mode tabs flush-right on the same row */
+    #rightPane > .pane-head {
+      flex-wrap: nowrap;
+      gap: 6px;
+    }
+    #rightPane > .pane-head > div:first-child {
+      min-width: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
+    }
+    #rightPane > .pane-head #autoLinkBadge {
+      font-size: 0.68rem;
+      padding: 2px 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #rightPane > .pane-head .seg-tabs {
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+    #rightPane > .pane-head .seg-tab {
+      padding: 5px 10px;
+      font-size: 0.8rem;
+    }
+
+    /* Right pane: clock controls shifted up, transport dock anchored at bottom */
     .clock-sec { display: flex; flex-direction: column; gap: 8px; }
-    .clock-sec > .transport-grid { order: 0; }
-    .clock-sec > .clock-hero { order: 1; }
-    .clock-sec > #bpmSlider { order: 2; }
-    .clock-sec > #beatLeds { order: 3; }
-    .clock-sec > .next-cue-bar { order: 4; }
-    .clock-sec > .bpm-keypad-box { order: 5; }
-    .clock-sec .transport-grid .btn-hero { min-height: 64px; }
+    .clock-sec > .clock-hero { order: 0; }
+    .clock-sec > .bpm-fader-wrap { order: 1; }
+    .clock-sec > #beatLeds { order: 2; }
+    .clock-sec > .next-cue-bar { order: 3; }
+    .clock-sec > .bpm-keypad-box { order: 4; }
+
+    /* Bottom-anchored Metronome transport dock: [TAP] [BEAT 1] [COUNT-IN] [START METRO] */
+    .metro-bottom-dock {
+      position: sticky;
+      bottom: -12px;
+      z-index: 20;
+      margin: auto -14px -12px;
+      padding: 10px 14px max(10px, env(safe-area-inset-bottom));
+      background: linear-gradient(180deg, rgba(18, 20, 24, 0.94) 0%, var(--chassis) 100%);
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+      border-top: 1px solid var(--line-strong);
+      box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.55);
+      grid-template-columns: 0.72fr 0.92fr 1.08fr 1.38fr;
+      gap: 6px;
+    }
+    .metro-bottom-dock .btn-hero {
+      min-height: 62px;
+    }
+    @media (max-width: 600px) {
+      .metro-bottom-dock {
+        margin: auto -10px -10px;
+        padding: 8px 10px max(8px, env(safe-area-inset-bottom));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .metro-bottom-dock .btn-hero {
+        min-height: 54px;
+        font-size: 0.76rem;
+        padding: 6px 4px;
+      }
+    }
+
+    /* ===== PRO HARDWARE MIXER FADER FOR BPM SLIDER ===== */
+    .bpm-fader-wrap {
+      position: relative;
+      background: linear-gradient(180deg, #111317 0%, #181b21 100%);
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      padding: 8px 12px 6px;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75);
+    }
+    .bpm-fader-ticks {
+      display: flex;
+      justify-content: space-between;
+      padding: 0 24px;
+      margin-top: 2px;
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      letter-spacing: 0.04em;
+      user-select: none;
+      pointer-events: none;
+    }
+    #bpmSlider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 44px;
+      margin: 0;
+      background: transparent;
+      cursor: grab;
+      touch-action: none;
+    }
+    #bpmSlider:active {
+      cursor: grabbing;
+    }
+    #bpmSlider::-webkit-slider-runnable-track {
+      height: 12px;
+      border-radius: 6px;
+      background:
+        linear-gradient(180deg, #07080a 0%, #0d0f13 50%, #161920 100%);
+      border: 1px solid #2e333d;
+      box-shadow:
+        inset 0 2px 5px rgba(0, 0, 0, 0.95),
+        0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    #bpmSlider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 56px;
+      height: 38px;
+      margin-top: -14px;
+      border-radius: 6px;
+      border: 1px solid #0b0d10;
+      background:
+        linear-gradient(90deg,
+          transparent 0%,
+          transparent 18%,
+          rgba(0,0,0,0.45) 19%,
+          rgba(255,255,255,0.12) 21%,
+          transparent 22%,
+          transparent 30%,
+          rgba(0,0,0,0.45) 31%,
+          rgba(255,255,255,0.12) 33%,
+          transparent 34%,
+          transparent 46%,
+          var(--mode-accent-hi, #f0a13a) 47%,
+          var(--mode-accent-hi, #f0a13a) 53%,
+          transparent 54%,
+          transparent 66%,
+          rgba(0,0,0,0.45) 67%,
+          rgba(255,255,255,0.12) 69%,
+          transparent 70%,
+          transparent 78%,
+          rgba(0,0,0,0.45) 79%,
+          rgba(255,255,255,0.12) 81%,
+          transparent 82%,
+          transparent 100%
+        ),
+        linear-gradient(180deg, #9aa2b0 0%, #5c6370 14%, #3c424d 48%, #2d323b 52%, #4a505c 86%, #747c8a 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        inset 0 -1px 1px rgba(0, 0, 0, 0.65),
+        0 4px 10px rgba(0, 0, 0, 0.8),
+        0 0 0 1px rgba(255, 255, 255, 0.08);
+      transition: transform 80ms ease, box-shadow 100ms ease;
+    }
+    #bpmSlider:active::-webkit-slider-thumb {
+      transform: scale(1.04);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.6),
+        inset 0 -1px 1px rgba(0, 0, 0, 0.7),
+        0 5px 14px rgba(0, 0, 0, 0.9),
+        0 0 10px rgba(240, 161, 58, 0.45);
+    }
+    #bpmSlider::-moz-range-track {
+      height: 12px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #07080a 0%, #0d0f13 50%, #161920 100%);
+      border: 1px solid #2e333d;
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95);
+    }
+    #bpmSlider::-moz-range-thumb {
+      width: 56px;
+      height: 38px;
+      border-radius: 6px;
+      border: 1px solid #0b0d10;
+      background:
+        linear-gradient(90deg,
+          transparent 46%,
+          var(--mode-accent-hi, #f0a13a) 47%,
+          var(--mode-accent-hi, #f0a13a) 53%,
+          transparent 54%
+        ),
+        linear-gradient(180deg, #9aa2b0 0%, #5c6370 14%, #3c424d 48%, #2d323b 52%, #4a505c 86%, #747c8a 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 10px rgba(0, 0, 0, 0.8);
+    }
   </style>
 </head>
 <body>
@@ -2173,15 +2345,13 @@
           </div>
         </div>
 
-        <input id="bpmSlider" class="guard" type="range" min="30" max="280" value="120" aria-label="Master Tempo BPM" />
-        <div id="beatLeds" class="beat-row" aria-label="Beat LED Indicator"></div>
-
-        <div class="transport-grid">
-          <button id="toggleBtn" class="btn-hero btn-go guard" title="Start or Stop Metronome (Shortcut: Space)">▶ START METRO</button>
-          <button id="voiceCountBtn" class="btn-hero btn-live guard" title="นับเสียงเคาน์อิน 1-2-3-4 (ใช้ได้ทั้งหน้าเมโทรนอมและเพอคัสชัน)">🎙 COUNT-IN</button>
-          <button id="metroBeat1Btn" class="btn-hero btn-arm guard" title="กดเพื่อดึงเมโทรนอมกลับจังหวะที่ 1 ทันทีโดยคงความเร็ว BPM เดิม (Shortcut: B)">↺ BEAT 1</button>
-          <button id="tapBtn" class="btn-hero guard" title="Tap Tempo (Shortcut: T)">TAP</button>
+        <div class="bpm-fader-wrap">
+          <input id="bpmSlider" class="guard" type="range" min="30" max="280" value="120" aria-label="Master Tempo BPM" />
+          <div class="bpm-fader-ticks" aria-hidden="true">
+            <span>30</span><span>80</span><span>120</span><span>160</span><span>200</span><span>240</span><span>280</span>
+          </div>
         </div>
+        <div id="beatLeds" class="beat-row" aria-label="Beat LED Indicator"></div>
 
         <div class="next-cue-bar">
           <div class="next-cue-controls">
@@ -2209,9 +2379,9 @@
       <div id="view-metronome" class="subview active">
         <div class="section">
           <div class="section-head" style="gap:8px;flex-wrap:wrap;">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span class="section-label">TIME SIGNATURE</span>
-              <select id="tsSelect" class="guard" aria-label="Time Signature" style="min-width:80px;color:var(--mode-accent-hi);">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="section-label">TIME</span>
+              <select id="tsSelect" class="guard" aria-label="Time Signature" style="min-width:74px;color:var(--mode-accent-hi);">
                 <option value="4/4" selected>4/4</option>
                 <option value="2/4">2/4</option>
                 <option value="3/4">3/4</option>
@@ -2222,6 +2392,16 @@
                 <option value="12/8">12/8</option>
               </select>
               <span id="tsLabel" style="display:none;">4/4</span>
+              <span class="section-label" style="margin-left:4px;">SUB</span>
+              <select id="subSelect" class="guard" aria-label="Subdivision" style="min-width:118px;color:var(--mode-accent-hi);">
+                <option value="quarter" selected>♩ 1/4 Quarter</option>
+                <option value="eighth">♫ 1/8 Eighth</option>
+                <option value="triplet">3 Triplet</option>
+                <option value="sixteenth">♬ 1/16 Sixteenth</option>
+                <option value="swing">Swing (2:1)</option>
+                <option value="shuffle">Shuffle (3:1)</option>
+              </select>
+              <span id="subLabel" style="display:none;">QUARTER</span>
             </div>
             <div style="display:flex;gap:5px;align-items:center;">
               <button id="accentBtn" class="btn-sm btn-on guard" aria-pressed="true">ACCENT 1: ON</button>
@@ -2234,83 +2414,6 @@
               <button type="button" class="btn-sm guard" data-onebar-cut="3/4" title="เปลี่ยนห้องถัดไปเป็น 3/4 แค่ 1 ห้องแล้วกลับอัตราเดิม">3/4 (1 BAR)</button>
               <button type="button" class="btn-sm guard" data-onebar-cut="5/4" title="เปลี่ยนห้องถัดไปเป็น 5/4 แค่ 1 ห้องแล้วกลับอัตราเดิม">5/4 (1 BAR)</button>
             </div>
-          </div>
-        </div>
-
-        <div class="section">
-          <div class="section-head">
-            <span class="section-label">SUBDIVISION (<span id="subLabel">QUARTER</span>)</span>
-          </div>
-          <div id="subPresets" class="row-6">
-            <button class="sub-note-btn btn-on guard" data-sub-pattern="quarter" title="Quarter Note (1/4)">
-              <svg viewBox="0 0 44 26" fill="currentColor" aria-hidden="true">
-                <ellipse cx="20" cy="20.5" rx="4.4" ry="3.1" transform="rotate(-20 20 20.5)"/>
-                <rect x="23.4" y="4" width="1.9" height="16.5"/>
-              </svg>
-              <span>1/4</span>
-            </button>
-            <button class="sub-note-btn guard" data-sub-pattern="eighth" title="Eighth Notes (1/8)">
-              <svg viewBox="0 0 44 26" fill="currentColor" aria-hidden="true">
-                <ellipse cx="13" cy="20.5" rx="4.1" ry="2.9" transform="rotate(-20 13 20.5)"/>
-                <ellipse cx="29" cy="20.5" rx="4.1" ry="2.9" transform="rotate(-20 29 20.5)"/>
-                <rect x="16.2" y="5" width="1.8" height="15.5"/>
-                <rect x="32.2" y="5" width="1.8" height="15.5"/>
-                <rect x="16.2" y="4.5" width="17.8" height="3.2"/>
-              </svg>
-              <span>1/8</span>
-            </button>
-            <button class="sub-note-btn guard" data-sub-pattern="triplet" title="Eighth Triplets (3)">
-              <svg viewBox="0 0 44 26" fill="currentColor" aria-hidden="true">
-                <text x="22" y="6.2" text-anchor="middle" font-family="ui-monospace,monospace" font-size="7.5" font-weight="800">3</text>
-                <ellipse cx="9" cy="21" rx="3.6" ry="2.6" transform="rotate(-20 9 21)"/>
-                <ellipse cx="21" cy="21" rx="3.6" ry="2.6" transform="rotate(-20 21 21)"/>
-                <ellipse cx="33" cy="21" rx="3.6" ry="2.6" transform="rotate(-20 33 21)"/>
-                <rect x="11.8" y="8" width="1.7" height="13"/>
-                <rect x="23.8" y="8" width="1.7" height="13"/>
-                <rect x="35.8" y="8" width="1.7" height="13"/>
-                <rect x="11.8" y="7.5" width="25.7" height="2.8"/>
-              </svg>
-              <span>TRIPLET</span>
-            </button>
-            <button class="sub-note-btn guard" data-sub-pattern="sixteenth" title="Sixteenth Notes (1/16)">
-              <svg viewBox="0 0 44 26" fill="currentColor" aria-hidden="true">
-                <ellipse cx="6.5" cy="21" rx="3.2" ry="2.3" transform="rotate(-20 6.5 21)"/>
-                <ellipse cx="16.5" cy="21" rx="3.2" ry="2.3" transform="rotate(-20 16.5 21)"/>
-                <ellipse cx="26.5" cy="21" rx="3.2" ry="2.3" transform="rotate(-20 26.5 21)"/>
-                <ellipse cx="36.5" cy="21" rx="3.2" ry="2.3" transform="rotate(-20 36.5 21)"/>
-                <rect x="9" y="5" width="1.5" height="16"/>
-                <rect x="19" y="5" width="1.5" height="16"/>
-                <rect x="29" y="5" width="1.5" height="16"/>
-                <rect x="39" y="5" width="1.5" height="16"/>
-                <rect x="9" y="4.5" width="31.5" height="2.5"/>
-                <rect x="9" y="8.4" width="31.5" height="2.5"/>
-              </svg>
-              <span>1/16</span>
-            </button>
-            <button class="sub-note-btn guard" data-sub-pattern="swing" title="Swing 2:1 (Triplet Skip)">
-              <svg viewBox="0 0 44 26" fill="currentColor" aria-hidden="true">
-                <text x="22" y="6.2" text-anchor="middle" font-family="ui-monospace,monospace" font-size="7.5" font-weight="800">3</text>
-                <path d="M9 8 V6 H17 M27 6 H35 V8" fill="none" stroke="currentColor" stroke-width="1.2"/>
-                <ellipse cx="11" cy="21" rx="3.8" ry="2.7" transform="rotate(-20 11 21)"/>
-                <rect x="14" y="9" width="1.7" height="12"/>
-                <ellipse cx="30" cy="21" rx="3.8" ry="2.7" transform="rotate(-20 30 21)"/>
-                <rect x="33" y="9" width="1.7" height="12"/>
-                <path d="M34.5 9 C38.5 11, 39 14, 36.5 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-              </svg>
-              <span>SWING</span>
-            </button>
-            <button class="sub-note-btn guard" data-sub-pattern="shuffle" title="Shuffle 3:1 (Dotted 8th + 16th)">
-              <svg viewBox="0 0 44 26" fill="currentColor" aria-hidden="true">
-                <ellipse cx="11" cy="20.5" rx="3.9" ry="2.7" transform="rotate(-20 11 20.5)"/>
-                <circle cx="18.2" cy="20.5" r="1.5"/>
-                <ellipse cx="31" cy="20.5" rx="3.9" ry="2.7" transform="rotate(-20 31 20.5)"/>
-                <rect x="14.1" y="5" width="1.7" height="15.5"/>
-                <rect x="34.1" y="5" width="1.7" height="15.5"/>
-                <rect x="14.1" y="4.5" width="21.7" height="2.8"/>
-                <rect x="27.5" y="8.8" width="8.3" height="2.6"/>
-              </svg>
-              <span>SHUFFLE</span>
-            </button>
           </div>
         </div>
 
@@ -2533,8 +2636,8 @@
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveDownloadAllBtn" class="btn-sm btn-go guard" title="ดาวน์โหลดเพลงทั้งหมดในโฟลเดอร์เก็บไว้ในเครื่องเพื่อใช้งานออฟไลน์">⬇ โหลดทั้งหมด</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" aria-pressed="true" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v78)</button>
-          <div style="font-size:11px;opacity:.7;margin-top:4px">เวอร์ชันปัจจุบัน: v78</div>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v79)</button>
+          <div style="font-size:11px;opacity:.7;margin-top:4px">เวอร์ชันปัจจุบัน: v79</div>
             </div>
           </div>
 
@@ -2818,6 +2921,14 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- ===== BOTTOM TRANSPORT DOCK: TAP | BEAT 1 | COUNT-IN | START METRO ===== -->
+      <div class="transport-grid metro-bottom-dock">
+        <button id="tapBtn" class="btn-hero guard" title="Tap Tempo (Shortcut: T)">TAP</button>
+        <button id="metroBeat1Btn" class="btn-hero btn-arm guard" title="กดเพื่อดึงเมโทรนอมกลับจังหวะที่ 1 ทันทีโดยคงความเร็ว BPM เดิม (Shortcut: B)">↺ BEAT 1</button>
+        <button id="voiceCountBtn" class="btn-hero btn-live guard" title="นับเสียงเคาน์อิน 1-2-3-4 (ใช้ได้ทั้งหน้าเมโทรนอมและเพอคัสชัน)">🎙 COUNT-IN</button>
+        <button id="toggleBtn" class="btn-hero btn-go guard" title="Start or Stop Metronome (Shortcut: Space)">▶ START METRO</button>
       </div>
     </section>
   </main>
@@ -9594,14 +9705,14 @@
       state.subdivision = getActiveSubPattern().durations.length;
       const lbl = document.getElementById('subLabel');
       if (lbl) lbl.textContent = pat.name;
-      document.querySelectorAll('#subPresets button').forEach((b) => {
-        b.classList.toggle('btn-on', b.dataset.subPattern === displayKey);
-      });
+      const sel = document.getElementById('subSelect');
+      if (sel && sel.value !== displayKey) sel.value = displayKey;
     }
 
-    document.querySelectorAll('#subPresets button').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const key = btn.dataset.subPattern;
+    const subSelectEl = document.getElementById('subSelect');
+    if (subSelectEl) {
+      subSelectEl.addEventListener('change', (e) => {
+        const key = e.target.value;
         if (!SUBDIVISION_PATTERNS[key]) return;
         // If running mid-beat, defer switch to exact next main beat so main tempo never drifts or freezes
         if (state.isRunning && !state.isDataPlaying && state.currentSubStep !== 0) {
@@ -9615,7 +9726,7 @@
         applySubdivisionPatternUI();
         persistConsolePreferences();
       });
-    });
+    }
 
     function syncAllMixerSlidersUI() {
       const pct = (v) => `${Math.round((v ?? 0) * 100)}%`;

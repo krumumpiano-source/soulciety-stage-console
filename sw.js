@@ -1,4 +1,4 @@
-const CACHE_NAME = 'soulciety-stage-console-v78';
+const CACHE_NAME = 'soulciety-stage-console-v79';
 const SHELL_ASSETS = [
   './',
   './index.html',
