@@ -2371,7 +2371,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.5.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.6.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -2703,9 +2703,6 @@ OFF</button>
                 <option value="shuffle">Shuffle (3:1)</option>
               </select>
               <span id="subLabel" style="display:none;">QUARTER</span>
-            </div>
-            <div style="display:flex;gap:5px;align-items:center;">
-              <button id="accentBtn" class="btn-sm btn-on guard" aria-pressed="true">ACCENT 1: ON</button>
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px;">
@@ -3044,9 +3041,12 @@ OFF</button>
         <!-- === SETUP TAB 4: METRONOME & PERCUSSION AUDIO / RHYTHM === -->
         <div class="setup-pane" data-setup-pane="audio">
           <div class="section">
-            <div class="section-head">
-              <span class="section-label">METRONOME SOUND</span>
-              <span id="bundledAudioBadge" class="dim-txt" style="font-size:0.72rem;">LOADING WAV...</span>
+            <div class="section-head" style="flex-wrap:wrap;gap:6px;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="section-label">METRONOME SOUND</span>
+                <span id="bundledAudioBadge" class="dim-txt" style="font-size:0.72rem;">LOADING WAV...</span>
+              </div>
+              <button id="accentBtn" class="btn-sm btn-on guard" aria-pressed="true">ACCENT 1: ON</button>
             </div>
             <div id="metroKitPresets" class="row-4">
               <button class="btn-sm btn-on guard" data-metro-kit="1">SOUND 1</button>
@@ -3260,7 +3260,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v1.5.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v1.6.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3415,7 +3415,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v1.5.0</span>
+          <span id="updateModalVerBadge" class="tag data">v1.6.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -3434,7 +3434,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.5.0';
+    const APP_VERSION = '1.6.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -7213,6 +7213,15 @@ OFF</button>
       });
     }
 
+    function getVoiceCountSlotForBeat(beatIndex) {
+      const ts = `${state.beatsPerBar}/${state.beatUnit}`;
+      if (ts === '2/4' || ts === '3/4' || ts === '4/4') return Math.min(3, beatIndex);
+      if (ts === '5/4') return beatIndex < 3 ? beatIndex : beatIndex - 3;
+      if (ts === '6/8' || ts === '9/8' || ts === '12/8') return beatIndex % 3;
+      if (ts === '7/8') return [0, 1, 0, 1, 0, 1, 2][beatIndex] ?? (beatIndex % 4);
+      return beatIndex % 4;
+    }
+
     function triggerVoiceCountBeat(beatIndex, time) {
       if (!audioCtx || state.isDataPlaying) return;
       const safeTime = Math.max(audioCtx.currentTime, Number.isFinite(time) ? time : audioCtx.currentTime);
@@ -7300,13 +7309,15 @@ OFF</button>
 
       // Play voice count 1..4 alongside the metronome click for 1 bar when COUNT-IN is triggered
       if (isMainBeat && state.voiceCountState === 'counting') {
-        if (beatIndex < 4) triggerVoiceCountBeat(beatIndex, time);
+        const slotIdx = getVoiceCountSlotForBeat(beatIndex);
+        triggerVoiceCountBeat(slotIdx, time);
         state.voiceCountBeatsLeft -= 1;
         if (state.voiceCountBeatsLeft <= 0) {
           state.voiceCountState = 'idle';
           state.voiceCountBeatsLeft = 0;
-          // Keep percussion suppressed through Beat 4 until the next bar downbeat
-          state.nextTempoCountInUntil = time + getQuarterNoteDurationSec() - 0.005;
+          // Keep percussion suppressed through the last count-in beat until the next bar downbeat
+          const beatSec = typeof getBeatDurationSec === 'function' ? getBeatDurationSec() : getQuarterNoteDurationSec();
+          state.nextTempoCountInUntil = time + beatSec - 0.005;
           updateVoiceCountButtonUI();
         }
       }
@@ -7750,17 +7761,25 @@ OFF</button>
       refreshExpressionButtonsUI();
     });
 
-    aTempoBtn.addEventListener('click', () => {
-      const wasHold = state.expressionMode === 'hold';
+    aTempoBtn.addEventListener('click', async () => {
+      const wasExpr = state.expressionMode !== 'none';
       const targetBpm = state.baseAnchorBpm || state.songBpm || 120;
       state.expressionMode = 'none';
       setBpm(targetBpm, false, true);
-      if (wasHold) {
+      if (wasExpr && !state.isDataPlaying) {
+        await initAudioGraph();
+        await ensureAudioRunning();
+        if (!state.isRunning) {
+          await startMasterClock();
+        }
         resumeFromHoldAtBeat1();
+        state.voiceCountState = 'counting';
+        state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
+        updateVoiceCountButtonUI();
       }
       refreshExpressionButtonsUI();
-      transitionStatusEl.textContent = wasHold
-        ? `A TEMPO · BEAT 1 (${state.bpm} BPM)`
+      transitionStatusEl.textContent = wasExpr
+        ? `A TEMPO · COUNT-IN ${state.beatsPerBar}/${state.beatUnit} (${state.bpm} BPM)`
         : `A TEMPO (${state.bpm} BPM)`;
     });
 
