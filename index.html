@@ -1871,20 +1871,36 @@
       overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
     }
-    /* Left pane: now-playing + waveform, L/R mixer faders, queue, then bar-jump/key, sticky bottom dock */
+    /* Left pane: Waveform -> Key & Speed -> Queue -> L/R Output -> Bar Jump, sticky bottom dock */
     .pane-data > .pane-head {
       flex-wrap: nowrap;
       gap: 6px;
     }
-    .pane-data > * { order: 4; }
+    .pane-data > * { order: 5; }
     .pane-data > .pane-head { order: 0; }
     .pane-data > .section:first-of-type { order: 1; }
-    .pane-data > .data-output-sec { order: 2; }
+    .pane-data > .data-keyspeed-sec { order: 2; }
     .pane-data > .data-queue-sec { order: 3; }
+    .pane-data > .data-output-sec { order: 4; }
     .pane-data > .data-bottom-dock { order: 99; }
     .pane-data .live-queue-list { max-height: 36dvh; min-height: 160px; }
     .pane-data .trim-bar { display: none; }
     .pane-data .trim-bar.open { display: flex; }
+    .waveform-trim-hint {
+      position: absolute;
+      right: 6px;
+      bottom: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: rgba(255, 255, 255, 0.55);
+      background: rgba(9, 10, 11, 0.65);
+      padding: 1px 5px;
+      border-radius: 3px;
+      pointer-events: none;
+      user-select: none;
+    }
 
     /* Tactile hardware mixer faders for DATA L / DATA R */
     .data-output-sec .lr-box {
@@ -2186,7 +2202,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.2.1</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.2.2</span>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
       <span id="transitionStatus" class="dim-txt">READY</span>
@@ -2217,7 +2233,7 @@
       <div class="pane-head">
         <h2 class="pane-title" style="margin:0;">DATA TRACK</h2>
         <div style="display:flex;gap:5px;align-items:center;">
-          <button type="button" id="openTrimEditorBtn" class="btn-sm btn-live guard" title="เปิดหน้าต่างตัดหัว-ท้ายเพลงแบบละเอียดและบันทึก">✂ TRIM</button>
+          <button type="button" id="openTrimEditorBtn" class="btn-sm btn-live guard" style="display:none;" title="เปิดหน้าต่างตัดหัว-ท้ายเพลงแบบละเอียดและบันทึก">✂ TRIM</button>
           <button type="button" id="toggleTrackEditBtn" class="btn-sm guard" aria-pressed="false" title="Toggle track metadata & trim edit controls">EDIT</button>
           <input id="importJsonInput" type="file" accept="application/json,.json" style="display:none;" />
           <input id="dataFileInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" style="display:none;" />
@@ -2254,8 +2270,9 @@
             <span id="elapsedTimeLabel" class="elapsed-txt">ELAPSED 00:00.0</span>
             <span id="remainTimeLabel" class="remain-txt">REM -00:00.0</span>
           </div>
-          <div id="dataProgressTrack" class="meter-track guard" title="Tap to seek · Drag green/red handles to trim">
+          <div id="dataProgressTrack" class="meter-track guard" title="แตะเพื่อเลื่อนตำแหน่ง · ดับเบิ้ลแตะเพื่อเปิดหน้าตัดหัว-ท้าย (Trim)">
             <canvas id="waveformCanvas"></canvas>
+            <span class="waveform-trim-hint">2× TAP: TRIM</span>
           </div>
           <div id="trimBarRow" class="trim-bar">
             <div class="trim-readout">
@@ -2289,15 +2306,12 @@
         <div id="barQuickMap" class="bar-map-strip"></div>
       </div>
 
-      <div class="section">
-        <div class="section-head">
-          <span class="section-label">KEY &amp; SPEED (AUTO-RESET ON NEW SONG)</span>
-        </div>
+      <div class="section data-keyspeed-sec">
         <div class="lr-pair">
-          <div class="lr-box" style="gap:5px;">
+          <div class="lr-box" style="gap:4px;">
             <div class="lr-head">
               <span class="section-label">KEY (PITCH)</span>
-              <button type="button" id="resetPitchBtn" class="btn-sm guard" style="min-height:28px;padding:2px 8px;font-size:0.7rem;">RESET KEY</button>
+              <button type="button" id="resetPitchBtn" class="btn-sm guard" style="min-height:26px;padding:2px 8px;font-size:0.68rem;">RESET</button>
             </div>
             <select id="pitchSelect" class="guard" aria-label="Data Key Pitch Shift" style="width:100%;color:var(--accent-hi);">
               <option value="-12">-12 ST</option>
@@ -2327,10 +2341,10 @@
               <option value="12">+12 ST</option>
             </select>
           </div>
-          <div class="lr-box" style="gap:5px;">
+          <div class="lr-box" style="gap:4px;">
             <div class="lr-head">
               <span class="section-label">SPEED (BPM)</span>
-              <button type="button" id="resetSpeedBtn" class="btn-sm guard" style="min-height:28px;padding:2px 8px;font-size:0.7rem;">RESET SPEED</button>
+              <button type="button" id="resetSpeedBtn" class="btn-sm guard" style="min-height:26px;padding:2px 8px;font-size:0.68rem;">RESET</button>
             </div>
             <select id="dataSpeedSelect" class="guard" aria-label="Data Speed BPM" style="width:100%;color:var(--accent-hi);">
               <option value="0" selected>120 BPM (ORIG)</option>
@@ -2759,8 +2773,8 @@
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveDownloadAllBtn" class="btn-sm btn-go guard" title="ดาวน์โหลดเพลงทั้งหมดในโฟลเดอร์เก็บไว้ในเครื่องเพื่อใช้งานออฟไลน์">⬇ โหลดทั้งหมด</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" aria-pressed="true" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.2.1)</button>
-          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.2.1</div>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.2.2)</button>
+          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.2.2</div>
             </div>
           </div>
 
@@ -3174,7 +3188,7 @@
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.2.1';
+    const APP_VERSION = '1.2.2';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5946,15 +5960,33 @@
     }
 
     const dataProgressTrackEl = document.getElementById('dataProgressTrack');
+    let lastWaveformTapTs = 0;
+    let lastWaveformTapX = 0;
+    let lastTrimOpenTs = 0;
 
     dataProgressTrackEl.addEventListener('pointerdown', async (e) => {
       if (!state.dataBuffer) return;
-      dataProgressTrackEl.setPointerCapture(e.pointerId);
+      const nowTs = performance.now();
+      const { fileSec, pxX, width } = getPointerFileSec(e);
       const dur = state.dataBuffer.duration;
       const { startSec, endSec } = getEffectiveTrimBounds();
-      const { fileSec, pxX, width } = getPointerFileSec(e);
       const inPx = (startSec / dur) * width;
       const outPx = (endSec / dur) * width;
+      const nearHandle = Math.abs(pxX - inPx) <= 18 || Math.abs(pxX - outPx) <= 18;
+
+      if (!nearHandle && (nowTs - lastWaveformTapTs) < 340 && Math.abs(pxX - lastWaveformTapX) < 36) {
+        lastWaveformTapTs = 0;
+        activeWaveformDrag = null;
+        if (nowTs - lastTrimOpenTs > 400) {
+          lastTrimOpenTs = nowTs;
+          openTrimEditor();
+        }
+        return;
+      }
+      lastWaveformTapTs = nowTs;
+      lastWaveformTapX = pxX;
+
+      dataProgressTrackEl.setPointerCapture(e.pointerId);
 
       if (Math.abs(pxX - inPx) <= 18) {
         activeWaveformDrag = 'in';
