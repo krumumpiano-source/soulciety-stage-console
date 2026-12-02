@@ -25,12 +25,6 @@ jobs:
             .replace(/&#(\d+);/g, (_, n) => { const c = Number(n); return c >= 0 && c <= 0x10FFFF ? String.fromCodePoint(c) : ""; })
             .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => { const c = parseInt(h, 16); return c >= 0 && c <= 0x10FFFF ? String.fromCodePoint(c) : ""; })
             .replace(/&amp;/g, "&");
-          const parseBpm = (f) => {
-            const b = f.replace(/\.[^/.]+$/, "").trim();
-            const m = b.match(/(?:^|[\s\-_()])(\d{2,3})(?:\s*bpm)?\s*$/i);
-            if (m) { const n = Number(m[1]); if (n >= 40 && n <= 240) return n; }
-            return null;
-          };
           (async () => {
             const res = await fetch(`https://drive.google.com/embeddedfolderview?id=${FOLDER_ID}#list`);
             if (!res.ok) throw new Error("HTTP " + res.status);
@@ -44,7 +38,7 @@ jobs:
               const id = idM[1], name = decode(titleM[1]).trim();
               if (!id || !name || seen.has(id) || !AUDIO_EXT_RE.test(name)) continue;
               seen.add(id);
-              files.push({ id, name, title: name.replace(/\.[^/.]+$/, "").trim() || name, bpmHint: parseBpm(name) });
+              files.push({ id, name, title: name.replace(/\.[^/.]+$/, "").trim() || name });
             }
             if (files.length === 0) {
               throw new Error("Drive returned 0 audio files; aborting to prevent catalog wipe");
