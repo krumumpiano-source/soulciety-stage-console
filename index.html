@@ -2525,19 +2525,48 @@
     }
 
     /* Clean 3x3 Percussion Rhythm Groove Pads (Tap to switch, Long-Press to open Full-Screen Editor) */
+    #rightPane[data-mode-theme="percussion"] .clock-sec {
+      flex-shrink: 0;
+    }
+    #rightPane[data-mode-theme="percussion"] #view-percussion.subview.active {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      gap: 7px;
+    }
+    #rightPane[data-mode-theme="percussion"] #view-percussion > .section:first-child {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    #rightPane[data-mode-theme="percussion"] #view-percussion > .metro-lr-slim {
+      flex-shrink: 0;
+    }
     #view-percussion .perc-preset-grid {
+      flex: 1 1 auto;
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
+      grid-template-rows: repeat(4, minmax(54px, 1fr));
+      align-content: stretch;
+      gap: 7px;
       padding: 6px;
       background: var(--well);
       border: 1px solid var(--line);
       border-radius: var(--radius);
     }
+    #view-percussion[data-perc-bank="A"] .perc-preset-grid button:not([data-perc-bank="A"]),
+    #view-percussion[data-perc-bank="B"] .perc-preset-grid button:not([data-perc-bank="B"]),
+    #view-percussion[data-perc-bank="C"] .perc-preset-grid button:not([data-perc-bank="C"]),
+    #view-percussion[data-perc-bank="D"] .perc-preset-grid button:not([data-perc-bank="D"]) {
+      display: none !important;
+    }
     #view-percussion .perc-preset-grid button[data-preset] {
       position: relative;
-      min-height: 76px;
-      padding: 10px 8px 18px;
+      height: 100%;
+      min-height: 54px;
+      padding: 8px 8px 16px;
       font-size: 0.88rem;
       font-weight: 800;
       letter-spacing: 0.03em;
@@ -2812,6 +2841,26 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
+    }
+    .pad-ed-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 640px) {
+      .pad-ed-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .pad-ed-sel {
+      width: 100%;
+      min-height: 34px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      border: 1px solid #2e3b4e;
+      background: #0b0f16;
+      color: #f8fafc;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
     }
     @media (max-width: 640px) {
       .pad-ed-grid { grid-template-columns: 1fr; }
@@ -3312,7 +3361,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.10.1</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.11.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -3529,8 +3578,10 @@ OFF</button>
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="section-label">MPC PAD</span>
             <div class="mpc-bank-group" role="tablist" aria-label="MPC Pad Bank">
-              <button type="button" role="tab" aria-selected="true" id="mpcBankABtn" class="mpc-bank-btn active">BANK A</button>
-              <button type="button" role="tab" aria-selected="false" id="mpcBankBBtn" class="mpc-bank-btn">BANK B</button>
+              <button type="button" role="tab" aria-selected="true" id="mpcBankABtn" class="mpc-bank-btn active">A</button>
+              <button type="button" role="tab" aria-selected="false" id="mpcBankBBtn" class="mpc-bank-btn">B</button>
+              <button type="button" role="tab" aria-selected="false" id="mpcBankCBtn" class="mpc-bank-btn">C</button>
+              <button type="button" role="tab" aria-selected="false" id="mpcBankDBtn" class="mpc-bank-btn">D</button>
             </div>
           </div>
           <button type="button" id="sfxStopAllBtn" class="btn-sm btn-panic">■ STOP ALL</button>
@@ -3707,23 +3758,70 @@ OFF</button>
       </div>
 
       <!-- ===== Right Tab 2: PERCUSSION RHYTHM (Clean 1-Screen Pad Bank; Hold Pad to Edit Full-Screen) ===== -->
-      <div id="view-percussion" class="subview">
+      <div id="view-percussion" class="subview" data-perc-bank="A">
         <div class="section">
           <div class="section-head" style="gap:6px;flex-wrap:wrap;">
-            <span class="section-label">PERCUSSION RHYTHM PADS</span>
-            <span class="dim-txt" style="font-size:0.7rem;">แตะ 1 ครั้งเพื่อเล่น/หยุด · กดค้าง Pad เพื่อแก้ไขละเอียด</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="section-label">PERCUSSION PADS</span>
+              <div class="mpc-bank-group" role="tablist" aria-label="Percussion Rhythm Bank">
+                <button type="button" role="tab" aria-selected="true" id="percBankABtn" class="mpc-bank-btn active">A</button>
+                <button type="button" role="tab" aria-selected="false" id="percBankBBtn" class="mpc-bank-btn">B</button>
+                <button type="button" role="tab" aria-selected="false" id="percBankCBtn" class="mpc-bank-btn">C</button>
+                <button type="button" role="tab" aria-selected="false" id="percBankDBtn" class="mpc-bank-btn">D</button>
+              </div>
+            </div>
+            <span class="dim-txt" style="font-size:0.68rem;">แตะ=เล่น/หยุด (ลงจังหวะ 1) · กดค้าง=แก้ไข</span>
           </div>
 
           <div class="perc-preset-grid" aria-label="Percussion Rhythm Presets">
-            <button class="btn-sm btn-on guard" data-preset="samcha" data-pad-color="teal">Cha Cha Cha</button>
-            <button class="btn-sm guard" data-preset="beguine" data-pad-color="cyan">BEGUINE</button>
-            <button class="btn-sm guard" data-preset="isan" data-pad-color="amber">ISAN</button>
-            <button class="btn-sm guard" data-preset="nathap_lang" data-pad-color="orange">NA THAP LANG</button>
-            <button class="btn-sm guard" data-preset="klong_yao_rhythm" data-pad-color="crimson">KLONG YAO</button>
-            <button class="btn-sm guard" data-preset="talung" data-pad-color="emerald">TALUNG</button>
-            <button class="btn-sm guard" data-preset="bossa" data-pad-color="purple">BOSSA NOVA</button>
-            <button class="btn-sm guard" data-preset="samba" data-pad-color="amber">SAMBA</button>
-            <button class="btn-sm guard" data-preset="reggae" data-pad-color="emerald">REGGAE</button>
+            <button class="btn-sm btn-on guard" data-perc-bank="A" data-preset="samcha" data-pad-color="teal">Cha Cha Cha</button>
+            <button class="btn-sm guard" data-perc-bank="A" data-preset="beguine" data-pad-color="cyan">BEGUINE</button>
+            <button class="btn-sm guard" data-perc-bank="A" data-preset="isan" data-pad-color="amber">ISAN</button>
+            <button class="btn-sm guard" data-perc-bank="A" data-preset="nathap_lang" data-pad-color="orange">NA THAP LANG</button>
+            <button class="btn-sm guard" data-perc-bank="A" data-preset="klong_yao_rhythm" data-pad-color="crimson">KLONG YAO</button>
+            <button class="btn-sm guard" data-perc-bank="A" data-preset="talung" data-pad-color="emerald">TALUNG</button>
+            <button class="btn-sm guard" data-perc-bank="A" data-preset="bossa" data-pad-color="purple">BOSSA NOVA</button>
+            <button class="btn-sm guard" data-perc-bank="A" data-preset="samba" data-pad-color="amber">SAMBA</button>
+            <button class="btn-sm guard" data-perc-bank="A" data-preset="reggae" data-pad-color="emerald">REGGAE</button>
+            <button class="btn-sm guard" data-perc-bank="A" data-preset="perc_a10" data-pad-color="steel">USER A10</button>
+            <button class="btn-sm guard" data-perc-bank="A" data-preset="perc_a11" data-pad-color="steel">USER A11</button>
+            <button class="btn-sm guard" data-perc-bank="A" data-preset="perc_a12" data-pad-color="steel">USER A12</button>
+            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b01" data-pad-color="steel">USER B01</button>
+            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b02" data-pad-color="steel">USER B02</button>
+            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b03" data-pad-color="steel">USER B03</button>
+            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b04" data-pad-color="steel">USER B04</button>
+            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b05" data-pad-color="steel">USER B05</button>
+            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b06" data-pad-color="steel">USER B06</button>
+            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b07" data-pad-color="steel">USER B07</button>
+            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b08" data-pad-color="steel">USER B08</button>
+            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b09" data-pad-color="steel">USER B09</button>
+            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b10" data-pad-color="steel">USER B10</button>
+            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b11" data-pad-color="steel">USER B11</button>
+            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b12" data-pad-color="steel">USER B12</button>
+            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c01" data-pad-color="steel">USER C01</button>
+            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c02" data-pad-color="steel">USER C02</button>
+            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c03" data-pad-color="steel">USER C03</button>
+            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c04" data-pad-color="steel">USER C04</button>
+            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c05" data-pad-color="steel">USER C05</button>
+            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c06" data-pad-color="steel">USER C06</button>
+            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c07" data-pad-color="steel">USER C07</button>
+            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c08" data-pad-color="steel">USER C08</button>
+            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c09" data-pad-color="steel">USER C09</button>
+            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c10" data-pad-color="steel">USER C10</button>
+            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c11" data-pad-color="steel">USER C11</button>
+            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c12" data-pad-color="steel">USER C12</button>
+            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d01" data-pad-color="steel">USER D01</button>
+            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d02" data-pad-color="steel">USER D02</button>
+            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d03" data-pad-color="steel">USER D03</button>
+            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d04" data-pad-color="steel">USER D04</button>
+            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d05" data-pad-color="steel">USER D05</button>
+            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d06" data-pad-color="steel">USER D06</button>
+            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d07" data-pad-color="steel">USER D07</button>
+            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d08" data-pad-color="steel">USER D08</button>
+            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d09" data-pad-color="steel">USER D09</button>
+            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d10" data-pad-color="steel">USER D10</button>
+            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d11" data-pad-color="steel">USER D11</button>
+            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d12" data-pad-color="steel">USER D12</button>
           </div>
           <input id="layerSampleInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" style="display:none;" />
         </div>
@@ -4176,7 +4274,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.10.1</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.11.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4398,6 +4496,49 @@ OFF</button>
       </div>
 
       <div class="pad-ed-card">
+        <div class="pad-ed-grid-4">
+          <label style="display:flex;flex-direction:column;gap:4px;">
+            <span class="pad-ed-label">โหมดเล่น (MODE)</span>
+            <select id="padEdMode" class="pad-ed-sel">
+              <option value="oneshot">1-SHOT (แตะเล่นจบ)</option>
+              <option value="hold">HOLD (กดค้างเล่น)</option>
+              <option value="loop">LOOP (วนลูป/แตะหยุด)</option>
+            </select>
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;">
+            <span class="pad-ed-label">เสียงซ้อน (POLY)</span>
+            <select id="padEdPoly" class="pad-ed-sel">
+              <option value="mono">MONO (ตัดเสียงเดิม)</option>
+              <option value="poly">POLY (ซ้อนเสียงได้)</option>
+            </select>
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;">
+            <span class="pad-ed-label">กลุ่มตัดเสียง (MUTE)</span>
+            <select id="padEdMuteGrp" class="pad-ed-sel">
+              <option value="0">OFF</option>
+              <option value="1">GROUP M1</option>
+              <option value="2">GROUP M2</option>
+              <option value="3">GROUP M3</option>
+              <option value="4">GROUP M4</option>
+            </select>
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;">
+            <span class="pad-ed-label">สีปุ่ม (COLOR)</span>
+            <select id="padEdColor" class="pad-ed-sel">
+              <option value="amber">AMBER (เหลือง)</option>
+              <option value="cyan">CYAN (ฟ้า)</option>
+              <option value="emerald">GREEN (เขียว)</option>
+              <option value="teal">TEAL (เขียวน้ำทะเล)</option>
+              <option value="orange">ORANGE (ส้ม)</option>
+              <option value="crimson">RED (แดง)</option>
+              <option value="purple">PURPLE (ม่วง)</option>
+              <option value="steel">STEEL (เทา)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="pad-ed-card">
         <div class="pad-ed-row">
           <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;">
             <span class="pad-ed-label">📂 ไฟล์ SAMPLING</span>
@@ -4553,7 +4694,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.10.1</span>
+          <span id="updateModalVerBadge" class="tag data">v2.11.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4572,7 +4713,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.10.1';
+    const APP_VERSION = '2.11.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5274,6 +5415,14 @@ OFF</button>
       clear: makeGroove({})
     };
 
+    // Register 39 additional user rhythm pad slots across Banks A (10-12), B (01-12), C (01-12), D (01-12)
+    [
+      'perc_a10', 'perc_a11', 'perc_a12',
+      ...Array.from({ length: 12 }, (_, i) => `perc_b${String(i + 1).padStart(2, '0')}`),
+      ...Array.from({ length: 12 }, (_, i) => `perc_c${String(i + 1).padStart(2, '0')}`),
+      ...Array.from({ length: 12 }, (_, i) => `perc_d${String(i + 1).padStart(2, '0')}`)
+    ].forEach((k) => { groovePresets[k] = makeGroove({}); });
+
     const factoryGroovePresets = JSON.parse(JSON.stringify(groovePresets));
 
     const state = {
@@ -5378,6 +5527,7 @@ OFF</button>
       sfxRoute: 'L',
       sfxEditMode: false,
       sfxBank: 'A',
+      percBank: 'A',
       sfxSelectedPad: 0,
       sfxFullLevel: true
     };
@@ -5400,7 +5550,25 @@ OFF</button>
       { id: 12, code: 'B05', name: 'USER PAD 5',   synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
       { id: 13, code: 'B06', name: 'USER PAD 6',   synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
       { id: 14, code: 'B07', name: 'USER PAD 7',   synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 15, code: 'B08', name: 'USER PAD 8',   synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' }
+      { id: 15, code: 'B08', name: 'USER PAD 8',   synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      // BANK C: 8 Custom User Stage Pads
+      { id: 16, code: 'C01', name: 'USER PAD C1',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 17, code: 'C02', name: 'USER PAD C2',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 18, code: 'C03', name: 'USER PAD C3',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 19, code: 'C04', name: 'USER PAD C4',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 20, code: 'C05', name: 'USER PAD C5',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 21, code: 'C06', name: 'USER PAD C6',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 22, code: 'C07', name: 'USER PAD C7',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 23, code: 'C08', name: 'USER PAD C8',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      // BANK D: 8 Custom User Stage Pads
+      { id: 24, code: 'D01', name: 'USER PAD D1',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 25, code: 'D02', name: 'USER PAD D2',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 26, code: 'D03', name: 'USER PAD D3',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 27, code: 'D04', name: 'USER PAD D4',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 28, code: 'D05', name: 'USER PAD D5',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 29, code: 'D06', name: 'USER PAD D6',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 30, code: 'D07', name: 'USER PAD D7',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
+      { id: 31, code: 'D08', name: 'USER PAD D8',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' }
     ];
     const sfxPads = SFX_DEFAULT_PADS.map((p) => ({ ...p, buffer: null, bundledBuffer: null }));
     let pendingSfxPadIdx = null;
@@ -5476,6 +5644,7 @@ OFF</button>
         sfxRoute: state.sfxRoute,
         sfxFullLevel: state.sfxFullLevel,
         sfxBank: state.sfxBank,
+        percBank: state.percBank,
         activePresetKey: state.activePresetKey,
         driveAutoSync: typeof driveState !== 'undefined' ? driveState.autoCacheEnabled : true,
         driveFolderUrl: typeof driveState !== 'undefined' ? (driveState.folderUrl || '') : '',
@@ -10281,11 +10450,15 @@ OFF</button>
       if (!grid) return;
       grid.innerHTML = '';
 
-      const bankOffset = state.sfxBank === 'B' ? 8 : 0;
-      const bankABtn = document.getElementById('mpcBankABtn');
-      const bankBBtn = document.getElementById('mpcBankBBtn');
-      if (bankABtn) bankABtn.classList.toggle('active', state.sfxBank === 'A');
-      if (bankBBtn) bankBBtn.classList.toggle('active', state.sfxBank === 'B');
+      const bankOffsetMap = { A: 0, B: 8, C: 16, D: 24 };
+      const bankOffset = bankOffsetMap[state.sfxBank] || 0;
+      ['A', 'B', 'C', 'D'].forEach((b) => {
+        const elBtn = document.getElementById(`mpcBank${b}Btn`);
+        if (elBtn) {
+          elBtn.classList.toggle('active', state.sfxBank === b);
+          elBtn.setAttribute('aria-selected', String(state.sfxBank === b));
+        }
+      });
 
       const fullBtn = document.getElementById('sfxFullLevelBtn');
       if (fullBtn) fullBtn.classList.toggle('btn-on', state.sfxFullLevel);
@@ -10424,18 +10597,34 @@ OFF</button>
       }
     });
 
-    document.getElementById('mpcBankABtn').addEventListener('click', () => {
-      state.sfxBank = 'A';
-      if (state.sfxSelectedPad >= 8) state.sfxSelectedPad -= 8;
-      renderSfxPads();
-      persistConsolePreferences();
+    ['A', 'B', 'C', 'D'].forEach((bankKey, bankIdx) => {
+      const btn = document.getElementById(`mpcBank${bankKey}Btn`);
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        const slot = (state.sfxSelectedPad || 0) % 8;
+        state.sfxBank = bankKey;
+        state.sfxSelectedPad = bankIdx * 8 + slot;
+        renderSfxPads();
+        persistConsolePreferences();
+      });
     });
 
-    document.getElementById('mpcBankBBtn').addEventListener('click', () => {
-      state.sfxBank = 'B';
-      if (state.sfxSelectedPad < 8) state.sfxSelectedPad += 8;
-      renderSfxPads();
-      persistConsolePreferences();
+    function setPercBank(bankKey) {
+      if (!['A', 'B', 'C', 'D'].includes(bankKey)) bankKey = 'A';
+      state.percBank = bankKey;
+      const vp = document.getElementById('view-percussion');
+      if (vp) vp.dataset.percBank = bankKey;
+      ['A', 'B', 'C', 'D'].forEach((b) => {
+        const elBtn = document.getElementById(`percBank${b}Btn`);
+        if (elBtn) {
+          elBtn.classList.toggle('active', b === bankKey);
+          elBtn.setAttribute('aria-selected', String(b === bankKey));
+        }
+      });
+    }
+    ['A', 'B', 'C', 'D'].forEach((bankKey) => {
+      const btn = document.getElementById(`percBank${bankKey}Btn`);
+      if (btn) btn.addEventListener('click', () => { setPercBank(bankKey); persistConsolePreferences(); });
     });
 
     (function initPercHumanAndRepeat() {
@@ -10738,6 +10927,10 @@ OFF</button>
       const tune = Number(pad.tune || 0);
       document.getElementById('padEdTune').value = tune;
       document.getElementById('padEdTuneVal').textContent = `${tune > 0 ? '+' : ''}${tune} ST`;
+      document.getElementById('padEdMode').value = pad.mode || 'oneshot';
+      document.getElementById('padEdPoly').value = pad.poly || 'mono';
+      document.getElementById('padEdMuteGrp').value = String(pad.muteGrp || 0);
+      document.getElementById('padEdColor').value = pad.color || 'steel';
 
       const hasBuf = Boolean(pad.buffer);
       const dur = hasBuf ? Math.max(0.01, pad.buffer.duration) : 0;
@@ -10858,6 +11051,32 @@ OFF</button>
       if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
     });
 
+    document.getElementById('padEdMode').addEventListener('change', async (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      sfxPads[mpcPadEditorIdx].mode = e.target.value;
+      renderSfxPads();
+      refreshMpcPadEditorUI();
+      await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+    document.getElementById('padEdPoly').addEventListener('change', async (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      sfxPads[mpcPadEditorIdx].poly = e.target.value;
+      renderSfxPads();
+      await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+    document.getElementById('padEdMuteGrp').addEventListener('change', async (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      sfxPads[mpcPadEditorIdx].muteGrp = Number(e.target.value) || 0;
+      renderSfxPads();
+      await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+    document.getElementById('padEdColor').addEventListener('change', async (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      sfxPads[mpcPadEditorIdx].color = e.target.value;
+      renderSfxPads();
+      await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+
     document.getElementById('padEdLoadBtn').addEventListener('click', () => {
       if (mpcPadEditorIdx < 0) return;
       pendingSfxPadIdx = mpcPadEditorIdx;
@@ -10876,6 +11095,10 @@ OFF</button>
       pad.name = def.name;
       pad.level = def.level ?? 1.0;
       pad.tune = def.tune || 0;
+      pad.mode = def.mode || 'oneshot';
+      pad.poly = def.poly || 'mono';
+      pad.muteGrp = def.muteGrp || 0;
+      pad.color = def.color || 'steel';
       pad.route = '';
       pad.trimStart = 0;
       pad.trimEnd = pad.buffer ? Number(pad.buffer.duration.toFixed(3)) : 0;
@@ -12882,7 +13105,8 @@ OFF</button>
         if (typeof prefs.sfxGain === 'number') state.sfxGain = prefs.sfxGain;
         if (typeof prefs.sfxRoute === 'string') state.sfxRoute = prefs.sfxRoute;
         if (typeof prefs.sfxFullLevel === 'boolean') state.sfxFullLevel = prefs.sfxFullLevel;
-        if (prefs.sfxBank === 'A' || prefs.sfxBank === 'B') state.sfxBank = prefs.sfxBank;
+        if (['A', 'B', 'C', 'D'].includes(prefs.sfxBank)) state.sfxBank = prefs.sfxBank;
+      if (['A', 'B', 'C', 'D'].includes(prefs.percBank)) setPercBank(prefs.percBank);
         if (typeof prefs.activePresetKey === 'string' && prefs.activePresetKey !== 'clear' && groovePresets[prefs.activePresetKey]) {
           state.activePresetKey = prefs.activePresetKey;
         }
