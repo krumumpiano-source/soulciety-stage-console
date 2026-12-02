@@ -2670,6 +2670,11 @@
     #view-percussion .perc-preset-grid button[data-pad-color="steel"]   { --perc-pad-color: #94a3b8; }
 
     /* Full-Screen EZdrummer-Style Percussion Groove Editor Modal (Fits 1 iPad Screen, Zero Scroll Dragging) */
+    #percEditorModalBackdrop {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      background: rgba(4, 6, 10, 0.88);
+    }
     #percEditorModalBackdrop .trim-modal {
       width: min(1160px, 98vw);
       max-height: 96dvh;
@@ -3511,7 +3516,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.15.1</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.15.2</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4425,7 +4430,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.15.1</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.15.2</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4895,7 +4900,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.15.1</span>
+          <span id="updateModalVerBadge" class="tag data">v2.15.2</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4914,7 +4919,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.15.1';
+    const APP_VERSION = '2.15.2';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5918,7 +5923,7 @@ OFF</button>
     window.addEventListener('beforeunload', flushPrefsOnExit);
 
     const LOOKAHEAD_MS = 20.0;
-    const SCHEDULE_AHEAD_SEC = 0.14;
+    const SCHEDULE_AHEAD_SEC = 0.18;
     let schedulerTimer = null;
     let schedulerWorker = null;
     let schedulerWorkerUrl = null;
@@ -10511,7 +10516,7 @@ OFF</button>
       const edBd = document.getElementById('percEditorModalBackdrop');
       if (!forceRender && edBd && !edBd.classList.contains('open')) return;
       prevHighlightedSeqCells = [];
-      sequencerGridEl.innerHTML = '';
+      const seqFrag = document.createDocumentFragment();
       const g = getActivePercGrid();
       const visibleCount = g.stepsPerBar;
       const stepOffset = state.percBars === 2 ? state.editingSeqBar * visibleCount : 0;
@@ -10542,7 +10547,7 @@ OFF</button>
           : (isBeatStart ? String(beatNum) : (g.subLabels[localStep % g.stepsPerBeat] || ''));
         ruler.appendChild(cell);
       }
-      sequencerGridEl.appendChild(ruler);
+      seqFrag.appendChild(ruler);
 
       percussionInstruments.forEach((inst) => {
         const row = document.createElement('div');
@@ -10660,8 +10665,9 @@ OFF</button>
           });
           row.appendChild(btn);
         }
-        sequencerGridEl.appendChild(row);
+        seqFrag.appendChild(row);
       });
+      sequencerGridEl.replaceChildren(seqFrag);
       syncEzInstInspector();
     }
 
@@ -12999,9 +13005,13 @@ OFF</button>
 
       function openPercEditorForPreset(presetKey, btn) {
         if (!presetKey || presetKey === 'clear') return;
+        // Pre-fill Web Audio lookahead queue BEFORE touching DOM so rhythm never stutters on iPadOS
+        if (state.isRunning && typeof scheduler === 'function') {
+          try { scheduler(); } catch (_) {}
+        }
         editingPresetKey = presetKey;
-        // Load that preset's pattern into the editor without toggling live playback
-        if (typeof loadPercPresetPattern === 'function') {
+        // Skip redundant pattern reload & IndexedDB write if this preset is already loaded
+        if (state.activePresetKey !== presetKey && typeof loadPercPresetPattern === 'function') {
           loadPercPresetPattern(presetKey);
         }
         const curName = padMeta[presetKey]?.name || btn?.textContent?.trim() || presetKey;
@@ -13014,7 +13024,12 @@ OFF</button>
         if (badge) badge.textContent = curName;
         const bd = document.getElementById('percEditorModalBackdrop');
         if (bd) bd.classList.add('open');
-        renderSequencerGrid(true);
+        requestAnimationFrame(() => {
+          if (state.isRunning && typeof scheduler === 'function') {
+            try { scheduler(); } catch (_) {}
+          }
+          renderSequencerGrid(true);
+        });
       }
 
       function closePercEditorModal() {
