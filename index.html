@@ -1882,22 +1882,21 @@
     .pane-data > .data-queue-sec { order: 2; }
     .pane-data > .data-bottom-dock { order: 99; }
     .pane-data .live-queue-list { max-height: 36dvh; }
-    /* Right pane header: keep 3 mode tabs flush-right on the same row */
+    /* Right pane header: compact Beat LEDs on left, 3 mode tabs flush-right on same row */
     #rightPane > .pane-head {
       flex-wrap: nowrap;
-      gap: 6px;
+      gap: 8px;
     }
-    #rightPane > .pane-head > div:first-child {
-      min-width: 0;
+    #rightPane > .pane-head .beat-row {
       flex: 1 1 auto;
-      overflow: hidden;
+      min-width: 100px;
+      max-width: 260px;
+      padding: 3px;
+      gap: 3px;
     }
-    #rightPane > .pane-head #autoLinkBadge {
-      font-size: 0.68rem;
-      padding: 2px 6px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+    #rightPane > .pane-head .b-cell {
+      height: 24px;
+      font-size: 0.74rem;
     }
     #rightPane > .pane-head .seg-tabs {
       margin-left: auto;
@@ -1912,9 +1911,8 @@
     .clock-sec { display: flex; flex-direction: column; gap: 8px; }
     .clock-sec > .clock-hero { order: 0; }
     .clock-sec > .bpm-fader-wrap { order: 1; }
-    .clock-sec > #beatLeds { order: 2; }
-    .clock-sec > .next-cue-bar { order: 3; }
-    .clock-sec > .bpm-keypad-box { order: 4; }
+    .clock-sec > .next-cue-bar { order: 2; }
+    .clock-sec > .bpm-keypad-box { order: 3; }
 
     /* Bottom-anchored transport docks (matched across Data Track & Metronome) */
     .data-bottom-dock,
@@ -2080,7 +2078,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.1.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.1.1</span>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
       <span id="transitionStatus" class="dim-txt">READY</span>
@@ -2282,10 +2280,9 @@
     <!-- ==================== RIGHT PANE: METRONOME / PERCUSSION / SETUP ==================== -->
     <section id="rightPane" class="pane" data-mode-theme="metronome" aria-label="Metronome, Percussion and Setup Console">
       <div class="pane-head">
-        <div style="display:flex;align-items:center;gap:8px;">
-          <h2 class="pane-title" id="rightViewTitle" style="margin:0;">METRONOME</h2>
-          <span id="autoLinkBadge" class="tag">METRO → R · PERC → L</span>
-        </div>
+        <h2 class="pane-title" id="rightViewTitle" style="display:none;">METRONOME</h2>
+        <span id="autoLinkBadge" class="tag" style="display:none;">METRO → R · PERC → L</span>
+        <div id="beatLeds" class="beat-row" aria-label="Beat LED Indicator"></div>
         <div class="seg-tabs" role="tablist" aria-label="Right console views">
           <button type="button" role="tab" aria-selected="true" class="seg-tab active" data-right-tab="metronome">METRONOME</button>
           <button type="button" role="tab" aria-selected="false" class="seg-tab" data-right-tab="percussion">PERCUSSION</button>
@@ -2364,7 +2361,6 @@
             <span>30</span><span>80</span><span>120</span><span>160</span><span>200</span><span>240</span><span>280</span>
           </div>
         </div>
-        <div id="beatLeds" class="beat-row" aria-label="Beat LED Indicator"></div>
 
         <div class="next-cue-bar">
           <div class="next-cue-controls">
@@ -2649,8 +2645,8 @@
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveDownloadAllBtn" class="btn-sm btn-go guard" title="ดาวน์โหลดเพลงทั้งหมดในโฟลเดอร์เก็บไว้ในเครื่องเพื่อใช้งานออฟไลน์">⬇ โหลดทั้งหมด</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" aria-pressed="true" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.1.0)</button>
-          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.1.0</div>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.1.1)</button>
+          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.1.1</div>
             </div>
           </div>
 
@@ -3064,7 +3060,7 @@
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '1.1.0';
+    const APP_VERSION = '1.1.1';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
