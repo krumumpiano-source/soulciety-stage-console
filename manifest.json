@@ -1,7 +1,9 @@
 {
+  "id": "./",
   "name": "SoulCiety Stage Console",
   "short_name": "SoulCiety",
-  "description": "SoulCiety Stage Console — Data Track, Continuous Metronome & 3-Layer Percussion PWA for iPad",
+  "version": "1.0.0",
+  "description": "Live stage console for data backing tracks, precision metronome, and 3-layer percussion on iPad.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

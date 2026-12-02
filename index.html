@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='32' fill='%23121417'/%3E%3Crect x='18' y='18' width='156' height='156' rx='22' fill='%231a1e24' stroke='%23e59a24' stroke-width='6'/%3E%3Ctext x='96' y='112' text-anchor='middle' font-family='system-ui,sans-serif' font-size='56' font-weight='800' fill='%23ffb838'%3ESC%3C/text%3E%3C/svg%3E" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
   <link rel="manifest" href="./manifest.json" />
-  <title>SoulCiety Stage Console // Credits: SoulCiety</title>
+  <title>SoulCiety Stage Console</title>
   <style>
     :root {
       /* Matte Anodized Graphite & Hardware Surface Ramp (Zero Blue-Slate Cast) */
@@ -2068,6 +2068,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.0.0</span>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
       <span id="transitionStatus" class="dim-txt">READY</span>
@@ -2636,8 +2637,8 @@
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveDownloadAllBtn" class="btn-sm btn-go guard" title="ดาวน์โหลดเพลงทั้งหมดในโฟลเดอร์เก็บไว้ในเครื่องเพื่อใช้งานออฟไลน์">⬇ โหลดทั้งหมด</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" aria-pressed="true" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v79)</button>
-          <div style="font-size:11px;opacity:.7;margin-top:4px">เวอร์ชันปัจจุบัน: v79</div>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v1.0.0)</button>
+          <div id="appVersionLabel" style="font-size:11px;opacity:.7;margin-top:4px">SoulCiety Stage Console · v1.0.0</div>
             </div>
           </div>
 
@@ -3050,6 +3051,18 @@
   </div>
 
   <script>
+    const APP_NAME = 'SoulCiety Stage Console';
+    const APP_VERSION = '1.0.0';
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const badge = document.getElementById('appVersionBadge');
+      if (badge) badge.textContent = `v${APP_VERSION}`;
+      const label = document.getElementById('appVersionLabel');
+      if (label) label.textContent = `${APP_NAME} · v${APP_VERSION}`;
+      const updBtn = document.getElementById('checkAppUpdateBtn');
+      if (updBtn) updBtn.textContent = `🔄 อัปเดตแอป (v${APP_VERSION})`;
+    });
+
     // Non-blocking replacements for notify()/prompt() so the audio scheduler never freezes on stage
     function notify(msg, ms = 3600) {
       const host = document.getElementById('toastHost');
