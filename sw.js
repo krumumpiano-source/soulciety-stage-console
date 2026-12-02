@@ -1,4 +1,4 @@
-const CACHE_NAME = 'soulciety-stage-console-v68';
+﻿const CACHE_NAME = 'soulciety-stage-console-v71';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -103,9 +103,13 @@ self.addEventListener('activate', (event) => {
 });
 
 function fetchWithTimeout(request, timeoutMs) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
-    fetch(request)
+    const timer = setTimeout(() => {
+      if (controller) { try { controller.abort(); } catch (_) {} }
+      reject(new Error('timeout'));
+    }, timeoutMs);
+    fetch(request, controller ? { signal: controller.signal } : undefined)
       .then((res) => {
         clearTimeout(timer);
         resolve(res);
@@ -130,14 +134,16 @@ self.addEventListener('fetch', (event) => {
   // while still launching instantly offline from CacheStorage.
   if (isNavigation) {
     event.respondWith(
-      fetchWithTimeout(new Request(event.request, { cache: 'no-cache' }), 2500)
+      fetchWithTimeout(new Request(event.request.url, { cache: 'no-cache' }), 2500)
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
             const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, clone.clone());
-              cache.put('./index.html', clone);
-            });
+            event.waitUntil(
+              caches.open(CACHE_NAME).then((cache) => Promise.all([
+                cache.put(event.request.url, clone.clone()),
+                cache.put('./index.html', clone)
+              ]))
+            );
           }
           return networkResponse;
         })
@@ -159,7 +165,9 @@ self.addEventListener('fetch', (event) => {
             networkResponse.type === 'basic'
           ) {
             const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            event.waitUntil(
+              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone))
+            );
           }
           return networkResponse;
         })
