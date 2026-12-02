@@ -452,7 +452,27 @@
       letter-spacing: 0.04em;
       opacity: 0.8;
     }
-    .transport-grid { display: grid; grid-template-columns: 1.15fr 1.15fr 0.95fr 0.75fr; gap: 6px; }
+    .transport-grid { display: grid; grid-template-columns: 1.35fr 1.05fr 0.9fr 0.7fr; gap: 6px; }
+    .data-transport-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 6px; }
+
+    /* Distinct Percussion Play/Stop Toggle (Cyan/Blue idle -> Magenta/Coral active, unmistakable vs Metronome) */
+    .btn-perc-toggle {
+      background: linear-gradient(180deg, #0f5270 0%, #09354a 100%);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+      letter-spacing: 0.05em;
+    }
+    .btn-perc-toggle:hover:not(:disabled) {
+      background: linear-gradient(180deg, #136487 0%, #0d445e 100%);
+      border-color: #7dd3fc;
+    }
+    .btn-perc-toggle.running,
+    .btn-perc-toggle.running:hover:not(:disabled) {
+      background: linear-gradient(180deg, #c22e6b 0%, #8f1d4b 100%);
+      border-color: #f472b6;
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(244, 114, 182, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
 
     /* ===== NEXT SONG TEMPO CUE STRIP ===== */
     .next-cue-bar {
@@ -1780,9 +1800,9 @@
         </div>
       </div>
 
-      <div class="row-2">
+      <div class="data-transport-grid">
         <button id="playDataBtn" class="btn-hero btn-go guard">▶ PLAY DATA</button>
-        <button id="stopDataBtn" class="btn-hero btn-stop guard">■ STOP DATA</button>
+        <button id="cueTrimStartBtn" class="btn-hero btn-arm guard" title="djay Pro CUE: หยุดและกรอกลับไปจุดเริ่มเพลงตามมาร์คตัดหัว (IN) ทันที">⏮ CUE (ต้นเพลง)</button>
       </div>
 
       <div class="row-3">
@@ -1972,7 +1992,7 @@
 
         <div class="transport-grid">
           <button id="toggleBtn" class="btn-hero btn-go guard">▶ START METRO</button>
-          <button id="stopMetroBtn" class="btn-hero btn-stop guard">■ STOP METRO</button>
+          <button id="voiceCountBtn" class="btn-hero btn-live guard" title="นับเสียงเคาน์อิน 1-2-3-4 (ใช้ได้ทั้งหน้าเมโทรนอมและเพอคัสชัน)">🎙 COUNT-IN</button>
           <button id="metroBeat1Btn" class="btn-hero btn-arm guard" title="กดเพื่อดึงเมโทรนอมกลับจังหวะที่ 1 ทันทีโดยคงความเร็ว BPM เดิม">↺ BEAT 1</button>
           <button id="tapBtn" class="btn-hero guard">TAP</button>
         </div>
@@ -2018,7 +2038,6 @@
               <span id="tsLabel" style="display:none;">4/4</span>
             </div>
             <div style="display:flex;gap:5px;align-items:center;">
-              <button id="voiceCountBtn" class="btn-sm guard">COUNT-IN</button>
               <button id="accentBtn" class="btn-sm btn-on guard">ACCENT 1: ON</button>
             </div>
           </div>
@@ -2233,9 +2252,8 @@
 
       <!-- ===== Right Tab 2: PERCUSSION RHYTHM ===== -->
       <div id="view-percussion" class="subview">
-        <div class="row-2">
-          <button id="percPlayBtn" class="btn-hero btn-go guard">▶ PLAY PERC</button>
-          <button id="percStopBtn" class="btn-hero btn-stop guard">■ STOP PERC</button>
+        <div>
+          <button id="percPlayBtn" class="btn-hero btn-perc-toggle guard" style="width:100%;">🥁 ▶ PLAY PERC</button>
         </div>
         <div class="section">
           <div class="pad-tools">
@@ -2322,7 +2340,7 @@
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="driveSyncNowBtn" class="btn-sm btn-live guard">↻ SYNC NOW</button>
               <button type="button" id="driveCacheAllBtn" class="btn-sm btn-on guard" title="ดาวน์โหลดเพลงออฟไลน์อัตโนมัติเมื่อต่ออินเทอร์เน็ต">AUTO-CACHE: ON</button>
-              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v67)</button>
+              <button type="button" id="checkAppUpdateBtn" class="btn-sm guard" title="ตรวจสอบและโหลดแอปเวอร์ชันล่าสุด (ไม่ลบเพลงออฟไลน์และค่าที่ตั้งไว้)">🔄 อัปเดตแอป (v68)</button>
             </div>
           </div>
           <div class="dim-txt" style="font-size:0.68rem;">ซิงก์และโหลดเก็บออฟไลน์ให้อัตโนมัติทุกครั้งที่มีอินเทอร์เน็ต — กด "+ เลือกเพลงออฟไลน์" ที่หน้าแรกเพื่อหยิบใส่คิว</div>
@@ -5928,11 +5946,14 @@
     function updateVoiceCountButtonUI() {
       const btn = document.getElementById('voiceCountBtn');
       if (!btn) return;
-      const active = state.voiceCountState !== 'idle';
-      btn.classList.toggle('btn-on', active);
-      if (state.voiceCountState === 'armed') btn.textContent = 'COUNT ARMED';
-      else if (state.voiceCountState === 'counting') btn.textContent = 'COUNTING...';
-      else btn.textContent = 'COUNT-IN';
+      const isArmed = state.voiceCountState === 'armed';
+      const isCounting = state.voiceCountState === 'counting';
+      btn.classList.toggle('btn-arm', isArmed);
+      btn.classList.toggle('btn-on', isCounting);
+      btn.classList.toggle('btn-live', !isArmed && !isCounting);
+      if (isArmed) btn.textContent = '🎙 COUNT ARMED';
+      else if (isCounting) btn.textContent = '🎙 COUNTING...';
+      else btn.textContent = '🎙 COUNT-IN';
       updateNextCueButtonUI();
     }
 
@@ -7855,7 +7876,7 @@
     function updatePercPlayButtonUI() {
       const b = document.getElementById('percPlayBtn');
       if (!b) return;
-      b.textContent = state.percPlaying ? '● PERC PLAYING' : '▶ PLAY PERC';
+      b.textContent = state.percPlaying ? '🥁 ■ STOP PERC' : '🥁 ▶ PLAY PERC';
       b.classList.toggle('running', state.percPlaying);
     }
 
@@ -7878,7 +7899,10 @@
 
     document.getElementById('percPlayBtn').addEventListener('click', async () => {
       if (state.rightView !== 'percussion') return;
-      if (state.percPlaying) return;
+      if (state.percPlaying) {
+        setPercPlaying(false);
+        return;
+      }
       if (state.isDataPlaying) { notify('Data Track กำลังเล่น — เพอคัสชันเล่นพร้อมกันไม่ได้'); return; }
       if (!state.percEnabled) {
         state.percEnabled = true;
@@ -7919,7 +7943,7 @@
       setPercPlaying(true);
     });
 
-    document.getElementById('percStopBtn').addEventListener('click', () => setPercPlaying(false));
+    document.getElementById('percStopBtn')?.addEventListener('click', () => setPercPlaying(false));
 
     const percEnableBtn = document.getElementById('percEnableBtn');
     percEnableBtn.addEventListener('click', () => {
@@ -8118,13 +8142,17 @@
 
     function updateToggleButton() {
       const metroActive = state.isRunning && !state.isDataPlaying;
-      toggleBtn.textContent = metroActive ? '● METRO RUNNING' : '▶ START METRO';
+      toggleBtn.textContent = metroActive ? '■ STOP METRO' : '▶ START METRO';
       toggleBtn.classList.toggle('running', metroActive);
+      toggleBtn.classList.toggle('btn-stop', metroActive);
+      toggleBtn.classList.toggle('btn-go', !metroActive);
 
       const playDataBtnEl = document.getElementById('playDataBtn');
       if (playDataBtnEl) {
-        playDataBtnEl.textContent = state.isDataPlaying ? '● DATA PLAYING' : '▶ PLAY DATA';
+        playDataBtnEl.textContent = state.isDataPlaying ? '❚❚ PAUSE DATA' : '▶ PLAY DATA';
         playDataBtnEl.classList.toggle('running', state.isDataPlaying);
+        playDataBtnEl.classList.toggle('btn-stop', state.isDataPlaying);
+        playDataBtnEl.classList.toggle('btn-go', !state.isDataPlaying);
       }
     }
 
@@ -8266,10 +8294,19 @@
     });
 
     document.getElementById('playDataBtn').addEventListener('click', async () => {
-      if (!state.dataBuffer) return notify('Please load a track first.');
+      if (!state.dataBuffer) return notify('กรุณาโหลดเพลงดาต้าก่อนครับ');
       await initAudioGraph();
       if (audioCtx.state === 'suspended') await audioCtx.resume();
-      if (state.isDataPlaying) return;
+      // Single Play/Pause toggle (djay Pro style): tap while playing to pause in-place
+      if (state.isDataPlaying) {
+        const pausedElapsed = Math.max(0, getCurrentElapsedSec());
+        stopMasterClock();
+        state.seekOffsetSec = pausedElapsed;
+        updateDataProgressMeter();
+        updateToggleButton();
+        updateModeBadge();
+        return;
+      }
       await requestScreenWakeLock();
       if (state.autoHandoff && state.isRunning && !state.isDataPlaying) {
         state.exitToLiveNextBar = false;
@@ -8286,7 +8323,22 @@
       updateModeBadge();
     });
 
-    document.getElementById('stopDataBtn').addEventListener('click', () => {
+    // djay Pro CUE button: stop (if playing) and jump cleanly to Trim-In (มาร์คตัดหัวเพลง)
+    document.getElementById('cueTrimStartBtn')?.addEventListener('click', () => {
+      if (!state.dataBuffer) return notify('กรุณาโหลดเพลงดาต้าก่อนครับ');
+      if (state.isDataPlaying) {
+        stopMasterClock();
+      }
+      state.seekOffsetSec = 0;
+      state.currentBarNumber = 1;
+      updateDataProgressMeter();
+      updateBarIndicatorUI();
+      updateToggleButton();
+      updateModeBadge();
+      transitionStatusEl.textContent = `CUE → IN (${formatTime(state.trimStartSec || 0)})`;
+    });
+
+    document.getElementById('stopDataBtn')?.addEventListener('click', () => {
       stopMasterClock();
     });
 
@@ -8300,12 +8352,14 @@
           : 'DATA PLAYING';
         updateToggleButton();
         updateModeBadge();
-      } else if (!state.isRunning) {
+      } else if (state.isRunning) {
+        stopMasterClock();
+      } else {
         await startMasterClock();
       }
     });
 
-    document.getElementById('stopMetroBtn').addEventListener('click', () => {
+    document.getElementById('stopMetroBtn')?.addEventListener('click', () => {
       stopMasterClock();
     });
     bpmSlider.addEventListener('input', (e) => setBpm(Number(e.target.value), true));
