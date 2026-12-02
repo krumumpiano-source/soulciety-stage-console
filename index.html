@@ -3516,7 +3516,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.15.2</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.16.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4430,7 +4430,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.15.2</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.16.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4860,10 +4860,21 @@ OFF</button>
             <option value="2">2x DOUBLE</option>
           </select>
         </div>
-        <div class="perc-swing-wrap">
+        <div class="perc-swing-wrap" style="gap:6px;flex-wrap:wrap;">
           <span class="section-label">SWING</span>
-          <input id="percSwingSlider" class="guard" type="range" min="0" max="75" step="1" value="0" aria-label="Percussion Swing Amount" />
-          <span id="percSwingVal" class="dim-txt" style="min-width:30px;text-align:right;">0%</span>
+          <select id="percSwingBaseSelect" class="guard" aria-label="Swing Note Base" style="min-height:28px;padding:2px 18px 2px 6px;font-size:0.7rem;color:#38bdf8;">
+            <option value="16" selected>1/16 (Funk/Pop)</option>
+            <option value="8">1/8 (Shuffle/ลูกทุ่ง)</option>
+          </select>
+          <input id="percSwingSlider" class="guard" type="range" min="50" max="75" step="1" value="50" data-default="50" aria-label="Percussion Swing Feel (50% Straight - 67% Triplet)" style="width:92px;" />
+          <span id="percSwingVal" class="dim-txt" style="min-width:34px;text-align:right;font-weight:800;color:#f0a13a;">50%</span>
+          <button type="button" class="btn-sm" data-swing-preset="50" style="min-height:26px;padding:2px 6px;font-size:0.66rem;">ตรง</button>
+          <button type="button" class="btn-sm" data-swing-preset="57" style="min-height:26px;padding:2px 6px;font-size:0.66rem;">พริ้ว</button>
+          <button type="button" class="btn-sm" data-swing-preset="62" style="min-height:26px;padding:2px 6px;font-size:0.66rem;">ชัฟเฟิล</button>
+          <button type="button" class="btn-sm" data-swing-preset="67" style="min-height:26px;padding:2px 6px;font-size:0.66rem;">3พยางค์</button>
+          <span class="section-label" style="margin-left:4px;">HUMAN</span>
+          <input id="percEditorHumanSlider" class="guard" type="range" min="0" max="12" step="1" value="3" data-default="3" aria-label="Percussion Humanize ms" style="width:68px;" />
+          <span id="percEditorHumanVal" class="dim-txt" style="min-width:30px;text-align:right;font-size:0.68rem;">3ms</span>
         </div>
       </div>
 
@@ -4900,7 +4911,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.15.2</span>
+          <span id="updateModalVerBadge" class="tag data">v2.16.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4919,7 +4930,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.15.2';
+    const APP_VERSION = '2.16.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5643,7 +5654,8 @@ OFF</button>
       activeStepLength: 16,
       percGridMode: '16_4',
       percRate: 1.0,
-      percSwing: 0,
+      percSwing: 50,
+      percSwingBase: '16',
       percBars: 1,
       editingSeqBar: 0,
       activePresetKey: 'samcha',
@@ -5858,6 +5870,7 @@ OFF</button>
         percGridMode: state.percGridMode,
         percRate: state.percRate,
         percSwing: state.percSwing,
+        percSwingBase: state.percSwingBase,
         percBars: state.percBars,
         tempoMapEnabled: state.tempoMapEnabled,
         tempoMapCues: state.tempoMapCues,
@@ -7320,11 +7333,19 @@ OFF</button>
       // Lock percussion bar duration to the exact master metronome bar duration (works in 4/4, 3/4, 6/8, 12/8)
       const barDurSec = getQuarterNoteDurationSec() * state.beatsPerBar;
       const baseStepSec = (barDurSec / g.stepsPerBar) / rate;
-      // FL Studio-style Swing on even/odd step pairs (total pair duration stays 2 * baseStepSec)
-      const swingPct = Math.max(0, Math.min(75, Number(state.percSwing) || 0));
-      if (swingPct > 0 && g.stepsPerBeat % 2 === 0) {
-        const shift = (swingPct / 100) * 0.5;
-        return stepIdx % 2 === 0 ? baseStepSec * (1 + shift) : baseStepSec * (1 - shift);
+      // Authentic MPC/DAW Swing (50% = Straight, 66.7% = exact 2:1 Triplet, 75% = Heavy)
+      // Supports BOTH 1/16 Swing (Funk/Pop) and 1/8 Swing (Shuffle/Jazz/Luk Thung/Samcha) with ZERO bar drift!
+      const rawSwing = Number(state.percSwing);
+      const swingPct = Number.isFinite(rawSwing) ? (rawSwing < 50 ? 50 + (rawSwing / 75) * 25 : Math.max(50, Math.min(75, rawSwing))) : 50;
+      const swingAmt = (swingPct - 50) / 50; // 0.00 (50%) -> 0.333 (66.7% Triplet) -> 0.50 (75%)
+      if (swingAmt > 0.005 && g.stepsPerBeat % 2 === 0) {
+        if (state.percSwingBase === '8' && g.stepsPerBeat === 4) {
+          // 1/8-note swing on 16-step grid: stretch steps 0,1 (first half of beat) and compress steps 2,3 (swung & upbeat)
+          const posInBeat = ((stepIdx % 4) + 4) % 4;
+          return posInBeat < 2 ? baseStepSec * (1 + swingAmt) : baseStepSec * (1 - swingAmt);
+        }
+        // 1/16-note swing (or 1/8-note swing on 8-step grid): stretch even steps, compress odd steps
+        return stepIdx % 2 === 0 ? baseStepSec * (1 + swingAmt) : baseStepSec * (1 - swingAmt);
       }
       return baseStepSec;
     }
@@ -9086,11 +9107,22 @@ OFF</button>
       percussionInstruments.forEach((inst) => {
         const lvl = inst.steps[stepIdx] || 0;
         if (lvl > 0) {
-          // MPC-style humanize: random push/pull, soft hits lag slightly (never earlier than "now")
+          // Natural groove humanize: micro-timing pocket + subtle velocity variation on swung off-beats
           const hm = (state.percHumanMs || 0) / 1000;
           const off = hm ? (Math.random() * 2 - 1) * hm + (lvl === 1 ? hm * 0.35 : lvl === 3 ? -hm * 0.15 : 0) : 0;
           const t2 = audioCtx ? Math.max(audioCtx.currentTime + 0.002, time + off) : time;
-          triggerPercussionLayer(inst, lvl, t2);
+          let naturalVel = null;
+          if (hm > 0 || (state.percSwing || 50) > 52) {
+            const baseV = lvl === 1 ? 0.42 : (lvl === 2 ? 0.76 : 1.0);
+            const g = getActivePercGrid();
+            const isSwungOffbeat = (state.percSwingBase === '8' && g.stepsPerBeat === 4)
+              ? (stepIdx % 4 === 2 || stepIdx % 4 === 3)
+              : (stepIdx % 2 === 1);
+            const swingSoften = (isSwungOffbeat && lvl < 3 && (state.percSwing || 50) > 52) ? 0.90 : 1.0;
+            const jitter = hm > 0 ? (1 + (Math.random() * 2 - 1) * 0.06) : 1.0;
+            naturalVel = Math.max(0.18, Math.min(1.0, baseV * swingSoften * jitter));
+          }
+          triggerPercussionLayer(inst, lvl, t2, naturalVel);
         }
       });
       seqUiQueue.push({ time, stepIdx });
@@ -12038,12 +12070,14 @@ OFF</button>
       await saveSettingToDB('perc_preset_gains_v1', presetMixerGains);
     }
 
-    const DEFAULT_PERC_META = { percGridMode: '16_4', percRate: 1, percSwing: 0, percBars: 1 };
+    const DEFAULT_PERC_META = { percGridMode: '16_4', percRate: 1, percSwing: 50, percSwingBase: '16', percBars: 1 };
     function applyPercMeta(m) {
       const mm = Object.assign({}, DEFAULT_PERC_META, m || {});
       state.percGridMode = PERC_GRID_MODES[mm.percGridMode] ? mm.percGridMode : '16_4';
       state.percRate = typeof mm.percRate === 'number' ? mm.percRate : 1;
-      state.percSwing = typeof mm.percSwing === 'number' ? mm.percSwing : 0;
+      const rawSw = typeof mm.percSwing === 'number' ? mm.percSwing : 50;
+      state.percSwing = rawSw < 50 ? Math.round(50 + (rawSw / 75) * 25) : Math.max(50, Math.min(75, rawSw));
+      state.percSwingBase = (mm.percSwingBase === '8' || mm.percSwingBase === '16') ? mm.percSwingBase : '16';
       state.percBars = mm.percBars === 2 ? 2 : 1;
       state.activeStepLength = getPercTotalSteps();
       state.editingSeqBar = 0;
@@ -12065,6 +12099,7 @@ OFF</button>
         percGridMode: state.percGridMode,
         percRate: state.percRate,
         percSwing: state.percSwing,
+        percSwingBase: state.percSwingBase,
         percBars: state.percBars
       };
       await saveSettingToDB('perc_preset_meta_v1', presetGrooveMeta);
@@ -13794,8 +13829,18 @@ OFF</button>
     function syncPercGrooveControlsUI() {
       if (percGridModeSelect) percGridModeSelect.value = state.percGridMode || '16_4';
       if (percRateSelect) percRateSelect.value = String(state.percRate || 1);
-      if (percSwingSlider) percSwingSlider.value = String(state.percSwing || 0);
-      if (percSwingVal) percSwingVal.textContent = `${Math.round(state.percSwing || 0)}%`;
+      const swDisplay = Math.max(50, Math.min(75, Math.round(state.percSwing || 50)));
+      if (percSwingSlider) percSwingSlider.value = String(swDisplay);
+      if (percSwingVal) percSwingVal.textContent = `${swDisplay}%`;
+      const swBaseSel = document.getElementById('percSwingBaseSelect');
+      if (swBaseSel) swBaseSel.value = state.percSwingBase || '16';
+      const edHumSl = document.getElementById('percEditorHumanSlider');
+      const edHumVl = document.getElementById('percEditorHumanVal');
+      if (edHumSl) edHumSl.value = String(state.percHumanMs || 0);
+      if (edHumVl) edHumVl.textContent = `${state.percHumanMs || 0}ms`;
+      document.querySelectorAll('[data-swing-preset]').forEach((b) => {
+        b.classList.toggle('btn-on', Math.abs(Number(b.dataset.swingPreset) - swDisplay) <= 1);
+      });
       state.activeStepLength = getPercTotalSteps();
     }
 
@@ -13818,10 +13863,37 @@ OFF</button>
 
     if (percSwingSlider) {
       percSwingSlider.addEventListener('input', (e) => {
-        state.percSwing = Math.max(0, Math.min(75, Number(e.target.value) || 0));
-        if (percSwingVal) percSwingVal.textContent = `${Math.round(state.percSwing)}%`;
+        state.percSwing = Math.max(50, Math.min(75, Number(e.target.value) || 50));
+        syncPercGrooveControlsUI();
       });
       percSwingSlider.addEventListener('change', () => persistConsolePreferences());
+    }
+    const percSwingBaseSelectEl = document.getElementById('percSwingBaseSelect');
+    if (percSwingBaseSelectEl) {
+      percSwingBaseSelectEl.addEventListener('change', (e) => {
+        state.percSwingBase = e.target.value === '8' ? '8' : '16';
+        syncPercGrooveControlsUI();
+        persistConsolePreferences();
+      });
+    }
+    document.querySelectorAll('[data-swing-preset]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.percSwing = Math.max(50, Math.min(75, Number(b.dataset.swingPreset) || 50));
+        syncPercGrooveControlsUI();
+        persistConsolePreferences();
+      });
+    });
+    const percEditorHumanSliderEl = document.getElementById('percEditorHumanSlider');
+    if (percEditorHumanSliderEl) {
+      percEditorHumanSliderEl.addEventListener('input', (e) => {
+        state.percHumanMs = Math.max(0, Math.min(12, Number(e.target.value) || 0));
+        const hs = document.getElementById('percHumanSlider');
+        const hv = document.getElementById('percHumanVal');
+        if (hs) hs.value = String(state.percHumanMs);
+        if (hv) hv.textContent = `${state.percHumanMs} ms`;
+        syncPercGrooveControlsUI();
+        try { localStorage.setItem('soulciety_perc_human_ms', String(state.percHumanMs)); } catch (_) {}
+      });
     }
 
     (async function bootApp() {
@@ -13874,7 +13946,10 @@ OFF</button>
         if (typeof prefs.autoMutePercOnData === 'boolean') state.autoMutePercOnData = prefs.autoMutePercOnData;
         if (typeof prefs.percGridMode === 'string' && PERC_GRID_MODES[prefs.percGridMode]) state.percGridMode = prefs.percGridMode;
         if (typeof prefs.percRate === 'number' && prefs.percRate >= 0.5 && prefs.percRate <= 2) state.percRate = prefs.percRate;
-        if (typeof prefs.percSwing === 'number') state.percSwing = Math.max(0, Math.min(75, prefs.percSwing));
+        if (typeof prefs.percSwing === 'number') {
+        state.percSwing = prefs.percSwing < 50 ? Math.round(50 + (prefs.percSwing / 75) * 25) : Math.max(50, Math.min(75, prefs.percSwing));
+      }
+      if (prefs.percSwingBase === '8' || prefs.percSwingBase === '16') state.percSwingBase = prefs.percSwingBase;
         if (prefs.percBars === 1 || prefs.percBars === 2) state.percBars = prefs.percBars;
         else if (prefs.activeStepLength === 32) state.percBars = 2;
         state.activeStepLength = getPercTotalSteps();
