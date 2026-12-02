@@ -3004,23 +3004,100 @@
       font-weight: 900;
     }
 
-    /* ===== EXPRESSION SETTINGS MODAL (HOLD RIT. / ACCEL.) ===== */
+    /* ===== EXPRESSION CURVE GRAPH MODAL (HOLD RIT. / ACCEL.) ===== */
     #exprSettingsBackdrop .trim-modal {
-      width: min(560px, 94vw);
-      max-height: 90dvh;
+      width: min(640px, 95vw);
+      max-height: 92dvh;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: 10px;
       padding: 14px;
     }
-    .expr-preset-row {
+    .expr-mode-tabs {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: 1fr 1fr;
       gap: 6px;
     }
-    .expr-preset-row button {
-      min-height: 34px;
+    .expr-mode-tabs button {
+      min-height: 38px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 800;
+      border-radius: 8px;
+      border: 1px solid #2e3b4e;
+      background: #131822;
+      color: #94a3b8;
+    }
+    .expr-mode-tabs button.active-rit {
+      background: linear-gradient(180deg, rgba(240, 161, 58, 0.28) 0%, rgba(180, 83, 9, 0.34) 100%);
+      border-color: #f0a13a;
+      color: #fef3c7;
+      box-shadow: 0 0 12px rgba(240, 161, 58, 0.24);
+    }
+    .expr-mode-tabs button.active-accel {
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.28) 0%, rgba(14, 116, 144, 0.34) 100%);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.24);
+    }
+    .expr-graph-wrap {
+      position: relative;
+      width: 100%;
+      height: 210px;
+      background: #070a0f;
+      border: 1px solid #2a3547;
+      border-radius: 10px;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #exprCurveCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+    #exprCurveCanvas:active { cursor: grabbing; }
+    .expr-presets-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+    }
+    @media (max-width: 580px) {
+      .expr-presets-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .expr-presets-grid button {
+      min-height: 38px;
+      padding: 4px 6px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      line-height: 1.15;
+      border-radius: 7px;
+      border: 1px solid #2e3b4e;
+      background: #141a24;
+      color: #cbd5e1;
+    }
+    .expr-presets-grid button.active-preset {
+      border-color: #f0a13a;
+      background: rgba(240, 161, 58, 0.22);
+      color: #fef3c7;
+    }
+    #exprSettingsBackdrop.mode-accel .expr-presets-grid button.active-preset {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.22);
+      color: #e0f2fe;
+    }
+    .expr-bars-strip {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    .expr-bars-strip button {
+      min-height: 32px;
+      font-family: var(--font-mono);
       font-size: 0.74rem;
       font-weight: 800;
     }
@@ -3434,7 +3511,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.13.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.14.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4347,7 +4424,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.13.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.14.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4520,61 +4597,53 @@ OFF</button>
     </div>
   </div>
 
-  <!-- ==================== EXPRESSION SETTINGS MODAL (HOLD RIT. / ACCEL.) ==================== -->
-  <div id="exprSettingsBackdrop" class="trim-modal-backdrop" style="z-index:calc(var(--z-modal) + 7);" role="dialog" aria-modal="true" aria-label="Expression Ritardando and Accelerando Settings">
+  <!-- ==================== EXPRESSION CURVE GRAPH MODAL (HOLD RIT. / ACCEL.) ==================== -->
+  <div id="exprSettingsBackdrop" class="trim-modal-backdrop" style="z-index:calc(var(--z-modal) + 7);" role="dialog" aria-modal="true" aria-label="Expression Curve Editor">
     <div class="trim-modal">
       <div class="trim-modal-head">
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span class="pane-title" style="color:#f0a13a;">🎛 ตั้งค่า EXPRESSION (RIT. / ACCEL.)</span>
-        </div>
-        <button type="button" id="exprSettingsCloseBtn" class="btn-sm btn-on">✓ เสร็จสิ้น</button>
+        <span class="pane-title" style="color:#f0a13a;">📈 EXPRESSION CURVE EDITOR</span>
+        <button type="button" id="exprSettingsCloseBtn" class="btn-sm btn-on">✓ บันทึก &amp; ปิด</button>
       </div>
 
-      <div class="pad-ed-card" style="border-color:rgba(240,161,58,0.45);">
+      <div class="expr-mode-tabs">
+        <button type="button" id="exprTabRitBtn" class="active-rit">🐢 RITARDANDO (ยืดจบ)</button>
+        <button type="button" id="exprTabAccelBtn">🐇 ACCELERANDO (เร่งจังหวะ)</button>
+      </div>
+
+      <div class="pad-ed-card" style="gap:8px;">
         <div class="pad-ed-row">
-          <span class="pad-ed-label" style="color:#f0a13a;">🐢 RITARDANDO (RIT.) — ยืดจบเพลง</span>
-          <span id="exprRitDropVal" class="pad-ed-val">1 ห้อง (1 BAR)</span>
+          <span id="exprGraphHint" class="pad-ed-label">ลากจุดกลาง = ดัดความโค้ง (KNEE) · ลากจุดขวา = ความเร็วเป้าหมาย</span>
+          <span id="exprGraphSummary" class="pad-ed-val">1 BAR · 120 → 66 BPM</span>
         </div>
-        <div class="expr-preset-row">
-          <button type="button" class="btn-sm" data-rit-bars="1">1 ห้อง (1 BAR)</button>
-          <button type="button" class="btn-sm" data-rit-bars="1.5">1.5 ห้อง</button>
-          <button type="button" class="btn-sm" data-rit-bars="2">2 ห้อง (2 BARS)</button>
+        <div class="expr-graph-wrap">
+          <canvas id="exprCurveCanvas"></canvas>
         </div>
-        <input id="exprRitDropSlider" type="range" min="0.5" max="2.5" step="0.5" value="1" data-default="1" />
+        <div class="pad-ed-row">
+          <span class="pad-ed-label">ความยาว (BARS)</span>
+          <div id="exprBarsStrip" class="expr-bars-strip" style="flex:1;max-width:340px;">
+            <button type="button" class="btn-sm" data-expr-bars="0.5">0.5B</button>
+            <button type="button" class="btn-sm" data-expr-bars="1">1B</button>
+            <button type="button" class="btn-sm" data-expr-bars="1.5">1.5B</button>
+            <button type="button" class="btn-sm" data-expr-bars="2">2B</button>
+            <button type="button" class="btn-sm" data-expr-bars="3">3B</button>
+          </div>
+        </div>
+      </div>
 
-        <div class="pad-ed-row" style="margin-top:4px;">
-          <span class="pad-ed-label">ความลึกการยืด (END TEMPO %)</span>
-          <span id="exprRitMinVal" class="pad-ed-val">55% ของความเร็วเดิม</span>
-        </div>
-        <input id="exprRitMinSlider" type="range" min="35" max="80" step="5" value="55" data-default="55" />
+      <div class="pad-ed-card" style="gap:6px;">
+        <span class="pad-ed-label">⚡ รูปแบบสำเร็จรูป (PRESETS)</span>
+        <div id="exprPresetsGrid" class="expr-presets-grid"></div>
+      </div>
 
-        <div class="pad-ed-row" style="margin-top:6px;padding-top:6px;border-top:1px solid #263140;">
+      <div id="exprRitAutoSubBox" class="pad-ed-card" style="gap:6px;">
+        <div class="pad-ed-row">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.78rem;color:#e2e8f0;font-weight:700;">
             <input id="exprRitAutoSubChk" type="checkbox" checked style="width:18px;height:18px;" />
-            <span>เปิดซับดิวิชั่น 1/8 อัตโนมัติเมื่อต่ำกว่า</span>
+            <span>เปิดซับดิวิชั่น 1/8 อัตโนมัติเมื่อความเร็วต่ำกว่า</span>
           </label>
           <span id="exprRitAutoSubVal" class="pad-ed-val" style="color:#38bdf8;">65 BPM</span>
         </div>
         <input id="exprRitAutoSubSlider" type="range" min="40" max="100" step="1" value="65" data-default="65" />
-      </div>
-
-      <div class="pad-ed-card" style="border-color:rgba(56,189,248,0.45);">
-        <div class="pad-ed-row">
-          <span class="pad-ed-label" style="color:#38bdf8;">🐇 ACCELERANDO (ACCEL.) — การเร่งความเร็ว</span>
-          <span id="exprAccelStepVal" class="pad-ed-val" style="color:#38bdf8;">6% / จังหวะ</span>
-        </div>
-        <div class="expr-preset-row">
-          <button type="button" class="btn-sm" data-accel-preset="4">ค่อยๆ เร่ง (4%)</button>
-          <button type="button" class="btn-sm" data-accel-preset="6">ปกติ (6%)</button>
-          <button type="button" class="btn-sm" data-accel-preset="12">เร่งเร็ว (12%)</button>
-        </div>
-        <input id="exprAccelStepSlider" type="range" min="2" max="20" step="1" value="6" data-default="6" />
-
-        <div class="pad-ed-row" style="margin-top:4px;">
-          <span class="pad-ed-label">ความเร็วสูงสุด (MAX CEILING)</span>
-          <span id="exprAccelMaxVal" class="pad-ed-val" style="color:#38bdf8;">240 BPM</span>
-        </div>
-        <input id="exprAccelMaxSlider" type="range" min="140" max="280" step="5" value="240" data-default="240" />
       </div>
     </div>
   </div>
@@ -4826,7 +4895,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.13.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.14.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4845,7 +4914,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.13.0';
+    const APP_VERSION = '2.14.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5578,6 +5647,7 @@ OFF</button>
       pendingATempoBpm: null,
       ritardBars: 1,
       ritardEndPct: 55,
+      ritardCurveExp: 1.35,
       ritardStartBpm: 120,
       ritardTotalBeats: 4,
       ritardBeatProgress: 0,
@@ -5586,8 +5656,12 @@ OFF</button>
       ritardSavedSubPattern: null,
       ritardAutoStopScheduled: false,
       ritardAutoStopTimer: null,
-      accelStepPct: 6,
-      accelMaxBpm: 240,
+      accelBars: 1.5,
+      accelEndPct: 125,
+      accelCurveExp: 1.25,
+      accelStartBpm: 120,
+      accelTotalBeats: 6,
+      accelBeatProgress: 0,
       beatsPerBar: 4,
       beatUnit: 4,
       pendingOneBarCut: null,
@@ -5791,10 +5865,12 @@ OFF</button>
         percBank: state.percBank,
         ritardBars: state.ritardBars,
         ritardEndPct: state.ritardEndPct,
+        ritardCurveExp: state.ritardCurveExp,
         ritardAutoSubEnabled: state.ritardAutoSubEnabled,
         ritardAutoSubBpm: state.ritardAutoSubBpm,
-        accelStepPct: state.accelStepPct,
-        accelMaxBpm: state.accelMaxBpm,
+        accelBars: state.accelBars,
+        accelEndPct: state.accelEndPct,
+        accelCurveExp: state.accelCurveExp,
         activePresetKey: state.activePresetKey,
         driveAutoSync: typeof driveState !== 'undefined' ? driveState.autoCacheEnabled : true,
         driveFolderUrl: typeof driveState !== 'undefined' ? (driveState.folderUrl || '') : '',
@@ -9143,11 +9219,12 @@ OFF</button>
               break;
             }
 
-            // Smooth musical ease-in deceleration curve across exactly totalBeats (1–2 bars)
+            // Smooth musical curve deceleration across totalBeats using user-shaped curveExp
             const tNorm = Math.min(1, state.ritardBeatProgress / totalBeats);
-            const eased = Math.pow(tNorm, 1.35);
+            const expVal = Math.max(0.4, Math.min(2.6, Number(state.ritardCurveExp) || 1.35));
+            const eased = Math.pow(tNorm, expVal);
             const startBpm = Math.max(40, Number(state.ritardStartBpm) || state.baseAnchorBpm || state.bpm);
-            const endFactor = Math.max(0.35, Math.min(0.80, (Number(state.ritardEndPct) || 55) / 100));
+            const endFactor = Math.max(0.35, Math.min(0.85, (Number(state.ritardEndPct) || 55) / 100));
             const targetEndBpm = Math.max(35, Math.round(startBpm * endFactor));
             const nextBpm = Math.max(35, Math.round(startBpm - (startBpm - targetEndBpm) * eased));
             setBpm(nextBpm, false, true);
@@ -9158,10 +9235,22 @@ OFF</button>
               state.pendingSubdivisionPattern = 'eighth';
             }
           } else if (state.expressionMode === 'accel') {
-            const pct = Math.max(0.02, Math.min(0.20, (Number(state.accelStepPct) || 6) / 100));
-            const maxCeil = Math.max(140, Math.min(280, Number(state.accelMaxBpm) || 240));
-            const accelStep = Math.max(2, Math.round(state.bpm * pct));
-            setBpm(Math.min(maxCeil, state.bpm + accelStep), false, true);
+            const totalBeats = Math.max(2, Number(state.accelTotalBeats) || 6);
+            state.accelBeatProgress = (state.accelBeatProgress || 0) + 1;
+            const tNorm = Math.min(1, state.accelBeatProgress / totalBeats);
+            const expVal = Math.max(0.4, Math.min(2.6, Number(state.accelCurveExp) || 1.25));
+            const eased = Math.pow(tNorm, expVal);
+            const startBpm = Math.max(30, Number(state.accelStartBpm) || state.baseAnchorBpm || state.bpm);
+            const endFactor = Math.max(1.10, Math.min(1.80, (Number(state.accelEndPct) || 125) / 100));
+            const targetEndBpm = Math.min(280, Math.round(startBpm * endFactor));
+            const nextBpm = Math.min(280, Math.round(startBpm + (targetEndBpm - startBpm) * eased));
+            setBpm(nextBpm, false, true);
+            if (state.accelBeatProgress >= totalBeats) {
+              // Arrived cleanly at target accelerated tempo — lock steady at target BPM
+              state.expressionMode = 'none';
+              refreshExpressionButtonsUI();
+              transitionStatusEl.textContent = `ACCEL. DONE → ${state.bpm} BPM`;
+            }
           }
         }
 
@@ -9356,28 +9445,263 @@ OFF</button>
       }
     }
 
-    function formatRitBarsLabel(bars) {
-      return `${bars} ห้อง (${bars === 1 ? '1 BAR' : bars + ' BARS'})`;
+    const EXPR_CURVE_PRESETS = {
+      ritard: [
+        { id: 'pop1',    label: 'จบป๊อป\n1 ห้อง',      bars: 1,   endPct: 55, exp: 1.35 },
+        { id: 'rock05',  label: 'เบรคร็อก\n0.5 ห้อง',   bars: 0.5, endPct: 60, exp: 1.10 },
+        { id: 'ballad2', label: 'บัลลาด\n2 ห้อง',      bars: 2,   endPct: 45, exp: 1.65 },
+        { id: 'deep15',  label: 'ยืดท้ายลึก\n1.5 ห้อง', bars: 1.5, endPct: 40, exp: 2.15 },
+        { id: 'lin2',    label: 'เส้นตรง\n2 ห้อง',      bars: 2,   endPct: 55, exp: 1.00 }
+      ],
+      accel: [
+        { id: 'hook1',   label: 'เข้าฮุค\n1 ห้อง',      bars: 1,   endPct: 120, exp: 1.20 },
+        { id: 'dance2',  label: 'รำวง/โจ๊ะ\n2 ห้อง',    bars: 2,   endPct: 135, exp: 1.00 },
+        { id: 'surge1',  label: 'พุ่งท้าย\n1 ห้อง',      bars: 1,   endPct: 130, exp: 2.00 },
+        { id: 'climax3', label: 'เร่งยาว\n3 ห้อง',       bars: 3,   endPct: 145, exp: 1.35 },
+        { id: 'gentle2', label: 'เร่งเบาๆ\n2 ห้อง',      bars: 2,   endPct: 115, exp: 0.80 }
+      ]
+    };
+
+    let exprEditorTab = 'ritard'; // 'ritard' | 'accel'
+    let exprCurveDragHandle = null; // 'knee' | 'end' | null
+
+    function getExprCurveParams() {
+      if (exprEditorTab === 'ritard') {
+        return { bars: state.ritardBars, endPct: state.ritardEndPct, exp: state.ritardCurveExp };
+      }
+      return { bars: state.accelBars, endPct: state.accelEndPct, exp: state.accelCurveExp };
     }
 
-    function openExprSettingsModal() {
+    function drawExprCurveGraph() {
+      const canvas = document.getElementById('exprCurveCanvas');
+      if (!canvas) return;
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      const w = Math.max(260, canvas.clientWidth || 540);
+      const h = Math.max(160, canvas.clientHeight || 210);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const isRit = exprEditorTab === 'ritard';
+      const accent = isRit ? '#f0a13a' : '#38bdf8';
+      const accentFill = isRit ? 'rgba(240, 161, 58, 0.16)' : 'rgba(56, 189, 248, 0.16)';
+      const { bars, endPct, exp } = getExprCurveParams();
+      const baseBpm = Math.max(40, Math.round(state.baseAnchorBpm || state.bpm || 120));
+      const targetBpm = isRit
+        ? Math.max(35, Math.round(baseBpm * (endPct / 100)))
+        : Math.min(280, Math.round(baseBpm * (endPct / 100)));
+
+      // Plot area padding
+      const padL = 44, padR = 20, padT = 18, padB = 26;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const minY = isRit ? Math.max(25, Math.min(35, targetBpm - 10)) : Math.max(30, baseBpm - 10);
+      const maxY = isRit ? baseBpm + 10 : Math.min(290, Math.max(targetBpm + 15, Math.round(baseBpm * 1.85)));
+
+      const bpmToY = (b) => padT + plotH * (1 - (b - minY) / Math.max(1, maxY - minY));
+      const tToX = (t) => padL + plotW * t;
+
+      // Dark studio grid background
+      ctx.fillStyle = '#070a0f';
+      ctx.fillRect(0, 0, w, h);
+
+      // Horizontal BPM gridlines
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'right';
+      const yTicks = 4;
+      for (let i = 0; i <= yTicks; i++) {
+        const ratio = i / yTicks;
+        const bVal = Math.round(minY + (maxY - minY) * (1 - ratio));
+        const y = padT + plotH * ratio;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.fillText(String(bVal), padL - 6, y + 3);
+      }
+
+      // Vertical beat gridlines
+      const totalBeats = Math.max(2, Math.round(bars * (state.beatsPerBar || 4)));
+      ctx.textAlign = 'center';
+      for (let b = 0; b <= totalBeats; b++) {
+        const x = tToX(b / totalBeats);
+        const isBarLine = (b % (state.beatsPerBar || 4)) === 0;
+        ctx.strokeStyle = isBarLine ? 'rgba(148, 163, 184, 0.28)' : 'rgba(148, 163, 184, 0.1)';
+        ctx.lineWidth = isBarLine ? 1.2 : 1;
+        ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
+        if (b === 0 || b === totalBeats || isBarLine || totalBeats <= 6) {
+          ctx.fillStyle = b === totalBeats ? accent : '#64748b';
+          ctx.fillText(b === 0 ? 'START' : (b === totalBeats ? 'END' : `B${b}`), x, h - 8);
+        }
+      }
+
+      // Auto 1/8 Sub threshold line on RIT. tab
+      if (isRit && state.ritardAutoSubEnabled !== false) {
+        const subY = bpmToY(state.ritardAutoSubBpm || 65);
+        if (subY >= padT && subY <= padT + plotH) {
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(padL, subY); ctx.lineTo(w - padR, subY); ctx.stroke();
+          ctx.fillStyle = '#38bdf8';
+          ctx.textAlign = 'left';
+          ctx.fillText(`AUTO 1/8 (< ${state.ritardAutoSubBpm} BPM)`, padL + 6, subY - 5);
+          ctx.restore();
+        }
+      }
+
+      // Linear reference diagonal (like compressor 1:1 line)
+      ctx.save();
+      ctx.setLineDash([3, 4]);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(tToX(0), bpmToY(baseBpm));
+      ctx.lineTo(tToX(1), bpmToY(targetBpm));
+      ctx.stroke();
+      ctx.restore();
+
+      const evalBpm = (t) => {
+        const e = Math.pow(Math.max(0, Math.min(1, t)), exp);
+        return isRit
+          ? baseBpm - (baseBpm - targetBpm) * e
+          : baseBpm + (targetBpm - baseBpm) * e;
+      };
+
+      // Shaded fill under curve
+      ctx.beginPath();
+      ctx.moveTo(tToX(0), padT + plotH);
+      for (let i = 0; i <= 60; i++) {
+        const t = i / 60;
+        ctx.lineTo(tToX(t), bpmToY(evalBpm(t)));
+      }
+      ctx.lineTo(tToX(1), padT + plotH);
+      ctx.closePath();
+      ctx.fillStyle = accentFill;
+      ctx.fill();
+
+      // Main glowing curve line
+      ctx.beginPath();
+      for (let i = 0; i <= 60; i++) {
+        const t = i / 60;
+        const x = tToX(t);
+        const y = bpmToY(evalBpm(t));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Beat step dots along the curve
+      for (let b = 0; b <= totalBeats; b++) {
+        const t = b / totalBeats;
+        const x = tToX(t);
+        const y = bpmToY(evalBpm(t));
+        ctx.beginPath();
+        ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Draggable Handle 1: KNEE (t = 0.5)
+      const kneeX = tToX(0.5);
+      const kneeY = bpmToY(evalBpm(0.5));
+      ctx.beginPath();
+      ctx.arc(kneeX, kneeY, 10, 0, Math.PI * 2);
+      ctx.fillStyle = exprCurveDragHandle === 'knee' ? '#ffffff' : accent;
+      ctx.fill();
+      ctx.strokeStyle = '#0b0f16';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.textAlign = 'center';
+      ctx.fillText('KNEE', kneeX, kneeY - 14);
+
+      // Draggable Handle 2: END TARGET (t = 1.0)
+      const endX = tToX(1);
+      const endY = bpmToY(targetBpm);
+      ctx.beginPath();
+      ctx.arc(endX, endY, 10, 0, Math.PI * 2);
+      ctx.fillStyle = exprCurveDragHandle === 'end' ? '#ffffff' : '#22c55e';
+      ctx.fill();
+      ctx.strokeStyle = '#0b0f16';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#4ade80';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${targetBpm} BPM`, endX - 14, endY + 4);
+
+      ctx.restore();
+
+      const sumEl = document.getElementById('exprGraphSummary');
+      if (sumEl) {
+        sumEl.textContent = `${bars} BAR · ${baseBpm} → ${targetBpm} BPM`;
+        sumEl.style.color = accent;
+      }
+    }
+
+    function renderExprCurveEditorUI() {
       const bd = document.getElementById('exprSettingsBackdrop');
-      if (!bd) return;
-      document.getElementById('exprRitDropSlider').value = state.ritardBars;
-      document.getElementById('exprRitDropVal').textContent = formatRitBarsLabel(state.ritardBars);
-      document.getElementById('exprRitMinSlider').value = state.ritardEndPct;
-      document.getElementById('exprRitMinVal').textContent = `${state.ritardEndPct}% ของความเร็วเดิม`;
+      const isRit = exprEditorTab === 'ritard';
+      if (bd) bd.classList.toggle('mode-accel', !isRit);
+      document.getElementById('exprTabRitBtn').className = isRit ? 'active-rit' : '';
+      document.getElementById('exprTabAccelBtn').className = !isRit ? 'active-accel' : '';
+      document.getElementById('exprRitAutoSubBox').style.display = isRit ? '' : 'none';
+
+      const { bars, endPct, exp } = getExprCurveParams();
+      document.querySelectorAll('#exprBarsStrip [data-expr-bars]').forEach((b) => {
+        b.classList.toggle('btn-on', Number(b.dataset.exprBars) === bars);
+      });
+
+      const grid = document.getElementById('exprPresetsGrid');
+      const list = EXPR_CURVE_PRESETS[exprEditorTab] || [];
+      grid.innerHTML = '';
+      list.forEach((p) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.style.whiteSpace = 'pre-line';
+        btn.textContent = p.label;
+        const isMatch = p.bars === bars && p.endPct === endPct && Math.abs(p.exp - exp) < 0.08;
+        if (isMatch) btn.classList.add('active-preset');
+        btn.addEventListener('click', () => {
+          if (isRit) {
+            state.ritardBars = p.bars;
+            state.ritardEndPct = p.endPct;
+            state.ritardCurveExp = p.exp;
+          } else {
+            state.accelBars = p.bars;
+            state.accelEndPct = p.endPct;
+            state.accelCurveExp = p.exp;
+          }
+          renderExprCurveEditorUI();
+          persistConsolePreferences();
+        });
+        grid.appendChild(btn);
+      });
+
       document.getElementById('exprRitAutoSubChk').checked = state.ritardAutoSubEnabled !== false;
       document.getElementById('exprRitAutoSubSlider').value = state.ritardAutoSubBpm;
       document.getElementById('exprRitAutoSubVal').textContent = `${state.ritardAutoSubBpm} BPM`;
-      document.getElementById('exprAccelStepSlider').value = state.accelStepPct;
-      document.getElementById('exprAccelStepVal').textContent = `${state.accelStepPct}% / จังหวะ`;
-      document.getElementById('exprAccelMaxSlider').value = state.accelMaxBpm;
-      document.getElementById('exprAccelMaxVal').textContent = `${state.accelMaxBpm} BPM`;
-      bd.classList.add('open');
+
+      requestAnimationFrame(drawExprCurveGraph);
     }
 
-    function bindLongPressForExprBtn(btn) {
+    function openExprSettingsModal(tabMode = 'ritard') {
+      exprEditorTab = tabMode === 'accel' ? 'accel' : 'ritard';
+      const bd = document.getElementById('exprSettingsBackdrop');
+      if (bd) bd.classList.add('open');
+      renderExprCurveEditorUI();
+    }
+
+    function bindLongPressForExprBtn(btn, tabMode) {
       let timer = null;
       let startX = 0;
       let startY = 0;
@@ -9389,7 +9713,7 @@ OFF</button>
         clearTimeout(timer);
         timer = setTimeout(() => {
           didHold = true;
-          openExprSettingsModal();
+          openExprSettingsModal(tabMode);
         }, 480);
       });
       btn.addEventListener('pointermove', (e) => {
@@ -9410,8 +9734,21 @@ OFF</button>
         }
       }, true);
     }
-    bindLongPressForExprBtn(ritardBtn);
-    bindLongPressForExprBtn(accelBtn);
+    bindLongPressForExprBtn(ritardBtn, 'ritard');
+    bindLongPressForExprBtn(accelBtn, 'accel');
+
+    document.getElementById('exprTabRitBtn').addEventListener('click', () => { exprEditorTab = 'ritard'; renderExprCurveEditorUI(); });
+    document.getElementById('exprTabAccelBtn').addEventListener('click', () => { exprEditorTab = 'accel'; renderExprCurveEditorUI(); });
+
+    document.querySelectorAll('#exprBarsStrip [data-expr-bars]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const val = Number(b.dataset.exprBars) || 1;
+        if (exprEditorTab === 'ritard') state.ritardBars = val;
+        else state.accelBars = val;
+        renderExprCurveEditorUI();
+        persistConsolePreferences();
+      });
+    });
 
     document.getElementById('exprSettingsCloseBtn').addEventListener('click', () => {
       document.getElementById('exprSettingsBackdrop').classList.remove('open');
@@ -9423,46 +9760,68 @@ OFF</button>
         persistConsolePreferences();
       }
     });
-    document.getElementById('exprRitDropSlider').addEventListener('input', (e) => {
-      state.ritardBars = Number(e.target.value) || 1;
-      document.getElementById('exprRitDropVal').textContent = formatRitBarsLabel(state.ritardBars);
-    });
-    document.getElementById('exprRitMinSlider').addEventListener('input', (e) => {
-      state.ritardEndPct = Number(e.target.value) || 55;
-      document.getElementById('exprRitMinVal').textContent = `${state.ritardEndPct}% ของความเร็วเดิม`;
-    });
     document.getElementById('exprRitAutoSubChk').addEventListener('change', (e) => {
       state.ritardAutoSubEnabled = e.target.checked;
+      drawExprCurveGraph();
       persistConsolePreferences();
     });
     document.getElementById('exprRitAutoSubSlider').addEventListener('input', (e) => {
       state.ritardAutoSubBpm = Number(e.target.value) || 65;
       document.getElementById('exprRitAutoSubVal').textContent = `${state.ritardAutoSubBpm} BPM`;
+      drawExprCurveGraph();
     });
-    document.getElementById('exprAccelStepSlider').addEventListener('input', (e) => {
-      state.accelStepPct = Number(e.target.value) || 6;
-      document.getElementById('exprAccelStepVal').textContent = `${state.accelStepPct}% / จังหวะ`;
+
+    // Interactive touch/mouse dragging on #exprCurveCanvas (Knee handle + End Target handle)
+    const exprCurveCanvas = document.getElementById('exprCurveCanvas');
+    const applyExprCurvePointer = (clientX, clientY) => {
+      if (!exprCurveDragHandle) return;
+      const rect = exprCurveCanvas.getBoundingClientRect();
+      const padL = 44, padR = 20, padT = 18, padB = 26;
+      const plotH = Math.max(40, rect.height - padT - padB);
+      const normY = Math.max(0, Math.min(1, (clientY - rect.top - padT) / plotH)); // 0 = top, 1 = bottom
+      const isRit = exprEditorTab === 'ritard';
+      const baseBpm = Math.max(40, Math.round(state.baseAnchorBpm || state.bpm || 120));
+
+      if (exprCurveDragHandle === 'end') {
+        if (isRit) {
+          // Top = 85% (gentle), Bottom = 35% (deep)
+          state.ritardEndPct = Math.round((85 - normY * 50) / 5) * 5;
+          state.ritardEndPct = Math.max(35, Math.min(85, state.ritardEndPct));
+        } else {
+          // Bottom = 110% (gentle), Top = 180% (fast)
+          state.accelEndPct = Math.round((180 - normY * 70) / 5) * 5;
+          state.accelEndPct = Math.max(110, Math.min(180, state.accelEndPct));
+        }
+      } else if (exprCurveDragHandle === 'knee') {
+        // Dragging knee up/down bends curve exponent smoothly between 0.45 and 2.5
+        const ratio = isRit ? (1 - normY) : normY;
+        const exp = Number((0.45 + ratio * 2.05).toFixed(2));
+        if (isRit) state.ritardCurveExp = Math.max(0.45, Math.min(2.5, exp));
+        else state.accelCurveExp = Math.max(0.45, Math.min(2.5, exp));
+      }
+      renderExprCurveEditorUI();
+    };
+    exprCurveCanvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      try { exprCurveCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      const rect = exprCurveCanvas.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+      exprCurveDragHandle = relX > 0.72 ? 'end' : 'knee';
+      applyExprCurvePointer(e.clientX, e.clientY);
     });
-    document.getElementById('exprAccelMaxSlider').addEventListener('input', (e) => {
-      state.accelMaxBpm = Number(e.target.value) || 240;
-      document.getElementById('exprAccelMaxVal').textContent = `${state.accelMaxBpm} BPM`;
+    exprCurveCanvas.addEventListener('pointermove', (e) => {
+      if (!exprCurveDragHandle) return;
+      e.preventDefault();
+      applyExprCurvePointer(e.clientX, e.clientY);
     });
-    document.querySelectorAll('[data-rit-bars]').forEach((b) => {
-      b.addEventListener('click', () => {
-        state.ritardBars = Number(b.dataset.ritBars) || 1;
-        document.getElementById('exprRitDropSlider').value = state.ritardBars;
-        document.getElementById('exprRitDropVal').textContent = formatRitBarsLabel(state.ritardBars);
-        persistConsolePreferences();
-      });
-    });
-    document.querySelectorAll('[data-accel-preset]').forEach((b) => {
-      b.addEventListener('click', () => {
-        state.accelStepPct = Number(b.dataset.accelPreset) || 6;
-        document.getElementById('exprAccelStepSlider').value = state.accelStepPct;
-        document.getElementById('exprAccelStepVal').textContent = `${state.accelStepPct}% / จังหวะ`;
-        persistConsolePreferences();
-      });
-    });
+    const finishExprCurveDrag = () => {
+      if (!exprCurveDragHandle) return;
+      exprCurveDragHandle = null;
+      drawExprCurveGraph();
+      persistConsolePreferences();
+    };
+    exprCurveCanvas.addEventListener('pointerup', finishExprCurveDrag);
+    exprCurveCanvas.addEventListener('pointercancel', finishExprCurveDrag);
 
     ritardBtn.addEventListener('click', () => {
       if (!state.baseAnchorBpm) state.baseAnchorBpm = state.bpm;
@@ -9483,8 +9842,15 @@ OFF</button>
 
     accelBtn.addEventListener('click', () => {
       if (!state.baseAnchorBpm) state.baseAnchorBpm = state.bpm;
-      state.expressionMode = state.expressionMode === 'accel' ? 'none' : 'accel';
-      if (state.expressionMode === 'accel') restoreRitardAutoSubIfNeeded(false);
+      const turningOn = state.expressionMode !== 'accel';
+      state.expressionMode = turningOn ? 'accel' : 'none';
+      if (turningOn) {
+        restoreRitardAutoSubIfNeeded(false);
+        state.accelStartBpm = state.bpm;
+        state.accelTotalBeats = Math.max(2, Math.round((Number(state.accelBars) || 1.5) * (state.beatsPerBar || 4)));
+        state.accelBeatProgress = 0;
+        transitionStatusEl.textContent = `ACCEL. ${state.accelBars} BAR → ${Math.min(280, Math.round(state.bpm * (state.accelEndPct / 100)))} BPM`;
+      }
       refreshExpressionButtonsUI();
     });
 
@@ -13467,12 +13833,14 @@ OFF</button>
         if (typeof prefs.sfxFullLevel === 'boolean') state.sfxFullLevel = prefs.sfxFullLevel;
         if (['A', 'B', 'C', 'D'].includes(prefs.sfxBank)) state.sfxBank = prefs.sfxBank;
       if (['A', 'B', 'C', 'D'].includes(prefs.percBank)) setPercBank(prefs.percBank);
-      if (typeof prefs.ritardBars === 'number') state.ritardBars = Math.max(0.5, Math.min(2.5, prefs.ritardBars));
-      if (typeof prefs.ritardEndPct === 'number') state.ritardEndPct = Math.max(35, Math.min(80, prefs.ritardEndPct));
+      if (typeof prefs.ritardBars === 'number') state.ritardBars = Math.max(0.5, Math.min(3, prefs.ritardBars));
+      if (typeof prefs.ritardEndPct === 'number') state.ritardEndPct = Math.max(35, Math.min(85, prefs.ritardEndPct));
+      if (typeof prefs.ritardCurveExp === 'number') state.ritardCurveExp = Math.max(0.4, Math.min(2.6, prefs.ritardCurveExp));
       if (typeof prefs.ritardAutoSubEnabled === 'boolean') state.ritardAutoSubEnabled = prefs.ritardAutoSubEnabled;
       if (typeof prefs.ritardAutoSubBpm === 'number') state.ritardAutoSubBpm = Math.max(40, Math.min(100, prefs.ritardAutoSubBpm));
-      if (typeof prefs.accelStepPct === 'number') state.accelStepPct = Math.max(2, Math.min(20, prefs.accelStepPct));
-      if (typeof prefs.accelMaxBpm === 'number') state.accelMaxBpm = Math.max(140, Math.min(280, prefs.accelMaxBpm));
+      if (typeof prefs.accelBars === 'number') state.accelBars = Math.max(0.5, Math.min(3, prefs.accelBars));
+      if (typeof prefs.accelEndPct === 'number') state.accelEndPct = Math.max(110, Math.min(180, prefs.accelEndPct));
+      if (typeof prefs.accelCurveExp === 'number') state.accelCurveExp = Math.max(0.4, Math.min(2.6, prefs.accelCurveExp));
         if (typeof prefs.activePresetKey === 'string' && prefs.activePresetKey !== 'clear' && groovePresets[prefs.activePresetKey]) {
           state.activePresetKey = prefs.activePresetKey;
         }
