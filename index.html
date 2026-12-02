@@ -2712,7 +2712,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.2.1</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.2.2</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -3558,7 +3558,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.2.1</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.2.2</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3815,7 +3815,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.2.1</span>
+          <span id="updateModalVerBadge" class="tag data">v2.2.2</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -3834,7 +3834,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.2.1';
+    const APP_VERSION = '2.2.2';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -12146,4 +12146,340 @@ OFF</button>
         const empty = document.createElement('div');
         empty.className = 'dim-txt';
         empty.style.padding = '8px';
-... [truncated for diff preview]
+        empty.textContent = 'ยังไม่ได้ตั้งค่าลิ้งก์โฟลเดอร์ Google Drive — วางลิ้งก์ด้านบนแล้วกด "บันทึก & ซิงก์"';
+        el.appendChild(empty);
+        updateDriveBadges();
+        return;
+      }
+
+      if (!driveState.files.length) {
+        const empty = document.createElement('div');
+        empty.className = 'dim-txt';
+        empty.style.padding = '8px';
+        empty.textContent = navigator.onLine
+          ? (driveState.syncing ? 'กำลังดึงรายชื่อเพลงจาก Google Drive...' : 'กด ↻ SYNC NOW เพื่อดึงเพลงจากโฟลเดอร์ Google Drive ของคุณ')
+          : 'ออฟไลน์ — ยังไม่มีรายชื่อเพลงในแคช (เชื่อมต่อเน็ตแล้วกด ↻ SYNC NOW ครั้งแรก)';
+        el.appendChild(empty);
+        updateDriveBadges();
+        return;
+      }
+
+      let filtered = driveState.files;
+      if (driveState.filterMode === 'offline') {
+        filtered = filtered.filter((f) => driveState.cachedIds.has(`gdrive_${f.id}`));
+      } else if (driveState.filterMode === 'cloud') {
+        filtered = filtered.filter((f) => !driveState.cachedIds.has(`gdrive_${f.id}`));
+      }
+      if (q) {
+        filtered = filtered.filter((f) => f.title.toLowerCase().includes(q) || f.name.toLowerCase().includes(q) || String(f.bpmHint || '').includes(q));
+      }
+
+      const MAX_VISIBLE = 150;
+      const slice = filtered.slice(0, MAX_VISIBLE);
+
+      if (!slice.length) {
+        const none = document.createElement('div');
+        none.className = 'dim-txt';
+        none.style.padding = '8px';
+        none.textContent = q
+          ? `ไม่พบเพลงที่ตรงกับ "${q}"`
+          : (driveState.filterMode === 'offline' ? 'ยังไม่มีเพลงที่โหลดออฟไลน์ไว้' : 'โหลดครบทุกเพลงแล้ว ✓');
+        el.appendChild(none);
+        updateDriveBadges();
+        return;
+      }
+
+      slice.forEach((item) => {
+        const songId = `gdrive_${item.id}`;
+        const isCached = driveState.cachedIds.has(songId);
+        const isDl = driveState.downloadingIds.has(item.id);
+        const szBytes = driveState.cachedSizeById.get(songId) || 0;
+
+        const row = document.createElement('div');
+        row.className = `drive-row ${isCached ? 'offline-ready' : ''}`;
+
+        const meta = document.createElement('div');
+        meta.className = 'drive-row-meta';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'drive-row-title';
+        titleEl.textContent = item.title;
+
+        const sub = document.createElement('div');
+        sub.className = 'drive-row-sub';
+        if (item.bpmHint) {
+          const b = document.createElement('span');
+          b.textContent = `${item.bpmHint} BPM`;
+          sub.appendChild(b);
+        }
+        const st = document.createElement('span');
+        st.style.fontWeight = '700';
+        if (isDl) { st.style.color = '#fbbf24'; st.textContent = '⬇ LOADING...'; }
+        else if (isCached) { st.style.color = '#4ade80'; st.textContent = szBytes > 0 ? `✓ OFFLINE (${formatByteSize(szBytes)})` : '✓ OFFLINE'; }
+        else { st.style.color = '#7aa3f0'; st.textContent = '☁ DRIVE'; }
+        sub.appendChild(st);
+        meta.append(titleEl, sub);
+
+        const btns = document.createElement('div');
+        btns.style.display = 'flex';
+        btns.style.gap = '4px';
+        btns.style.flexShrink = '0';
+
+        const loadBtn = document.createElement('button');
+        loadBtn.className = 'btn-sm btn-go guard';
+        loadBtn.textContent = '▶';
+        loadBtn.title = 'Load track to deck';
+        loadBtn.addEventListener('click', async () => {
+          const rec = await downloadDriveFileToDB(item, false);
+          if (!rec) return;
+          haltDataPlaybackForLoad();
+          const qIdx = await ensureSongInQueue(rec);
+          await recallSongById(rec.id, qIdx, false);
+          notify(`โหลด "${rec.title}" ลงคิวพร้อมเล่น ✓`);
+        });
+
+        const addQBtn = document.createElement('button');
+        addQBtn.className = 'btn-sm btn-on guard';
+        addQBtn.textContent = '+Q';
+        addQBtn.title = 'Add to Queue';
+        addQBtn.addEventListener('click', async () => {
+          const rec = await downloadDriveFileToDB(item, false);
+          if (!rec) return;
+          const alreadyInQueue = state.setlistItems.some((i) => i.songId === rec.id);
+          await ensureSongInQueue(rec);
+          notify(alreadyInQueue ? `"${rec.title}" อยู่ในคิวแล้ว` : `เพิ่ม "${rec.title}" เข้าคิวแล้ว ✓`);
+        });
+
+        btns.append(loadBtn, addQBtn);
+
+        if (isCached) {
+          const delBtn = document.createElement('button');
+          delBtn.className = 'btn-sm btn-panic guard';
+          delBtn.textContent = '🗑';
+          delBtn.title = 'ลบแคชออฟไลน์ของเพลงนี้';
+          delBtn.addEventListener('click', async () => {
+            try { await deleteSongFromDB(songId); } catch (_) {}
+            driveState.cachedIds.delete(songId);
+            driveState.cachedSizeById.delete(songId);
+            state.setlistItems = await getAllSetlistItemsFromDB();
+            renderSetlistQueueList();
+            refreshOfflineSongCountButton();
+            renderDriveLibraryList();
+            notify(`ลบแคชออฟไลน์ "${item.title}" แล้ว`);
+          });
+          btns.append(delBtn);
+        }
+
+        row.append(meta, btns);
+        el.appendChild(row);
+      });
+
+      if (filtered.length > MAX_VISIBLE) {
+        const more = document.createElement('div');
+        more.className = 'dim-txt';
+        more.style.padding = '6px';
+        more.style.textAlign = 'center';
+        more.textContent = `แสดง ${MAX_VISIBLE} จาก ${filtered.length} เพลง — พิมพ์ค้นหาด้านบนเพื่อกรอง`;
+        el.appendChild(more);
+      }
+      updateDriveBadges();
+      applyStageLockUI();
+    }
+
+    async function syncDriveCatalog(forceNoCache = false) {
+      if (!driveState.folderId) {
+        if (forceNoCache) notify('กรุณาวางลิ้งก์โฟลเดอร์ Google Drive ก่อนกดซิงก์ครับ', 4500);
+        renderDriveLibraryList();
+        return;
+      }
+      if (driveState.syncing || !navigator.onLine) return;
+      driveState.syncing = true;
+      const syncBtn = document.getElementById('driveSyncNowBtn');
+      if (syncBtn) syncBtn.textContent = '↻ SYNCING...';
+      try {
+        const url = `${DRIVE_SYNC_API}/list?folderId=${encodeURIComponent(driveState.folderId)}${forceNoCache ? '&nocache=1' : ''}`;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        if (Array.isArray(data.files)) {
+          driveState.files = data.files;
+          driveState.lastSyncedAt = Date.now();
+          const catPayload = {
+            folderId: driveState.folderId,
+            folderUrl: driveState.folderUrl,
+            syncedAt: driveState.lastSyncedAt,
+            files: data.files
+          };
+          await saveSettingToDB('drive_catalog_v1', catPayload);
+          try { localStorage.setItem('soulciety_drive_catalog_v1', JSON.stringify(catPayload)); } catch (_) {}
+          await refreshDriveCachedIdSet();
+          renderDriveLibraryList();
+          if (forceNoCache) notify(`ซิงก์ Google Drive สำเร็จ: พบ ${data.files.length} เพลง ✓`);
+          runDriveBackgroundCache(false);
+        }
+      } catch (_) {
+        if (forceNoCache) notify('ซิงก์ Google Drive ไม่สำเร็จ — ตรวจสอบลิ้งก์และสิทธิ์แชร์ ("ทุกคนที่มีลิ้งก์ดูได้")', 6000);
+      } finally {
+        driveState.syncing = false;
+        if (syncBtn) syncBtn.textContent = '↻ SYNC NOW';
+        renderDriveLibraryList();
+      }
+    }
+
+    async function initGoogleDriveLibrary() {
+      const linkInput = document.getElementById('driveFolderLinkInput');
+      const saveLinkBtn = document.getElementById('saveDriveLinkBtn');
+      const clearLinkBtn = document.getElementById('clearDriveLinkBtn');
+      const downloadAllBtn = document.getElementById('driveDownloadAllBtn');
+      const cleanOrphansBtn = document.getElementById('driveCleanOrphansBtn');
+      const searchEl = document.getElementById('driveSearchInput');
+
+      searchEl?.addEventListener('input', () => renderDriveLibraryList());
+
+      document.querySelectorAll('[data-drive-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          driveState.filterMode = btn.dataset.driveFilter || 'all';
+          document.querySelectorAll('[data-drive-filter]').forEach((b) => {
+            b.classList.toggle('btn-on', b === btn);
+          });
+          renderDriveLibraryList();
+        });
+      });
+
+      const applyAndSaveDriveLink = async () => {
+        const raw = (linkInput?.value || '').trim();
+        const parsedId = parseDriveFolderIdFromInput(raw);
+        if (!parsedId) {
+          notify('ลิ้งก์โฟลเดอร์ Google Drive ไม่ถูกต้อง — กรุณาวางลิ้งก์โฟลเดอร์หรือ Folder ID', 5500);
+          return;
+        }
+        const canonicalUrl = raw.startsWith('http') ? raw : `https://drive.google.com/drive/folders/${parsedId}`;
+        const folderChanged = driveState.folderId && driveState.folderId !== parsedId;
+        driveState.folderId = parsedId;
+        driveState.folderUrl = canonicalUrl;
+        driveState.quotaHit = false;
+        if (folderChanged) {
+          driveState.files = [];
+          driveState.lastSyncedAt = null;
+        }
+        if (linkInput) linkInput.value = canonicalUrl;
+        persistConsolePreferences();
+        updateDriveBadges();
+        if (navigator.onLine) {
+          await syncDriveCatalog(true);
+        } else {
+          notify('บันทึกลิ้งก์โฟลเดอร์แล้ว — ระบบจะซิงก์ให้เมื่อเชื่อมต่ออินเทอร์เน็ต ✓', 5000);
+          renderDriveLibraryList();
+        }
+      };
+
+      saveLinkBtn?.addEventListener('click', applyAndSaveDriveLink);
+      linkInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); applyAndSaveDriveLink(); }
+      });
+
+      clearLinkBtn?.addEventListener('click', async () => {
+        driveState.folderId = '';
+        driveState.folderUrl = '';
+        driveState.files = [];
+        driveState.lastSyncedAt = null;
+        driveState.manualDownloadActive = false;
+        if (linkInput) linkInput.value = '';
+        persistConsolePreferences();
+        try { await saveSettingToDB('drive_catalog_v1', { folderId: '', folderUrl: '', syncedAt: null, files: [] }); } catch (_) {}
+        try { localStorage.removeItem('soulciety_drive_catalog_v1'); } catch (_) {}
+        await refreshDriveCachedIdSet();
+        renderDriveLibraryList();
+        notify('ล้างลิ้งก์ Google Drive แล้ว (ไฟล์ที่โหลดออฟไลน์ไว้ยังคงอยู่ในเครื่อง)');
+      });
+
+      document.getElementById('driveSyncNowBtn')?.addEventListener('click', () => {
+        if (!driveState.folderId) return notify('กรุณาวางลิ้งก์โฟลเดอร์ Google Drive แล้วกด "บันทึก & ซิงก์" ก่อนครับ', 4500);
+        if (!navigator.onLine) return notify('ขณะนี้ออฟไลน์ — เชื่อมต่อเน็ตเพื่อซิงก์เพลงใหม่');
+        syncDriveCatalog(true);
+      });
+
+      downloadAllBtn?.addEventListener('click', async () => {
+        if (!driveState.folderId) return notify('กรุณาวางลิ้งก์โฟลเดอร์ Google Drive ก่อนครับ', 4500);
+        if (!navigator.onLine) return notify('ขณะนี้ออฟไลน์ — ต้องเชื่อมต่อเน็ตเพื่อดาวน์โหลดเพลงลงเครื่อง', 4500);
+        driveState.quotaHit = false;
+        if (!driveState.files.length) await syncDriveCatalog(true);
+        runDriveBackgroundCache(true);
+      });
+
+      cleanOrphansBtn?.addEventListener('click', async () => {
+        const targets = [...driveState.orphanDriveIds];
+        if (!targets.length) return;
+        for (const sid of targets) {
+          try { await deleteSongFromDB(sid); } catch (_) {}
+        }
+        state.setlistItems = await getAllSetlistItemsFromDB();
+        renderSetlistQueueList();
+        await refreshDriveCachedIdSet();
+        refreshOfflineSongCountButton();
+        renderDriveLibraryList();
+        notify(`ล้างไฟล์แคชเก่าที่ไม่ตรงกับโฟลเดอร์ปัจจุบันแล้ว (${targets.length} ไฟล์) ✓`, 4500);
+      });
+
+      const cacheBtn = document.getElementById('driveCacheAllBtn');
+      if (cacheBtn) {
+        cacheBtn.classList.toggle('btn-on', driveState.autoCacheEnabled);
+        cacheBtn.textContent = driveState.autoCacheEnabled ? 'AUTO-CACHE: ON' : 'AUTO-CACHE: OFF';
+        cacheBtn.addEventListener('click', () => {
+          driveState.quotaHit = false;
+          driveState.autoCacheEnabled = !driveState.autoCacheEnabled;
+          cacheBtn.classList.toggle('btn-on', driveState.autoCacheEnabled);
+          cacheBtn.textContent = driveState.autoCacheEnabled ? 'AUTO-CACHE: ON' : 'AUTO-CACHE: OFF';
+          persistConsolePreferences();
+          if (driveState.autoCacheEnabled && driveState.folderId) runDriveBackgroundCache(false);
+        });
+      }
+
+      // 1. Restore saved folder link & cached catalog immediately so offline use works 100% without internet
+      let savedCat = null;
+      try { savedCat = await loadSettingFromDB('drive_catalog_v1'); } catch (_) {}
+      if (!savedCat) {
+        try {
+          const ls = localStorage.getItem('soulciety_drive_catalog_v1');
+          if (ls) {
+            const parsed = JSON.parse(ls);
+            savedCat = Array.isArray(parsed) ? { files: parsed } : parsed;
+          }
+        } catch (_) {}
+      }
+      if (!driveState.folderId && savedCat?.folderId) {
+        driveState.folderId = savedCat.folderId;
+        driveState.folderUrl = savedCat.folderUrl || `https://drive.google.com/drive/folders/${savedCat.folderId}`;
+      }
+      if (savedCat && Array.isArray(savedCat.files) && (!savedCat.folderId || savedCat.folderId === driveState.folderId)) {
+        driveState.files = savedCat.files;
+        driveState.lastSyncedAt = savedCat.syncedAt || null;
+      }
+      if (linkInput && (driveState.folderUrl || driveState.folderId)) {
+        linkInput.value = driveState.folderUrl || `https://drive.google.com/drive/folders/${driveState.folderId}`;
+      }
+
+      await refreshDriveCachedIdSet();
+      refreshOfflineSongCountButton();
+      renderDriveLibraryList();
+
+      // 2. Auto-sync catalog on boot & reconnect ONLY if user has configured a folder link
+      if (navigator.onLine && driveState.folderId) {
+        syncDriveCatalog(false);
+      }
+      window.addEventListener('online', () => {
+        driveState.quotaHit = false;
+        updateDriveBadges();
+        if (!driveState.folderId) return;
+        notify(driveState.autoCacheEnabled
+          ? 'เชื่อมต่ออินเทอร์เน็ตแล้ว — กำลังซิงก์และโหลดเพลงออฟไลน์อัตโนมัติ'
+          : 'เชื่อมต่ออินเทอร์เน็ตแล้ว — กำลังซิงก์รายชื่อเพลง (AUTO-CACHE: OFF)');
+        syncDriveCatalog(true);
+      });
+      window.addEventListener('offline', () => {
+        updateDriveBadges();
+        notify('เข้าสู่โหมดออฟไลน์ — สามารถเล่นเพลงที่เก็บไว้ในเครื่องได้ตามปกติ', 4000);
+      });
+    }
+  </script>
+</body>
+</html>
