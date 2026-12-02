@@ -1964,31 +1964,44 @@
       min-width: 0;
     }
 
-    /* Tactile hardware mixer faders for DATA L / DATA R */
-    .data-output-sec .lr-box {
+    /* Tactile hardware mixer faders for DATA L/R, METRO L/R, and PERC L/R */
+    .data-output-sec .lr-box,
+    .metro-lr-slim .lr-box {
       background: linear-gradient(180deg, #111317 0%, #181b21 100%);
       border: 1px solid var(--line-strong);
       border-radius: 7px;
-      padding: 6px 10px 4px;
+      padding: 5px 10px 3px;
       box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7);
     }
     #dataGainLSlider,
-    #dataGainRSlider {
+    #dataGainRSlider,
+    #gainLSlider,
+    #gainRSlider,
+    #percGainLSlider,
+    #percGainRSlider {
       -webkit-appearance: none;
       appearance: none;
       width: 100%;
-      height: 36px;
+      height: 34px;
       margin: 0;
       background: transparent;
       cursor: grab;
       touch-action: none;
     }
     #dataGainLSlider:active,
-    #dataGainRSlider:active {
+    #dataGainRSlider:active,
+    #gainLSlider:active,
+    #gainRSlider:active,
+    #percGainLSlider:active,
+    #percGainRSlider:active {
       cursor: grabbing;
     }
     #dataGainLSlider::-webkit-slider-runnable-track,
-    #dataGainRSlider::-webkit-slider-runnable-track {
+    #dataGainRSlider::-webkit-slider-runnable-track,
+    #gainLSlider::-webkit-slider-runnable-track,
+    #gainRSlider::-webkit-slider-runnable-track,
+    #percGainLSlider::-webkit-slider-runnable-track,
+    #percGainRSlider::-webkit-slider-runnable-track {
       height: 10px;
       border-radius: 5px;
       background: linear-gradient(180deg, #07080a 0%, #0d0f13 55%, #161920 100%);
@@ -1996,12 +2009,16 @@
       box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.95);
     }
     #dataGainLSlider::-webkit-slider-thumb,
-    #dataGainRSlider::-webkit-slider-thumb {
+    #dataGainRSlider::-webkit-slider-thumb,
+    #gainLSlider::-webkit-slider-thumb,
+    #gainRSlider::-webkit-slider-thumb,
+    #percGainLSlider::-webkit-slider-thumb,
+    #percGainRSlider::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
       width: 42px;
-      height: 32px;
-      margin-top: -12px;
+      height: 30px;
+      margin-top: -11px;
       border-radius: 5px;
       border: 1px solid #0b0d10;
       box-shadow:
@@ -2010,7 +2027,9 @@
         0 3px 8px rgba(0, 0, 0, 0.8);
       transition: transform 80ms ease, box-shadow 100ms ease;
     }
-    #dataGainLSlider::-webkit-slider-thumb {
+    #dataGainLSlider::-webkit-slider-thumb,
+    #gainLSlider::-webkit-slider-thumb,
+    #percGainLSlider::-webkit-slider-thumb {
       background:
         linear-gradient(90deg,
           transparent 45%,
@@ -2020,7 +2039,9 @@
         ),
         linear-gradient(180deg, #9aa2b0 0%, #5c6370 14%, #3c424d 48%, #2d323b 52%, #4a505c 86%, #747c8a 100%);
     }
-    #dataGainRSlider::-webkit-slider-thumb {
+    #dataGainRSlider::-webkit-slider-thumb,
+    #gainRSlider::-webkit-slider-thumb,
+    #percGainRSlider::-webkit-slider-thumb {
       background:
         linear-gradient(90deg,
           transparent 45%,
@@ -2030,33 +2051,45 @@
         ),
         linear-gradient(180deg, #9aa2b0 0%, #5c6370 14%, #3c424d 48%, #2d323b 52%, #4a505c 86%, #747c8a 100%);
     }
-    #dataGainLSlider:active::-webkit-slider-thumb {
+    #dataGainLSlider:active::-webkit-slider-thumb,
+    #gainLSlider:active::-webkit-slider-thumb,
+    #percGainLSlider:active::-webkit-slider-thumb {
       transform: scale(1.05);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 4px 12px rgba(0, 0, 0, 0.9), 0 0 9px rgba(56, 189, 248, 0.5);
     }
-    #dataGainRSlider:active::-webkit-slider-thumb {
+    #dataGainRSlider:active::-webkit-slider-thumb,
+    #gainRSlider:active::-webkit-slider-thumb,
+    #percGainRSlider:active::-webkit-slider-thumb {
       transform: scale(1.05);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 4px 12px rgba(0, 0, 0, 0.9), 0 0 9px rgba(240, 161, 58, 0.5);
     }
     #dataGainLSlider::-moz-range-track,
-    #dataGainRSlider::-moz-range-track {
+    #dataGainRSlider::-moz-range-track,
+    #gainLSlider::-moz-range-track,
+    #gainRSlider::-moz-range-track,
+    #percGainLSlider::-moz-range-track,
+    #percGainRSlider::-moz-range-track {
       height: 10px;
       border-radius: 5px;
       background: linear-gradient(180deg, #07080a 0%, #0d0f13 55%, #161920 100%);
       border: 1px solid #2e333d;
     }
-    #dataGainLSlider::-moz-range-thumb {
+    #dataGainLSlider::-moz-range-thumb,
+    #gainLSlider::-moz-range-thumb,
+    #percGainLSlider::-moz-range-thumb {
       width: 42px;
-      height: 32px;
+      height: 30px;
       border-radius: 5px;
       border: 1px solid #0b0d10;
       background:
         linear-gradient(90deg, transparent 45%, #38bdf8 46%, #38bdf8 54%, transparent 55%),
         linear-gradient(180deg, #9aa2b0 0%, #5c6370 14%, #3c424d 48%, #2d323b 52%, #4a505c 86%, #747c8a 100%);
     }
-    #dataGainRSlider::-moz-range-thumb {
+    #dataGainRSlider::-moz-range-thumb,
+    #gainRSlider::-moz-range-thumb,
+    #percGainRSlider::-moz-range-thumb {
       width: 42px;
-      height: 32px;
+      height: 30px;
       border-radius: 5px;
       border: 1px solid #0b0d10;
       background:
@@ -2466,8 +2499,11 @@
       padding: 5px;
     }
     #rightPane[data-mode-theme="metronome"] .sfx-pad {
-      min-height: 52px;
-      padding: 5px 6px 6px;
+      min-height: 46px;
+      padding: 4px 6px 5px;
+    }
+    #rightPane:not([data-mode-theme="metronome"]) .mpc-top-sec {
+      display: none !important;
     }
 
     /* Vertical Hardware Mixer BPM Fader (Right Rail) */
@@ -2676,7 +2712,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.0.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.1.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -2884,6 +2920,21 @@ OFF</button>
 
       <div class="right-console-body">
         <div class="right-main-col">
+      <!-- ===== MPC PAD (Top of Metronome tab, out of primary thumb zone) ===== -->
+      <div class="section mpc-top-sec">
+        <div class="section-head" style="flex-wrap:wrap;gap:6px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="section-label">MPC PAD</span>
+            <div class="mpc-bank-group" role="tablist" aria-label="MPC Pad Bank">
+              <button type="button" role="tab" aria-selected="true" id="mpcBankABtn" class="mpc-bank-btn active">BANK A</button>
+              <button type="button" role="tab" aria-selected="false" id="mpcBankBBtn" class="mpc-bank-btn">BANK B</button>
+            </div>
+          </div>
+          <button type="button" id="sfxStopAllBtn" class="btn-sm btn-panic">■ STOP ALL</button>
+        </div>
+        <div id="sfxPadGrid" class="sfx-grid"></div>
+      </div>
+
       <!-- ===== MASTER CLOCK (Always Visible) ===== -->
       <div class="section clock-sec">
         <div class="clock-hero">
@@ -3025,28 +3076,14 @@ OFF</button>
         <div class="section metro-lr-slim">
           <div class="lr-pair">
             <div class="lr-box">
-              <div class="lr-head"><span class="l-txt">METRO L</span><span id="gainLVal">0%</span></div>
-              <input id="gainLSlider" type="range" min="0" max="1.5" step="0.05" value="0" aria-label="Metronome Left Channel Gain" />
+              <div class="lr-head"><span id="metroGainLLabel" class="l-txt">METRO L</span><span id="gainLVal">0%</span></div>
+              <input id="gainLSlider" type="range" min="0" max="1.5" step="0.01" value="0" aria-label="Metronome Left Channel Gain" />
             </div>
             <div class="lr-box">
-              <div class="lr-head"><span class="r-txt">METRO R (MAIN)</span><span id="gainRVal">100%</span></div>
-              <input id="gainRSlider" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="Metronome Right Channel Gain" />
+              <div class="lr-head"><span id="metroGainRLabel" class="r-txt">METRO R (MAIN)</span><span id="gainRVal">100%</span></div>
+              <input id="gainRSlider" type="range" min="0" max="1.5" step="0.01" value="1" aria-label="Metronome Right Channel Gain" />
             </div>
           </div>
-        </div>
-
-        <div class="section">
-          <div class="section-head" style="flex-wrap:wrap;gap:6px;">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span class="section-label">MPC PAD</span>
-              <div class="mpc-bank-group" role="tablist" aria-label="MPC Pad Bank">
-                <button type="button" role="tab" aria-selected="true" id="mpcBankABtn" class="mpc-bank-btn active">BANK A</button>
-                <button type="button" role="tab" aria-selected="false" id="mpcBankBBtn" class="mpc-bank-btn">BANK B</button>
-              </div>
-            </div>
-            <button type="button" id="sfxStopAllBtn" class="btn-sm btn-panic">■ STOP ALL</button>
-          </div>
-          <div id="sfxPadGrid" class="sfx-grid"></div>
         </div>
       </div>
 
@@ -3075,12 +3112,12 @@ OFF</button>
         <div class="section metro-lr-slim">
           <div class="lr-pair">
             <div class="lr-box">
-              <div class="lr-head"><span class="l-txt">PERC L (MAIN)</span><span id="percGainLVal">100%</span></div>
-              <input id="percGainLSlider" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="Percussion Left Channel Gain" />
+              <div class="lr-head"><span id="percGainLLabel" class="l-txt">PERC L (MAIN)</span><span id="percGainLVal">100%</span></div>
+              <input id="percGainLSlider" type="range" min="0" max="1.5" step="0.01" value="1" aria-label="Percussion Left Channel Gain" />
             </div>
             <div class="lr-box">
-              <div class="lr-head"><span class="r-txt">PERC R</span><span id="percGainRVal">0%</span></div>
-              <input id="percGainRSlider" type="range" min="0" max="1.5" step="0.05" value="0" aria-label="Percussion Right Channel Gain" />
+              <div class="lr-head"><span id="percGainRLabel" class="r-txt">PERC R</span><span id="percGainRVal">0%</span></div>
+              <input id="percGainRSlider" type="range" min="0" max="1.5" step="0.01" value="0" aria-label="Percussion Right Channel Gain" />
             </div>
           </div>
         </div>
@@ -3145,6 +3182,17 @@ OFF</button>
 
         <!-- === SETUP TAB 2: MASTER OUTPUT MIXER & HANDOFF === -->
         <div class="setup-pane" data-setup-pane="mixer">
+          <div class="section">
+            <div class="section-head" style="flex-wrap:wrap;gap:6px;">
+              <span class="section-label">CLICK CHANNEL (แชนแนลเมโทรนอม · สัมพันธ์กับไฟล์ดาต้า)</span>
+              <select id="clickChannelSelect" class="guard" aria-label="Metronome Click Output Channel" style="min-width:210px;color:var(--mode-accent-hi);">
+                <option value="R" selected>R — ขวา (มาตรฐาน: Click ขวา / เพลงซ้าย)</option>
+                <option value="L">L — ซ้าย (สำหรับดาต้าที่ Click อยู่ซ้าย)</option>
+              </select>
+            </div>
+            <div class="dim-txt" style="font-size:0.72rem;">เปลี่ยนแชนแนล Click ให้ตรงกับไฟล์ดาต้า — ระบบจะสลับข้างเมโทรนอม, เพอร์คัสชัน, SFX และตัวจับจังหวะ Click อัตโนมัติ</div>
+          </div>
+
           <div class="section">
             <div class="section-head" style="flex-wrap:wrap;gap:6px;">
               <span class="section-label">MASTER OUTPUT MIXER (DATA / METRO / PERC / SFX)</span>
@@ -3509,7 +3557,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.0.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.1.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3766,7 +3814,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.0.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.1.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -3785,7 +3833,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.0.0';
+    const APP_VERSION = '2.1.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -4546,6 +4594,7 @@ OFF</button>
       armNextTempoCountIn: false,
       nextTempoCountInActive: false,
       route: 'R',
+      clickChannel: 'R',
       gainL: 0.0,
       gainR: 1.0,
       currentBeat: 0,
@@ -4676,6 +4725,7 @@ OFF</button>
         percVelH: state.percVelH,
         percEnabled: state.percEnabled,
         route: state.route,
+        clickChannel: state.clickChannel,
         gainL: state.gainL,
         gainR: state.gainR,
         dataGainL: state.dataGainL,
@@ -5344,12 +5394,22 @@ OFF</button>
         // Independent L & R mono limiters so heavy Percussion on L never ducks/alters Metronome click on R
         const makeMonoLimiter = () => {
           const c = audioCtx.createDynamicsCompressor();
+          c.channelCount = 1;
+          c.channelCountMode = 'explicit';
+          c.channelInterpretation = 'speakers';
           c.threshold.setValueAtTime(-2.5, audioCtx.currentTime);
           c.knee.setValueAtTime(6, audioCtx.currentTime);
           c.ratio.setValueAtTime(8, audioCtx.currentTime);
           c.attack.setValueAtTime(0.003, audioCtx.currentTime);
           c.release.setValueAtTime(0.16, audioCtx.currentTime);
           return c;
+        };
+        const makeMonoGain = () => {
+          const g = audioCtx.createGain();
+          g.channelCount = 1;
+          g.channelCountMode = 'explicit';
+          g.channelInterpretation = 'speakers';
+          return g;
         };
         const limiterL = makeMonoLimiter();
         const limiterR = makeMonoLimiter();
@@ -5358,20 +5418,20 @@ OFF</button>
         limiterR.connect(mergerNode, 0, 1);
         mergerNode.connect(masterSafetyGain);
         masterLimiterNode = mergerNode;
-        clickGainL = audioCtx.createGain();
-        clickGainR = audioCtx.createGain();
+        clickGainL = makeMonoGain();
+        clickGainR = makeMonoGain();
         clickGainL.connect(limiterL);
         clickGainR.connect(limiterR);
-        percGainNodeL = audioCtx.createGain();
-        percGainNodeR = audioCtx.createGain();
+        percGainNodeL = makeMonoGain();
+        percGainNodeR = makeMonoGain();
         percGainNodeL.connect(limiterL);
         percGainNodeR.connect(limiterR);
-        dataGainNodeL = audioCtx.createGain();
-        dataGainNodeR = audioCtx.createGain();
+        dataGainNodeL = makeMonoGain();
+        dataGainNodeR = makeMonoGain();
         dataGainNodeL.connect(limiterL);
         dataGainNodeR.connect(limiterR);
-        sfxGainNodeL = audioCtx.createGain();
-        sfxGainNodeR = audioCtx.createGain();
+        sfxGainNodeL = makeMonoGain();
+        sfxGainNodeR = makeMonoGain();
         sfxGainNodeL.connect(limiterL);
         sfxGainNodeR.connect(limiterR);
         noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
@@ -5457,12 +5517,16 @@ OFF</button>
       if (!audioCtx || !clickGainL || !clickGainR) return;
       const now = audioCtx.currentTime;
       // Fader value is the single source of truth (0% = channel off)
-      const valL = state.isDataPlaying ? 0 : state.gainL;
-      const valR = state.isDataPlaying ? 0 : state.gainR;
+      const valL = state.isDataPlaying ? 0 : Math.max(0, Number(state.gainL) || 0);
+      const valR = state.isDataPlaying ? 0 : Math.max(0, Number(state.gainR) || 0);
       if (atTime !== null && atTime > now) {
+        clickGainL.gain.cancelScheduledValues(atTime);
+        clickGainR.gain.cancelScheduledValues(atTime);
         clickGainL.gain.setValueAtTime(valL, atTime);
         clickGainR.gain.setValueAtTime(valR, atTime);
       } else {
+        clickGainL.gain.cancelScheduledValues(now);
+        clickGainR.gain.cancelScheduledValues(now);
         clickGainL.gain.setTargetAtTime(valL, now, 0.004);
         clickGainR.gain.setTargetAtTime(valR, now, 0.004);
       }
@@ -6152,7 +6216,8 @@ OFF</button>
       if (!buffer || buffer.numberOfChannels < 2) {
         return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
       }
-      const chR = buffer.getChannelData(1);
+      const clickIdx = state.clickChannel === 'L' ? 0 : 1;
+      const chR = buffer.getChannelData(clickIdx);
       const sr = buffer.sampleRate;
       const totalSamples = chR.length;
       const hop = Math.max(1, Math.floor(sr * 0.005));
@@ -6246,17 +6311,18 @@ OFF</button>
     function updateRClickSyncBadge() {
       const badge = document.getElementById('rClickSyncBadge');
       if (!badge) return;
+      const chTag = state.clickChannel === 'L' ? 'L-CLICK' : 'R-CLICK';
       badge.classList.remove('data', 'armed');
       if (!state.dataBuffer) {
-        badge.textContent = 'R-CLICK: WAITING';
+        badge.textContent = `${chTag}: WAITING`;
         return;
       }
       const sync = state.detectedClickSync;
       if (sync && sync.found) {
         badge.classList.add('data');
-        badge.textContent = `✓ R-CLICK SYNC · ${sync.bpm} BPM (${sync.clicks.length} BEATS)`;
+        badge.textContent = `✓ ${chTag} SYNC · ${sync.bpm} BPM (${sync.clicks.length} BEATS)`;
       } else {
-        badge.textContent = 'R-CLICK: NOT FOUND (MANUAL BPM)';
+        badge.textContent = `${chTag}: NOT FOUND (MANUAL BPM)`;
       }
     }
 
@@ -11086,6 +11152,58 @@ OFF</button>
       setTimeout(() => { btn.textContent = 'SAVE MIXER'; }, 1400);
     });
 
+    function applyClickChannelSetting(ch, resetFaders = false) {
+      const side = ch === 'L' ? 'L' : 'R';
+      state.clickChannel = side;
+      state.route = side;
+      const sel = document.getElementById('clickChannelSelect');
+      if (sel) sel.value = side;
+
+      const mL = document.getElementById('metroGainLLabel');
+      const mR = document.getElementById('metroGainRLabel');
+      const pL = document.getElementById('percGainLLabel');
+      const pR = document.getElementById('percGainRLabel');
+      if (mL) mL.textContent = side === 'L' ? 'METRO L (MAIN)' : 'METRO L';
+      if (mR) mR.textContent = side === 'R' ? 'METRO R (MAIN)' : 'METRO R';
+      if (pL) pL.textContent = side === 'R' ? 'PERC L (MAIN)' : 'PERC L';
+      if (pR) pR.textContent = side === 'L' ? 'PERC R (MAIN)' : 'PERC R';
+
+      // Sync double-tap reset defaults to match selected Click Channel
+      const metroLDef = side === 'L' ? '1' : '0';
+      const metroRDef = side === 'R' ? '1' : '0';
+      const percLDef = side === 'R' ? '1' : '0';
+      const percRDef = side === 'L' ? '1' : '0';
+      ['gainLSlider', 'setupMetroLSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = metroLDef; });
+      ['gainRSlider', 'setupMetroRSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = metroRDef; });
+      ['percGainLSlider', 'setupPercLSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = percLDef; });
+      ['percGainRSlider', 'setupPercRSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = percRDef; });
+
+      if (resetFaders) {
+        state.gainL = side === 'L' ? 1.0 : 0.0;
+        state.gainR = side === 'R' ? 1.0 : 0.0;
+        state.percGainL = side === 'R' ? 1.0 : 0.0;
+        state.percGainR = side === 'L' ? 1.0 : 0.0;
+        state.sfxRoute = side === 'R' ? 'L' : 'L+R';
+        applyClickGains();
+        applyPercGains();
+        if (typeof applySfxGains === 'function') applySfxGains();
+        syncAllMixerSlidersUI();
+      }
+      if (state.dataBuffer) {
+        state.detectedClickSync = analyzeRightChannelClicks(state.dataBuffer);
+      }
+      updateRClickSyncBadge();
+    }
+
+    const clickChannelSelEl = document.getElementById('clickChannelSelect');
+    if (clickChannelSelEl) {
+      clickChannelSelEl.addEventListener('change', (e) => {
+        applyClickChannelSetting(e.target.value, true);
+        persistConsolePreferences();
+        notify(`ตั้งแชนแนลเมโทรนอมเป็นข้าง ${state.clickChannel === 'L' ? 'ซ้าย (L)' : 'ขวา (R)'} เรียบร้อย`);
+      });
+    }
+
     document.getElementById('gainLSlider').addEventListener('input', (e) => {
       state.gainL = Number(e.target.value);
       applyClickGains(); syncAllMixerSlidersUI();
@@ -11260,8 +11378,10 @@ OFF</button>
         if (typeof prefs.percVelH === 'number') state.percVelH = prefs.percVelH;
         if (typeof prefs.percEnabled === 'boolean') state.percEnabled = prefs.percEnabled;
         if (typeof prefs.route === 'string') state.route = prefs.route;
+        if (typeof prefs.clickChannel === 'string') state.clickChannel = prefs.clickChannel === 'L' ? 'L' : 'R';
         if (typeof prefs.gainL === 'number') state.gainL = prefs.gainL;
         if (typeof prefs.gainR === 'number') state.gainR = prefs.gainR;
+        applyClickChannelSetting(state.clickChannel || 'R', false);
         if (typeof prefs.dataGainL === 'number') state.dataGainL = prefs.dataGainL;
         if (typeof prefs.dataGainR === 'number') state.dataGainR = prefs.dataGainR;
         if (typeof prefs.percRoute === 'string') state.percRoute = prefs.percRoute;
@@ -11955,340 +12075,4 @@ OFF</button>
         const empty = document.createElement('div');
         empty.className = 'dim-txt';
         empty.style.padding = '8px';
-        empty.textContent = 'ยังไม่ได้ตั้งค่าลิ้งก์โฟลเดอร์ Google Drive — วางลิ้งก์ด้านบนแล้วกด "บันทึก & ซิงก์"';
-        el.appendChild(empty);
-        updateDriveBadges();
-        return;
-      }
-
-      if (!driveState.files.length) {
-        const empty = document.createElement('div');
-        empty.className = 'dim-txt';
-        empty.style.padding = '8px';
-        empty.textContent = navigator.onLine
-          ? (driveState.syncing ? 'กำลังดึงรายชื่อเพลงจาก Google Drive...' : 'กด ↻ SYNC NOW เพื่อดึงเพลงจากโฟลเดอร์ Google Drive ของคุณ')
-          : 'ออฟไลน์ — ยังไม่มีรายชื่อเพลงในแคช (เชื่อมต่อเน็ตแล้วกด ↻ SYNC NOW ครั้งแรก)';
-        el.appendChild(empty);
-        updateDriveBadges();
-        return;
-      }
-
-      let filtered = driveState.files;
-      if (driveState.filterMode === 'offline') {
-        filtered = filtered.filter((f) => driveState.cachedIds.has(`gdrive_${f.id}`));
-      } else if (driveState.filterMode === 'cloud') {
-        filtered = filtered.filter((f) => !driveState.cachedIds.has(`gdrive_${f.id}`));
-      }
-      if (q) {
-        filtered = filtered.filter((f) => f.title.toLowerCase().includes(q) || f.name.toLowerCase().includes(q) || String(f.bpmHint || '').includes(q));
-      }
-
-      const MAX_VISIBLE = 150;
-      const slice = filtered.slice(0, MAX_VISIBLE);
-
-      if (!slice.length) {
-        const none = document.createElement('div');
-        none.className = 'dim-txt';
-        none.style.padding = '8px';
-        none.textContent = q
-          ? `ไม่พบเพลงที่ตรงกับ "${q}"`
-          : (driveState.filterMode === 'offline' ? 'ยังไม่มีเพลงที่โหลดออฟไลน์ไว้' : 'โหลดครบทุกเพลงแล้ว ✓');
-        el.appendChild(none);
-        updateDriveBadges();
-        return;
-      }
-
-      slice.forEach((item) => {
-        const songId = `gdrive_${item.id}`;
-        const isCached = driveState.cachedIds.has(songId);
-        const isDl = driveState.downloadingIds.has(item.id);
-        const szBytes = driveState.cachedSizeById.get(songId) || 0;
-
-        const row = document.createElement('div');
-        row.className = `drive-row ${isCached ? 'offline-ready' : ''}`;
-
-        const meta = document.createElement('div');
-        meta.className = 'drive-row-meta';
-        const titleEl = document.createElement('div');
-        titleEl.className = 'drive-row-title';
-        titleEl.textContent = item.title;
-
-        const sub = document.createElement('div');
-        sub.className = 'drive-row-sub';
-        if (item.bpmHint) {
-          const b = document.createElement('span');
-          b.textContent = `${item.bpmHint} BPM`;
-          sub.appendChild(b);
-        }
-        const st = document.createElement('span');
-        st.style.fontWeight = '700';
-        if (isDl) { st.style.color = '#fbbf24'; st.textContent = '⬇ LOADING...'; }
-        else if (isCached) { st.style.color = '#4ade80'; st.textContent = szBytes > 0 ? `✓ OFFLINE (${formatByteSize(szBytes)})` : '✓ OFFLINE'; }
-        else { st.style.color = '#7aa3f0'; st.textContent = '☁ DRIVE'; }
-        sub.appendChild(st);
-        meta.append(titleEl, sub);
-
-        const btns = document.createElement('div');
-        btns.style.display = 'flex';
-        btns.style.gap = '4px';
-        btns.style.flexShrink = '0';
-
-        const loadBtn = document.createElement('button');
-        loadBtn.className = 'btn-sm btn-go guard';
-        loadBtn.textContent = '▶';
-        loadBtn.title = 'Load track to deck';
-        loadBtn.addEventListener('click', async () => {
-          const rec = await downloadDriveFileToDB(item, false);
-          if (!rec) return;
-          haltDataPlaybackForLoad();
-          const qIdx = await ensureSongInQueue(rec);
-          await recallSongById(rec.id, qIdx, false);
-          notify(`โหลด "${rec.title}" ลงคิวพร้อมเล่น ✓`);
-        });
-
-        const addQBtn = document.createElement('button');
-        addQBtn.className = 'btn-sm btn-on guard';
-        addQBtn.textContent = '+Q';
-        addQBtn.title = 'Add to Queue';
-        addQBtn.addEventListener('click', async () => {
-          const rec = await downloadDriveFileToDB(item, false);
-          if (!rec) return;
-          const alreadyInQueue = state.setlistItems.some((i) => i.songId === rec.id);
-          await ensureSongInQueue(rec);
-          notify(alreadyInQueue ? `"${rec.title}" อยู่ในคิวแล้ว` : `เพิ่ม "${rec.title}" เข้าคิวแล้ว ✓`);
-        });
-
-        btns.append(loadBtn, addQBtn);
-
-        if (isCached) {
-          const delBtn = document.createElement('button');
-          delBtn.className = 'btn-sm btn-panic guard';
-          delBtn.textContent = '🗑';
-          delBtn.title = 'ลบแคชออฟไลน์ของเพลงนี้';
-          delBtn.addEventListener('click', async () => {
-            try { await deleteSongFromDB(songId); } catch (_) {}
-            driveState.cachedIds.delete(songId);
-            driveState.cachedSizeById.delete(songId);
-            state.setlistItems = await getAllSetlistItemsFromDB();
-            renderSetlistQueueList();
-            refreshOfflineSongCountButton();
-            renderDriveLibraryList();
-            notify(`ลบแคชออฟไลน์ "${item.title}" แล้ว`);
-          });
-          btns.append(delBtn);
-        }
-
-        row.append(meta, btns);
-        el.appendChild(row);
-      });
-
-      if (filtered.length > MAX_VISIBLE) {
-        const more = document.createElement('div');
-        more.className = 'dim-txt';
-        more.style.padding = '6px';
-        more.style.textAlign = 'center';
-        more.textContent = `แสดง ${MAX_VISIBLE} จาก ${filtered.length} เพลง — พิมพ์ค้นหาด้านบนเพื่อกรอง`;
-        el.appendChild(more);
-      }
-      updateDriveBadges();
-      applyStageLockUI();
-    }
-
-    async function syncDriveCatalog(forceNoCache = false) {
-      if (!driveState.folderId) {
-        if (forceNoCache) notify('กรุณาวางลิ้งก์โฟลเดอร์ Google Drive ก่อนกดซิงก์ครับ', 4500);
-        renderDriveLibraryList();
-        return;
-      }
-      if (driveState.syncing || !navigator.onLine) return;
-      driveState.syncing = true;
-      const syncBtn = document.getElementById('driveSyncNowBtn');
-      if (syncBtn) syncBtn.textContent = '↻ SYNCING...';
-      try {
-        const url = `${DRIVE_SYNC_API}/list?folderId=${encodeURIComponent(driveState.folderId)}${forceNoCache ? '&nocache=1' : ''}`;
-        const resp = await fetch(url);
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const data = await resp.json();
-        if (Array.isArray(data.files)) {
-          driveState.files = data.files;
-          driveState.lastSyncedAt = Date.now();
-          const catPayload = {
-            folderId: driveState.folderId,
-            folderUrl: driveState.folderUrl,
-            syncedAt: driveState.lastSyncedAt,
-            files: data.files
-          };
-          await saveSettingToDB('drive_catalog_v1', catPayload);
-          try { localStorage.setItem('soulciety_drive_catalog_v1', JSON.stringify(catPayload)); } catch (_) {}
-          await refreshDriveCachedIdSet();
-          renderDriveLibraryList();
-          if (forceNoCache) notify(`ซิงก์ Google Drive สำเร็จ: พบ ${data.files.length} เพลง ✓`);
-          runDriveBackgroundCache(false);
-        }
-      } catch (_) {
-        if (forceNoCache) notify('ซิงก์ Google Drive ไม่สำเร็จ — ตรวจสอบลิ้งก์และสิทธิ์แชร์ ("ทุกคนที่มีลิ้งก์ดูได้")', 6000);
-      } finally {
-        driveState.syncing = false;
-        if (syncBtn) syncBtn.textContent = '↻ SYNC NOW';
-        renderDriveLibraryList();
-      }
-    }
-
-    async function initGoogleDriveLibrary() {
-      const linkInput = document.getElementById('driveFolderLinkInput');
-      const saveLinkBtn = document.getElementById('saveDriveLinkBtn');
-      const clearLinkBtn = document.getElementById('clearDriveLinkBtn');
-      const downloadAllBtn = document.getElementById('driveDownloadAllBtn');
-      const cleanOrphansBtn = document.getElementById('driveCleanOrphansBtn');
-      const searchEl = document.getElementById('driveSearchInput');
-
-      searchEl?.addEventListener('input', () => renderDriveLibraryList());
-
-      document.querySelectorAll('[data-drive-filter]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          driveState.filterMode = btn.dataset.driveFilter || 'all';
-          document.querySelectorAll('[data-drive-filter]').forEach((b) => {
-            b.classList.toggle('btn-on', b === btn);
-          });
-          renderDriveLibraryList();
-        });
-      });
-
-      const applyAndSaveDriveLink = async () => {
-        const raw = (linkInput?.value || '').trim();
-        const parsedId = parseDriveFolderIdFromInput(raw);
-        if (!parsedId) {
-          notify('ลิ้งก์โฟลเดอร์ Google Drive ไม่ถูกต้อง — กรุณาวางลิ้งก์โฟลเดอร์หรือ Folder ID', 5500);
-          return;
-        }
-        const canonicalUrl = raw.startsWith('http') ? raw : `https://drive.google.com/drive/folders/${parsedId}`;
-        const folderChanged = driveState.folderId && driveState.folderId !== parsedId;
-        driveState.folderId = parsedId;
-        driveState.folderUrl = canonicalUrl;
-        driveState.quotaHit = false;
-        if (folderChanged) {
-          driveState.files = [];
-          driveState.lastSyncedAt = null;
-        }
-        if (linkInput) linkInput.value = canonicalUrl;
-        persistConsolePreferences();
-        updateDriveBadges();
-        if (navigator.onLine) {
-          await syncDriveCatalog(true);
-        } else {
-          notify('บันทึกลิ้งก์โฟลเดอร์แล้ว — ระบบจะซิงก์ให้เมื่อเชื่อมต่ออินเทอร์เน็ต ✓', 5000);
-          renderDriveLibraryList();
-        }
-      };
-
-      saveLinkBtn?.addEventListener('click', applyAndSaveDriveLink);
-      linkInput?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); applyAndSaveDriveLink(); }
-      });
-
-      clearLinkBtn?.addEventListener('click', async () => {
-        driveState.folderId = '';
-        driveState.folderUrl = '';
-        driveState.files = [];
-        driveState.lastSyncedAt = null;
-        driveState.manualDownloadActive = false;
-        if (linkInput) linkInput.value = '';
-        persistConsolePreferences();
-        try { await saveSettingToDB('drive_catalog_v1', { folderId: '', folderUrl: '', syncedAt: null, files: [] }); } catch (_) {}
-        try { localStorage.removeItem('soulciety_drive_catalog_v1'); } catch (_) {}
-        await refreshDriveCachedIdSet();
-        renderDriveLibraryList();
-        notify('ล้างลิ้งก์ Google Drive แล้ว (ไฟล์ที่โหลดออฟไลน์ไว้ยังคงอยู่ในเครื่อง)');
-      });
-
-      document.getElementById('driveSyncNowBtn')?.addEventListener('click', () => {
-        if (!driveState.folderId) return notify('กรุณาวางลิ้งก์โฟลเดอร์ Google Drive แล้วกด "บันทึก & ซิงก์" ก่อนครับ', 4500);
-        if (!navigator.onLine) return notify('ขณะนี้ออฟไลน์ — เชื่อมต่อเน็ตเพื่อซิงก์เพลงใหม่');
-        syncDriveCatalog(true);
-      });
-
-      downloadAllBtn?.addEventListener('click', async () => {
-        if (!driveState.folderId) return notify('กรุณาวางลิ้งก์โฟลเดอร์ Google Drive ก่อนครับ', 4500);
-        if (!navigator.onLine) return notify('ขณะนี้ออฟไลน์ — ต้องเชื่อมต่อเน็ตเพื่อดาวน์โหลดเพลงลงเครื่อง', 4500);
-        driveState.quotaHit = false;
-        if (!driveState.files.length) await syncDriveCatalog(true);
-        runDriveBackgroundCache(true);
-      });
-
-      cleanOrphansBtn?.addEventListener('click', async () => {
-        const targets = [...driveState.orphanDriveIds];
-        if (!targets.length) return;
-        for (const sid of targets) {
-          try { await deleteSongFromDB(sid); } catch (_) {}
-        }
-        state.setlistItems = await getAllSetlistItemsFromDB();
-        renderSetlistQueueList();
-        await refreshDriveCachedIdSet();
-        refreshOfflineSongCountButton();
-        renderDriveLibraryList();
-        notify(`ล้างไฟล์แคชเก่าที่ไม่ตรงกับโฟลเดอร์ปัจจุบันแล้ว (${targets.length} ไฟล์) ✓`, 4500);
-      });
-
-      const cacheBtn = document.getElementById('driveCacheAllBtn');
-      if (cacheBtn) {
-        cacheBtn.classList.toggle('btn-on', driveState.autoCacheEnabled);
-        cacheBtn.textContent = driveState.autoCacheEnabled ? 'AUTO-CACHE: ON' : 'AUTO-CACHE: OFF';
-        cacheBtn.addEventListener('click', () => {
-          driveState.quotaHit = false;
-          driveState.autoCacheEnabled = !driveState.autoCacheEnabled;
-          cacheBtn.classList.toggle('btn-on', driveState.autoCacheEnabled);
-          cacheBtn.textContent = driveState.autoCacheEnabled ? 'AUTO-CACHE: ON' : 'AUTO-CACHE: OFF';
-          persistConsolePreferences();
-          if (driveState.autoCacheEnabled && driveState.folderId) runDriveBackgroundCache(false);
-        });
-      }
-
-      // 1. Restore saved folder link & cached catalog immediately so offline use works 100% without internet
-      let savedCat = null;
-      try { savedCat = await loadSettingFromDB('drive_catalog_v1'); } catch (_) {}
-      if (!savedCat) {
-        try {
-          const ls = localStorage.getItem('soulciety_drive_catalog_v1');
-          if (ls) {
-            const parsed = JSON.parse(ls);
-            savedCat = Array.isArray(parsed) ? { files: parsed } : parsed;
-          }
-        } catch (_) {}
-      }
-      if (!driveState.folderId && savedCat?.folderId) {
-        driveState.folderId = savedCat.folderId;
-        driveState.folderUrl = savedCat.folderUrl || `https://drive.google.com/drive/folders/${savedCat.folderId}`;
-      }
-      if (savedCat && Array.isArray(savedCat.files) && (!savedCat.folderId || savedCat.folderId === driveState.folderId)) {
-        driveState.files = savedCat.files;
-        driveState.lastSyncedAt = savedCat.syncedAt || null;
-      }
-      if (linkInput && (driveState.folderUrl || driveState.folderId)) {
-        linkInput.value = driveState.folderUrl || `https://drive.google.com/drive/folders/${driveState.folderId}`;
-      }
-
-      await refreshDriveCachedIdSet();
-      refreshOfflineSongCountButton();
-      renderDriveLibraryList();
-
-      // 2. Auto-sync catalog on boot & reconnect ONLY if user has configured a folder link
-      if (navigator.onLine && driveState.folderId) {
-        syncDriveCatalog(false);
-      }
-      window.addEventListener('online', () => {
-        driveState.quotaHit = false;
-        updateDriveBadges();
-        if (!driveState.folderId) return;
-        notify(driveState.autoCacheEnabled
-          ? 'เชื่อมต่ออินเทอร์เน็ตแล้ว — กำลังซิงก์และโหลดเพลงออฟไลน์อัตโนมัติ'
-          : 'เชื่อมต่ออินเทอร์เน็ตแล้ว — กำลังซิงก์รายชื่อเพลง (AUTO-CACHE: OFF)');
-        syncDriveCatalog(true);
-      });
-      window.addEventListener('offline', () => {
-        updateDriveBadges();
-        notify('เข้าสู่โหมดออฟไลน์ — สามารถเล่นเพลงที่เก็บไว้ในเครื่องได้ตามปกติ', 4000);
-      });
-    }
-  </script>
-</body>
-</html>
+... [truncated for diff preview]
