@@ -2482,6 +2482,28 @@
       letter-spacing: 0.04em;
       pointer-events: none;
     }
+    @keyframes percPadQueuePulse {
+      0%, 100% { box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35), 0 0 10px rgba(56, 189, 248, 0.28); }
+      50%      { box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.65), 0 0 20px rgba(56, 189, 248, 0.58); }
+    }
+    #view-percussion .perc-preset-grid button[data-preset].perc-pad-queued {
+      background: linear-gradient(180deg, rgba(14, 116, 144, 0.42) 0%, rgba(12, 74, 110, 0.34) 100%);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+      animation: percPadQueuePulse 0.75s ease-in-out infinite;
+    }
+    #view-percussion .perc-preset-grid button[data-preset].perc-pad-queued::before {
+      content: '⏳ NEXT';
+      position: absolute;
+      top: 5px;
+      left: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.56rem;
+      font-weight: 800;
+      color: #38bdf8;
+      letter-spacing: 0.04em;
+      pointer-events: none;
+    }
     #view-percussion .perc-preset-grid button[data-pad-color="teal"]    { --perc-pad-color: #14b8a6; }
     #view-percussion .perc-preset-grid button[data-pad-color="amber"]   { --perc-pad-color: #f59e0b; }
     #view-percussion .perc-preset-grid button[data-pad-color="emerald"] { --perc-pad-color: #22c55e; }
@@ -3052,7 +3074,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.7.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.8.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -3908,7 +3930,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.7.0</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.8.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4191,7 +4213,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.7.0</span>
+          <span id="updateModalVerBadge" class="tag data">v2.8.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4210,7 +4232,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.7.0';
+    const APP_VERSION = '2.8.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -4984,6 +5006,8 @@ OFF</button>
       tempoMapEnabled: true,
       tempoMapCues: [],
       percEnabled: true,
+      pendingPercPresetKey: null,
+      percStartBarNumber: 1,
       percRoute: 'L',
       percGainL: 1.0,
       percGainR: 0.0,
@@ -8218,11 +8242,41 @@ OFF</button>
         transitionStatusEl.textContent = `1-BAR CUT: ${cut.label} → BACK TO ${state.activeOneBarCut.prevBeats}/${state.activeOneBarCut.prevUnit}`;
       }
 
+      // Apply queued Percussion start or rhythm switch cleanly on Beat 1 of the next bar
+      let percJustStartedOrSwitched = false;
+      if (state.pendingPercPresetKey && !state.isDataPlaying && !state.armDataNextBar) {
+        const queuedKey = state.pendingPercPresetKey;
+        state.pendingPercPresetKey = null;
+        if (loadPercPresetPattern(queuedKey)) {
+          if (!state.percEnabled) {
+            state.percEnabled = true;
+            const enBtn = document.getElementById('percEnableBtn');
+            if (enBtn) { enBtn.classList.add('btn-on'); enBtn.textContent = 'PERC: ON'; enBtn.setAttribute('aria-pressed', 'true'); }
+          }
+          state.percStartBarNumber = state.currentBarNumber;
+          state.seqStepIndex = 0;
+          state.nextSeqStepTime = time;
+          seqUiQueue.length = 0;
+          if (!state.percPlaying) {
+            setPercPlaying(true);
+          } else {
+            updatePercPlayButtonUI();
+          }
+          const padBtnEl = document.querySelector(`#view-percussion .perc-preset-grid button[data-preset="${queuedKey}"]`);
+          const padLabel = (padBtnEl && padBtnEl.textContent) ? padBtnEl.textContent.trim() : queuedKey.toUpperCase();
+          transitionStatusEl.textContent = `PERC ▶ ${padLabel} (BEAT 1)`;
+          percJustStartedOrSwitched = true;
+        } else {
+          updatePercPlayButtonUI();
+        }
+      }
+
       // Re-lock the groove to Beat 1 (only when Percussion is actively playing and rate >= 1)
-      if (state.percPlaying && (state.rightView === 'percussion' || state.rightView === 'setup') && state.percRate >= 1) {
+      if (!percJustStartedOrSwitched && state.percPlaying && (state.rightView === 'percussion' || state.rightView === 'setup') && state.percRate >= 1) {
         const percBarSteps = getActivePercGrid().stepsPerBar;
+        const barOffsetIdx = (((state.currentBarNumber - (state.percStartBarNumber || 1)) % 2) + 2) % 2;
         state.seqStepIndex = state.percBars === 2
-          ? ((state.currentBarNumber - 1) % 2) * percBarSteps
+          ? barOffsetIdx * percBarSteps
           : 0;
         state.nextSeqStepTime = time;
       }
@@ -8468,6 +8522,7 @@ OFF</button>
     }
 
     function stopMasterClock() {
+      state.pendingPercPresetKey = null;
       setPercPlaying(false);
       state.isRunning = false; state.armDataNextBar = false; state.exitToLiveNextBar = false;
       state.queuedManualNextSong = null;
@@ -10360,16 +10415,24 @@ OFF</button>
           return;
         }
 
-        // Tap active playing pad -> STOP Percussion; tap inactive/stopped pad -> load & PLAY immediately
+        // 1) Tap currently playing pad -> STOP Percussion immediately (and clear any queued switch)
         if (state.activePresetKey === key && state.percPlaying) {
+          state.pendingPercPresetKey = null;
           setPercPlaying(false);
           return;
         }
-        if (!loadPercPresetPattern(key)) return;
+        // 2) Tap a pad that is already queued for Next Bar -> cancel queue
+        if (state.pendingPercPresetKey === key) {
+          state.pendingPercPresetKey = null;
+          updatePercPlayButtonUI();
+          transitionStatusEl.textContent = state.percPlaying ? 'CANCELLED NEXT PERC' : 'READY';
+          return;
+        }
         if (state.isDataPlaying) {
           notify('Data Track กำลังเล่น — เพอคัสชันเล่นพร้อมกันไม่ได้');
           return;
         }
+        if (!groovePresets[key]) return;
         if (!state.percEnabled) {
           state.percEnabled = true;
           const enBtn = document.getElementById('percEnableBtn');
@@ -10377,11 +10440,26 @@ OFF</button>
         }
         await initAudioGraph();
         await ensureAudioRunning();
+        await ensureBundledSamplesLoaded();
         await requestScreenWakeLock();
+
+        // 3) If master clock is NOT running yet -> load & start cleanly from Beat 1 right away
         if (!state.isRunning) {
+          state.pendingPercPresetKey = null;
+          if (!loadPercPresetPattern(key)) return;
+          state.percStartBarNumber = 1;
+          setPercPlaying(true);
           await startMasterClock();
+          return;
         }
-        setPercPlaying(true);
+
+        // 4) Master clock IS running -> ALWAYS queue to start or switch cleanly on Beat 1 of the next bar!
+        state.pendingPercPresetKey = key;
+        updatePercPlayButtonUI();
+        const padLabel = (btn.textContent || key).trim();
+        transitionStatusEl.textContent = state.percPlaying
+          ? `NEXT BAR → ${padLabel} (BEAT 1)`
+          : `PERC ARMED → ${padLabel} (NEXT BAR BEAT 1)`;
       });
     });
 
@@ -10394,7 +10472,9 @@ OFF</button>
       }
       document.querySelectorAll('#view-percussion .perc-preset-grid button[data-preset]').forEach((padBtn) => {
         const isPlayingThis = Boolean(state.percPlaying && padBtn.dataset.preset === state.activePresetKey);
+        const isQueuedThis = Boolean(state.pendingPercPresetKey && padBtn.dataset.preset === state.pendingPercPresetKey);
         padBtn.classList.toggle('perc-pad-playing', isPlayingThis);
+        padBtn.classList.toggle('perc-pad-queued', isQueuedThis);
       });
     }
 
