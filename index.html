@@ -2979,6 +2979,72 @@
       line-height: 1.45;
     }
     .release-bullets li { margin-bottom: 3px; }
+    .bpm-step-group,
+    .clock-sec .bpm-meta,
+    .clock-sec .next-cue-bar {
+      display: none !important;
+    }
+    /* Clean Dual Digital BPM Display: NOW (Amber) + NEXT (Cyan) matching vertical fader */
+    .bpm-dual-display {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      width: 100%;
+    }
+    .bpm-readout-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--well);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      padding: 6px 12px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: border-color 120ms ease, box-shadow 120ms ease, transform 80ms ease;
+    }
+    .bpm-readout-card:active {
+      transform: scale(0.985);
+    }
+    .bpm-readout-card.now-card {
+      border-color: rgba(240, 161, 58, 0.55);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75);
+    }
+    .bpm-readout-card.next-card {
+      border-color: rgba(56, 189, 248, 0.35);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75);
+    }
+    .bpm-readout-card.next-card.has-next {
+      border-color: #38bdf8;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75), 0 0 12px rgba(56, 189, 248, 0.25);
+    }
+    .bpm-readout-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .now-card .bpm-readout-kicker { color: #f0a13a; }
+    .next-card .bpm-readout-kicker { color: #38bdf8; }
+    .bpm-readout-card .bpm-big,
+    .bpm-next-big {
+      font-family: var(--font-mono);
+      font-size: 2.15rem !important;
+      font-weight: 800;
+      line-height: 1;
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+      min-width: 0 !important;
+      font-variant-numeric: tabular-nums;
+    }
+    .now-card .bpm-big { color: #f0a13a; }
+    .next-card .bpm-next-big { color: rgba(56, 189, 248, 0.6); }
+    .next-card.has-next .bpm-next-big { color: #38bdf8; text-shadow: 0 0 10px rgba(56, 189, 248, 0.4); }
   </style>
 </head>
 <body>
@@ -2986,7 +3052,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.6.2</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.7.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -3215,15 +3281,22 @@ OFF</button>
       <!-- ===== MASTER CLOCK (Always Visible) ===== -->
       <div class="section clock-sec">
         <div class="clock-hero">
-          <div class="bpm-wrap">
-            <div id="bpmDisplay" class="bpm-big guard" role="button" tabindex="0" aria-label="Current BPM, press Enter or click to open BPM keypad" title="Tap or press Enter to open BPM Keypad">120</div>
-            <div class="bpm-meta">
-              <div class="bpm-direct-row">
-                <input id="bpmDirectInput" class="guard" type="number" inputmode="numeric" min="30" max="280" value="120" aria-label="Direct BPM value" style="width:66px;min-height:32px;padding:4px 6px;text-align:center;" title="Type exact BPM and press Enter" />
-                <button type="button" id="toggleBpmKeypadBtn" class="btn-sm guard" aria-expanded="false">KEYPAD</button>
-              </div>
-              <span id="subIndicator" class="dim-txt">B- / - · S- / -</span>
+          <div class="bpm-dual-display">
+            <div id="bpmNowCard" class="bpm-readout-card now-card guard" role="button" tabindex="0" title="แตะเพื่อพิมพ์ตัวเลขความเร็วปัจจุบัน (BPM)">
+              <span class="bpm-readout-kicker">BPM</span>
+              <div id="bpmDisplay" class="bpm-big" aria-label="Current BPM">120</div>
             </div>
+            <div id="bpmNextCard" class="bpm-readout-card next-card guard" role="button" tabindex="0" title="แตะเพื่อพิมพ์ตัวเลขความเร็วถัดไป (NEXT BPM)">
+              <span class="bpm-readout-kicker">NEXT</span>
+              <div id="nextBpmDisplay" class="bpm-next-big" aria-label="Next BPM">120</div>
+            </div>
+          </div>
+          <div class="bpm-meta">
+            <div class="bpm-direct-row">
+              <input id="bpmDirectInput" class="guard" type="number" inputmode="numeric" min="30" max="280" value="120" aria-label="Direct BPM value" />
+              <button type="button" id="toggleBpmKeypadBtn" class="btn-sm guard" aria-expanded="false">KEYPAD</button>
+            </div>
+            <span id="subIndicator" class="dim-txt">B- / - · S- / -</span>
           </div>
           <div class="bpm-step-group">
             <button class="guard" data-bpm-delta="-10">-10</button>
@@ -3237,7 +3310,7 @@ OFF</button>
 
         <div id="bpmKeypadBox" class="bpm-keypad-box">
           <div class="bpm-keypad-preview">
-            <span class="section-label">ENTER BPM (30–280)</span>
+            <span id="bpmKeypadTitle" class="section-label">ENTER BPM (30–280)</span>
             <div style="display:flex;align-items:center;gap:8px;">
               <span id="bpmKeypadReadout" class="bpm-keypad-val">120</span>
               <button type="button" data-kp="clr" class="btn-sm btn-panic">CLR</button>
@@ -3835,7 +3908,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.6.2</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.7.0</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4118,7 +4191,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.6.2</span>
+          <span id="updateModalVerBadge" class="tag data">v2.7.0</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4137,7 +4210,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.6.2';
+    const APP_VERSION = '2.7.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -10923,6 +10996,10 @@ OFF</button>
       if (nextBadge) nextBadge.textContent = `NEXT ${nextBpm}`;
       if (valEl) valEl.textContent = String(displayVal);
       if (track) track.setAttribute('aria-valuenow', String(displayVal));
+      const nextDispEl = document.getElementById('nextBpmDisplay');
+      const nextCardEl = document.getElementById('bpmNextCard');
+      if (nextDispEl) nextDispEl.textContent = String(nextBpm);
+      if (nextCardEl) nextCardEl.classList.toggle('has-next', hasNext || editingNext);
     }
 
     (function initVerticalBpmFader() {
@@ -11204,31 +11281,43 @@ OFF</button>
     const toggleBpmKeypadBtn = document.getElementById('toggleBpmKeypadBtn');
     let bpmKeypadBuffer = '';
 
-    function toggleBpmKeypad(forceState = null) {
-      const nextOpen = forceState !== null ? forceState : !bpmKeypadBox.classList.contains('open');
+    let bpmKeypadTarget = 'now'; // 'now' | 'next'
+
+    function toggleBpmKeypad(forceState = null, targetMode = null) {
+      if (targetMode) bpmKeypadTarget = targetMode;
+      const isCurrentlyOpen = bpmKeypadBox.classList.contains('open');
+      const nextOpen = forceState !== null ? forceState : !isCurrentlyOpen;
       bpmKeypadBox.classList.toggle('open', nextOpen);
       toggleBpmKeypadBtn.classList.toggle('btn-on', nextOpen);
+      const titleEl = document.getElementById('bpmKeypadTitle');
+      if (titleEl) {
+        titleEl.textContent = bpmKeypadTarget === 'next' ? 'ENTER NEXT BPM (30–280)' : 'ENTER BPM (30–280)';
+        titleEl.style.color = bpmKeypadTarget === 'next' ? '#38bdf8' : '#f0a13a';
+      }
       if (nextOpen) {
         bpmKeypadBuffer = '';
-        bpmKeypadReadout.textContent = String(state.bpm);
+        bpmKeypadReadout.textContent = String(bpmKeypadTarget === 'next' ? (state.nextCueBpm || state.bpm) : state.bpm);
       }
     }
 
     toggleBpmKeypadBtn.addEventListener('click', () => {
-      toggleBpmKeypad();
+      toggleBpmKeypad(null, 'now');
       toggleBpmKeypadBtn.setAttribute('aria-expanded', String(bpmKeypadBox.classList.contains('open')));
     });
-    bpmDisplay.addEventListener('click', () => {
-      toggleBpmKeypad();
-      toggleBpmKeypadBtn.setAttribute('aria-expanded', String(bpmKeypadBox.classList.contains('open')));
-    });
-    bpmDisplay.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        toggleBpmKeypad();
-        toggleBpmKeypadBtn.setAttribute('aria-expanded', String(bpmKeypadBox.classList.contains('open')));
-      }
-    });
+    const bpmNowCardEl = document.getElementById('bpmNowCard');
+    const bpmNextCardEl = document.getElementById('bpmNextCard');
+    if (bpmNowCardEl) {
+      bpmNowCardEl.addEventListener('click', () => {
+        const shouldOpen = !(bpmKeypadBox.classList.contains('open') && bpmKeypadTarget === 'now');
+        toggleBpmKeypad(shouldOpen, 'now');
+      });
+    }
+    if (bpmNextCardEl) {
+      bpmNextCardEl.addEventListener('click', () => {
+        const shouldOpen = !(bpmKeypadBox.classList.contains('open') && bpmKeypadTarget === 'next');
+        toggleBpmKeypad(shouldOpen, 'next');
+      });
+    }
 
     document.querySelectorAll('[data-kp]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -11244,7 +11333,13 @@ OFF</button>
         } else if (key === 'set') {
           const val = Number(bpmKeypadBuffer);
           if (Number.isFinite(val) && val >= 30 && val <= 280) {
-            requestBpmChange(val);
+            if (bpmKeypadTarget === 'next') {
+              setNextCueBpm(val);
+            } else {
+              const hadNext = typeof hasPendingNextCue === 'function' && hasPendingNextCue();
+              requestBpmChange(val);
+              if (!hadNext) setNextCueBpm(val);
+            }
           }
           toggleBpmKeypad(false);
         } else if (key === 'setnext') {
@@ -11263,7 +11358,14 @@ OFF</button>
 
     document.querySelectorAll('[data-bpm-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        requestBpmChange(Number(btn.dataset.bpmPreset));
+        const val = Number(btn.dataset.bpmPreset);
+        if (bpmKeypadTarget === 'next') {
+          setNextCueBpm(val);
+        } else {
+          const hadNext = typeof hasPendingNextCue === 'function' && hasPendingNextCue();
+          requestBpmChange(val);
+          if (!hadNext) setNextCueBpm(val);
+        }
         toggleBpmKeypad(false);
       });
     });
