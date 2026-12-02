@@ -1,4 +1,4 @@
-const APP_VERSION = '2.9.4';
+const APP_VERSION = '2.9.5';
 const CACHE_NAME = `soulciety-stage-console-v${APP_VERSION}`;
 const SHELL_ASSETS = [
   './',
@@ -70,17 +70,16 @@ const ASSETS_TO_CACHE = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(async (cache) => {
-        // Bypass HTTP cache for app shell so iOS/iPadOS PWAs never re-cache stale HTML
-        await Promise.all(
-          ASSETS_TO_CACHE.map((url) => {
-            const isShell = SHELL_ASSETS.includes(url);
-            return cache.add(isShell ? new Request(url, { cache: 'reload' }) : url);
-          })
-        );
-      })
-      .then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then(async (cache) => {
+      // Cache all app shell & bundled audio assets; do NOT force skipWaiting() here
+      // so turning Wi-Fi on never unexpectedly reloads the live console.
+      await Promise.all(
+        ASSETS_TO_CACHE.map((url) => {
+          const isShell = SHELL_ASSETS.includes(url);
+          return cache.add(isShell ? new Request(url, { cache: 'reload' }) : url);
+        })
+      );
+    })
   );
 });
 
@@ -128,50 +127,58 @@ self.addEventListener('fetch', (event) => {
   const reqUrl = new URL(event.request.url);
   const isSameOrigin = reqUrl.origin === self.location.origin;
 
-  // Never serve stale version.json from cache so update checks are always accurate
+  // Never serve stale version.json from cache; fail fast (4s) on local Wi-Fi without internet
   if (isSameOrigin && reqUrl.pathname.endsWith('/version.json')) {
-    event.respondWith(fetch(event.request, { cache: 'no-store' }));
-    return;
-  }
-
-  const isNavigation =
-    event.request.mode === 'navigate' ||
-    (isSameOrigin && (reqUrl.pathname.endsWith('/') || reqUrl.pathname.endsWith('/index.html')));
-
-  // Network-first (with short 2.5s timeout) for HTML navigation so installed PWAs update immediately when online,
-  // while still launching instantly offline from CacheStorage.
-  if (isNavigation) {
     event.respondWith(
-      fetchWithTimeout(new Request(event.request.url, { cache: 'no-cache' }), 2500)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-            const clone = networkResponse.clone();
-            event.waitUntil(
-              caches.open(CACHE_NAME).then((cache) => Promise.all([
-                cache.put(event.request.url, clone.clone()),
-                cache.put('./index.html', clone)
-              ]))
-            );
-          }
-          return networkResponse;
-        })
-        .catch(() =>
-          caches.match(event.request, { ignoreSearch: true })
-            .then((hit) => hit || caches.match('./index.html'))
-        )
+      fetchWithTimeout(new Request(event.request.url, { cache: 'no-store' }), 4000)
+        .catch(() => Response.error())
     );
     return;
   }
 
+  // Let cross-origin requests (Google Drive / Cloudflare Worker) go directly to network without SW interference
+  if (!isSameOrigin) return;
+
+  const isNavigation =
+    event.request.mode === 'navigate' ||
+    reqUrl.pathname.endsWith('/') ||
+    reqUrl.pathname.endsWith('/index.html');
+
+  // Cache-First for HTML navigation: launches INSTANTLY whether Wi-Fi is ON, OFF, or local mixer Wi-Fi without internet.
+  // Silently checks network in background (with short timeout) only if not cached yet.
+  if (isNavigation) {
+    event.respondWith(
+      caches.match(event.request, { ignoreSearch: true })
+        .then((hit) => hit || caches.match('./index.html'))
+        .then((cached) => {
+          if (cached) return cached;
+          return fetchWithTimeout(new Request(event.request.url, { cache: 'no-cache' }), 4000)
+            .then((networkResponse) => {
+              if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+                const clone = networkResponse.clone();
+                event.waitUntil(
+                  caches.open(CACHE_NAME).then((cache) => Promise.all([
+                    cache.put(event.request.url, clone.clone()),
+                    cache.put('./index.html', clone)
+                  ]))
+                );
+              }
+              return networkResponse;
+            });
+        })
+        .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  // Pure Cache-First for all same-origin static assets (.wav, .png, .json):
+  // Zero redundant background network requests when Wi-Fi is ON!
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
-      const networkFetch = fetch(event.request)
+      if (cachedResponse) return cachedResponse;
+      return fetchWithTimeout(event.request, 5000)
         .then((networkResponse) => {
-          if (
-            networkResponse &&
-            networkResponse.status === 200 &&
-            networkResponse.type === 'basic'
-          ) {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
             const clone = networkResponse.clone();
             event.waitUntil(
               caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone))
@@ -179,16 +186,7 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => null);
-
-      if (cachedResponse) {
-        event.waitUntil(networkFetch);
-        return cachedResponse;
-      }
-      return networkFetch.then((res) => {
-        if (res) return res;
-        return Response.error();
-      });
+        .catch(() => Response.error());
     })
   );
 });

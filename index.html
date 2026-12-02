@@ -3255,7 +3255,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.9.4</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.9.5</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4111,7 +4111,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.9.4</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.9.5</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4487,7 +4487,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.9.4</span>
+          <span id="updateModalVerBadge" class="tag data">v2.9.5</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4506,7 +4506,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.9.4';
+    const APP_VERSION = '2.9.5';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -4633,12 +4633,21 @@ OFF</button>
     }
 
     async function fetchLatestVersionManifest() {
-      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      if (!data || !data.version) throw new Error('Invalid version.json');
-      latestVersionManifest = data;
-      return data;
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 4000) : null;
+      try {
+        const res = await fetch(`./version.json?t=${Date.now()}`, {
+          cache: 'no-store',
+          ...(ctrl ? { signal: ctrl.signal } : {})
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data || !data.version) throw new Error('Invalid version.json');
+        latestVersionManifest = data;
+        return data;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
 
     function escapeUpdateHtml(s) {
@@ -4796,18 +4805,6 @@ OFF</button>
     }
 
     if ('serviceWorker' in navigator) {
-      const hadInitialController = Boolean(navigator.serviceWorker.controller);
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadInitialController || swReloadScheduled) return;
-        const isPlayingAudio = Boolean((typeof state !== 'undefined') && (state.isRunning || state.isDataPlaying));
-        if (!isPlayingAudio) {
-          swReloadScheduled = true;
-          window.location.reload();
-        } else if (typeof notify === 'function') {
-          notify('อัปเดตเวอร์ชันใหม่พร้อมแล้ว — กด "🔄 อัปเดตแอป" ในหน้า SETUP เมื่อจบเพลง');
-        }
-      });
-
       window.addEventListener('load', async () => {
         try {
           const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
@@ -4821,23 +4818,9 @@ OFF</button>
           };
           if (navigator.serviceWorker.controller || reg.active) markReady();
           navigator.serviceWorker.ready.then(markReady);
-          if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-          reg.addEventListener('updatefound', () => {
-            const nw = reg.installing;
-            if (!nw) return;
-            nw.addEventListener('statechange', () => {
-              if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-                nw.postMessage({ type: 'SKIP_WAITING' });
-              }
-            });
-          });
-          if (navigator.onLine) reg.update().catch(() => {});
+          // Do NOT force SKIP_WAITING or auto-reload when Wi-Fi turns on — user controls updates via the Update button
         } catch (_) {}
         if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
-      });
-
-      window.addEventListener('online', () => {
-        if (swRegistrationRef) swRegistrationRef.update().catch(() => {});
       });
     }
 
