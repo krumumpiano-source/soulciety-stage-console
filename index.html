@@ -3434,7 +3434,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.12.2</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.12.3</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4347,7 +4347,7 @@ OFF</button>
             <div class="section-head" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <span class="section-label">APP VERSION &amp; SOFTWARE UPDATE</span>
-                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.12.2</div>
+                <div id="appVersionLabel" style="font-size:0.86rem;font-weight:700;color:#fff;margin-top:3px;">SoulCiety Stage Console · v2.12.3</div>
                 <div id="updateStatusText" class="dim-txt" style="font-size:0.74rem;margin-top:2px;">กดปุ่มเพื่อตรวจสอบเวอร์ชันล่าสุด</div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4826,7 +4826,7 @@ OFF</button>
       <div class="trim-modal-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span id="updateModalTitle" class="pane-title" style="color:var(--accent-hi);">ข้อมูลเวอร์ชัน &amp; การอัปเดต</span>
-          <span id="updateModalVerBadge" class="tag data">v2.12.2</span>
+          <span id="updateModalVerBadge" class="tag data">v2.12.3</span>
         </div>
         <button type="button" id="updateModalCloseBtn" class="btn-sm">ปิด</button>
       </div>
@@ -4845,7 +4845,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.12.2';
+    const APP_VERSION = '2.12.3';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5581,6 +5581,8 @@ OFF</button>
       ritardAutoSubEnabled: true,
       ritardAutoSubBpm: 65,
       ritardSavedSubPattern: null,
+      ritardAutoStopScheduled: false,
+      ritardAutoStopTimer: null,
       accelStepPct: 6,
       accelMaxBpm: 240,
       beatsPerBar: 4,
@@ -9108,6 +9110,23 @@ OFF</button>
             const ritDrop = Math.max(2, Math.round(state.bpm * pct));
             const nextBpm = Math.max(minFloor, state.bpm - ritDrop);
             setBpm(nextBpm, false, true);
+            if (nextBpm <= minFloor) {
+              // Reached configured RIT. floor: let this final beat play, then auto-stop Metronome & Percussion cleanly
+              if (!state.ritardAutoStopScheduled) {
+                state.ritardAutoStopScheduled = true;
+                const stopDelayMs = Math.max(80, Math.round((state.nextNoteTime - audioCtx.currentTime) * 1000) + 140);
+                clearTimeout(state.ritardAutoStopTimer);
+                state.ritardAutoStopTimer = setTimeout(() => {
+                  if (!state.isRunning || !state.ritardAutoStopScheduled) return;
+                  const anchor = state.baseAnchorBpm || state.songBpm || 120;
+                  state.ritardAutoStopScheduled = false;
+                  stopMasterClock();
+                  setBpm(anchor, false, true);
+                  transitionStatusEl.textContent = 'RIT. COMPLETE · STOPPED';
+                }, stopDelayMs);
+              }
+              break;
+            }
             const autoSubThresh = Math.max(40, Math.min(100, Number(state.ritardAutoSubBpm) || 65));
             if (state.ritardAutoSubEnabled !== false && nextBpm < autoSubThresh && state.subdivisionPattern === 'quarter') {
               if (!state.ritardSavedSubPattern) state.ritardSavedSubPattern = state.subdivisionPattern;
@@ -9158,6 +9177,10 @@ OFF</button>
 
     async function resyncDownbeatToBeat1() {
       state.expressionMode = 'none';
+      state.ritardAutoStopScheduled = false;
+      clearTimeout(state.ritardAutoStopTimer);
+      if (typeof restoreRitardAutoSubIfNeeded === 'function') restoreRitardAutoSubIfNeeded(true);
+      state.pendingSubdivisionPattern = null;
       refreshExpressionButtonsUI();
       if (!state.isRunning) return await startMasterClock();
       await initAudioGraph();
@@ -9194,6 +9217,11 @@ OFF</button>
       // Ensure bundled metronome/percussion WAVs are decoded before Beat 1 so sound never switches mid-bar
       await ensureBundledSamplesLoaded();
       await requestScreenWakeLock();
+      state.ritardAutoStopScheduled = false;
+      clearTimeout(state.ritardAutoStopTimer);
+      if (state.expressionMode !== 'ritard' && typeof restoreRitardAutoSubIfNeeded === 'function') {
+        restoreRitardAutoSubIfNeeded(true);
+      }
       const startTime = audioCtx.currentTime + 0.085;
       state.isRunning = true;
       state.currentBeat = 0; state.currentSubStep = 0; state.nextNoteTime = startTime;
@@ -9225,7 +9253,10 @@ OFF</button>
       state.expressionMode = 'none';
       state.pendingATempoCountIn = false;
       state.pendingATempoBpm = null;
+      state.ritardAutoStopScheduled = false;
+      clearTimeout(state.ritardAutoStopTimer);
       if (typeof restoreRitardAutoSubIfNeeded === 'function') restoreRitardAutoSubIfNeeded(true);
+      state.pendingSubdivisionPattern = null;
       refreshExpressionButtonsUI();
       stopDataSourceImmediate();
       stopSchedulerTimer();
@@ -9283,6 +9314,9 @@ OFF</button>
     }
 
     function restoreRitardAutoSubIfNeeded(immediate = false) {
+      if (state.pendingSubdivisionPattern === 'eighth' && state.ritardSavedSubPattern) {
+        state.pendingSubdivisionPattern = null;
+      }
       if (!state.ritardSavedSubPattern) return;
       const prevPat = state.ritardSavedSubPattern;
       state.ritardSavedSubPattern = null;
