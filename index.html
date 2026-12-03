@@ -5232,7 +5232,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.19';
+    const APP_VERSION = '2.17.20';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5338,8 +5338,16 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-03',
-      summary: 'แพดบอกโหมดเล่นด้วยสีของหัวแพด + ป้ายสี (▶ SHOT / ↻ LOOP / ● HOLD) แยกจากสีหมวดหมู่เดิม',
+      summary: 'แพดแบบ HOLD ปล่อยนิ้วแล้วเฟดออกเนียน ๆ ไม่ตัดขาด',
       changelog: [
+        {
+          version: '2.17.20',
+          date: '2026-12-03',
+          added: [],
+          fixed: [
+            'แก้แพดแบบ HOLD (กดค้าง) ตอนปล่อยนิ้วจะเฟดออกอย่างเนียน ๆ (~450 ms) แทนการตัดขาดกะทันหัน'
+          ]
+        },
         {
           version: '2.17.19',
           date: '2026-12-03',
@@ -7460,7 +7468,7 @@ OFF</button>
     function releaseSfxPad(padIdx) {
       const pad = sfxPads[padIdx];
       if (!pad || pad.mode !== 'hold') return;
-      stopSfxPadVoices(padIdx, 0.15);
+      stopSfxPadVoices(padIdx, 0.45);
     }
 
     async function triggerSfxPad(padIdx, velocity = 1.0) {
