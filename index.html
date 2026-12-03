@@ -1642,6 +1642,8 @@
     .sfx-pad[data-pad-color="orange"]  { --pad-led: #e06524; }
     .sfx-pad[data-pad-color="crimson"] { --pad-led: #d94343; }
     .sfx-pad[data-pad-color="steel"]   { --pad-led: #5b6473; }
+    .sfx-pad[data-pad-color="teal"]    { --pad-led: #14b8a6; }
+    .sfx-pad[data-pad-color="purple"]  { --pad-led: #a855f7; }
 
     .sfx-pad:hover {
       background: linear-gradient(180deg, #30343c 0%, #24272d 100%);
@@ -3894,6 +3896,7 @@ OFF</button>
               <button type="button" role="tab" aria-selected="false" id="mpcBankBBtn" class="mpc-bank-btn">B</button>
               <button type="button" role="tab" aria-selected="false" id="mpcBankCBtn" class="mpc-bank-btn">C</button>
               <button type="button" role="tab" aria-selected="false" id="mpcBankDBtn" class="mpc-bank-btn">D</button>
+              <button type="button" role="tab" aria-selected="false" id="mpcBankEBtn" class="mpc-bank-btn">E</button>
             </div>
           </div>
           <button type="button" id="sfxStopAllBtn" class="btn-sm btn-panic">■ STOP ALL</button>
@@ -4350,6 +4353,8 @@ OFF</button>
                     <option value="emerald">GREEN</option>
                     <option value="orange">ORANGE</option>
                     <option value="crimson">RED</option>
+                    <option value="purple">PURPLE</option>
+                    <option value="teal">TEAL</option>
                     <option value="steel">STEEL</option>
                   </select>
                 </div>
@@ -4838,6 +4843,7 @@ OFF</button>
             <button type="button" id="padEdRouteL" data-pad-route="L">L ซ้าย</button>
             <button type="button" id="padEdRouteLR" data-pad-route="LR">L+R คู่</button>
             <button type="button" id="padEdRouteR" data-pad-route="R">R ขวา</button>
+            <button type="button" id="padEdRouteCLICK" data-pad-route="CLICK">CLK เมโทรนอม</button>
           </div>
         </div>
       </div>
@@ -5090,7 +5096,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.11';
+    const APP_VERSION = '2.17.12';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5196,8 +5202,18 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-03',
-      summary: 'สลับตำแหน่งแพด SFX และเพอคัสชั่นได้ (แตะ 2 ครั้ง)',
+      summary: 'เพิ่มแพดเสียงพูดสื่อสารในวง 17 ตัว (ออกเฉพาะช่องเมโทรนอม)',
       changelog: [
+        {
+          version: '2.17.12',
+          date: '2026-12-03',
+          added: [
+            'แพดเสียงพูด/สื่อสารในวง 17 ตัว (Bank C 8 · Bank D 8 · Bank E 1) — ชื่อไทย, กดครั้งเดียวเล่นจบ, ล้อกออกช่องเดียวกับเมโทรนอมเท่านั้น (ไม่ดังออกลำโพงผู้ชม)',
+            'เพิ่ม Bank E ของแพด MPC/SFX (รองรับแพดเกิน 32 ช่อง)',
+            'เพิ่มช่องสัญญาณออกแบบใหม่ CLK เมโทรนอม ใน Pad Editor สำหรับแพดที่ต้องดังเฉพาะช่องคลิก' 
+          ],
+          fixed: []
+        },
         {
           version: '2.17.11',
           date: '2026-12-03',
@@ -6039,24 +6055,33 @@ OFF</button>
       { id: 13, code: 'B06', name: 'USER PAD 6',   synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
       { id: 14, code: 'B07', name: 'USER PAD 7',   synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
       { id: 15, code: 'B08', name: 'USER PAD 8',   synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      // BANK C: 8 Custom User Stage Pads
-      { id: 16, code: 'C01', name: 'USER PAD C1',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 17, code: 'C02', name: 'USER PAD C2',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 18, code: 'C03', name: 'USER PAD C3',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 19, code: 'C04', name: 'USER PAD C4',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 20, code: 'C05', name: 'USER PAD C5',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 21, code: 'C06', name: 'USER PAD C6',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 22, code: 'C07', name: 'USER PAD C7',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 23, code: 'C08', name: 'USER PAD C8',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      // BANK D: 8 Custom User Stage Pads
-      { id: 24, code: 'D01', name: 'USER PAD D1',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 25, code: 'D02', name: 'USER PAD D2',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 26, code: 'D03', name: 'USER PAD D3',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 27, code: 'D04', name: 'USER PAD D4',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 28, code: 'D05', name: 'USER PAD D5',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 29, code: 'D06', name: 'USER PAD D6',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 30, code: 'D07', name: 'USER PAD D7',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' },
-      { id: 31, code: 'D08', name: 'USER PAD D8',  synth: null,      bundledUrl: '',                               mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel',   fileName: '' }
+      // BANK C: 8 Band Voice Cues — locked to metronome / click channel only
+      { id: 16, code: 'C01', name: 'พร้อม',         synth: null, bundledUrl: './audio/voice-01.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-01.wav' },
+      { id: 17, code: 'C02', name: 'พักจอย',       synth: null, bundledUrl: './audio/voice-02.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-02.wav' },
+      { id: 18, code: 'C03', name: 'พักเบรค',      synth: null, bundledUrl: './audio/voice-03.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-03.wav' },
+      { id: 19, code: 'C04', name: 'กลับเข้าลิส',   synth: null, bundledUrl: './audio/voice-04.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-04.wav' },
+      { id: 20, code: 'C05', name: 'นิ่งเข้าไว้',    synth: null, bundledUrl: './audio/voice-05.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-05.wav' },
+      { id: 21, code: 'C06', name: 'ไม่เป็นไร',     synth: null, bundledUrl: './audio/voice-06.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-06.wav' },
+      { id: 22, code: 'C07', name: 'เฮงเบากีตาร์',  synth: null, bundledUrl: './audio/voice-07.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-07.wav' },
+      { id: 23, code: 'C08', name: 'เฮงเล่นดังๆ',   synth: null, bundledUrl: './audio/voice-08.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-08.wav' },
+      // BANK D: 8 Band Voice Cues — locked to metronome / click channel only
+      { id: 24, code: 'D01', name: 'เต้น',         synth: null, bundledUrl: './audio/voice-09.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-09.wav' },
+      { id: 25, code: 'D02', name: 'ทางของพี่',    synth: null, bundledUrl: './audio/voice-10.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-10.wav' },
+      { id: 26, code: 'D03', name: 'กินเบียร์',     synth: null, bundledUrl: './audio/voice-11.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-11.wav' },
+      { id: 27, code: 'D04', name: 'สาวเบียร์',     synth: null, bundledUrl: './audio/voice-12.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-12.wav' },
+      { id: 28, code: 'D05', name: 'PG แจ่ม',       synth: null, bundledUrl: './audio/voice-13.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-13.wav' },
+      { id: 29, code: 'D06', name: 'พูดเพราะ',      synth: null, bundledUrl: './audio/voice-14.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-14.wav' },
+      { id: 30, code: 'D07', name: 'กะต๊าก',        synth: null, bundledUrl: './audio/voice-15.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-15.wav' },
+      { id: 31, code: 'D08', name: 'ไอ้สอง',        synth: null, bundledUrl: './audio/voice-16.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-16.wav' },
+      // BANK E: 8 Band Voice Cues — 1st slot used, rest empty user pads (still metronome side)
+      { id: 32, code: 'E01', name: 'เงี่ยนโว้ย',    synth: null, bundledUrl: './audio/voice-17.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-17.wav' },
+      { id: 33, code: 'E02', name: 'USER PAD E2',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
+      { id: 34, code: 'E03', name: 'USER PAD E3',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
+      { id: 35, code: 'E04', name: 'USER PAD E4',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
+      { id: 36, code: 'E05', name: 'USER PAD E5',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
+      { id: 37, code: 'E06', name: 'USER PAD E6',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
+      { id: 38, code: 'E07', name: 'USER PAD E7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
+      { id: 39, code: 'E08', name: 'USER PAD E8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' }
     ];
     const sfxPads = SFX_DEFAULT_PADS.map((p) => ({ ...p, buffer: null, bundledBuffer: null }));
     let pendingSfxPadIdx = null;
@@ -7143,6 +7168,14 @@ OFF</button>
       const padGainAmt = Math.max(0, Math.min(2.0, (pad.level ?? 1.0) * finalVel));
       const effRoute = (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? pad.route : (state.sfxRoute || 'L');
       const connectPadBusToRoute = (node) => {
+        if (pad.route === 'CLICK') {
+          // Voice / band-communication pad: locked to the metronome click channel only
+          // (independent of the SFX master — always audible on the drummer's click side).
+          node.gain.setValueAtTime(padGainAmt, now);
+          if ((state.clickChannel || 'R') === 'L') node.connect(limiterL);
+          else node.connect(limiterR);
+          return;
+        }
         if (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') {
           const masterScale = Math.max(0, Number(state.sfxGain ?? 0.85));
           node.gain.setValueAtTime(padGainAmt * masterScale, now);
@@ -11792,9 +11825,9 @@ OFF</button>
       if (!grid) return;
       grid.innerHTML = '';
 
-      const bankOffsetMap = { A: 0, B: 8, C: 16, D: 24 };
+      const bankOffsetMap = { A: 0, B: 8, C: 16, D: 24, E: 32 };
       const bankOffset = bankOffsetMap[state.sfxBank] || 0;
-      ['A', 'B', 'C', 'D'].forEach((b) => {
+      ['A', 'B', 'C', 'D', 'E'].forEach((b) => {
         const elBtn = document.getElementById(`mpcBank${b}Btn`);
         if (elBtn) {
           elBtn.classList.toggle('active', state.sfxBank === b);
@@ -11824,7 +11857,7 @@ OFF</button>
         num.textContent = pad.code;
 
         const modeTag = pad.mode === 'hold' ? 'HOLD ⚙' : (pad.mode === 'loop' ? 'LOOP' : '1-SHOT');
-        const routeTag = (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? ` · ${pad.route}` : '';
+        const routeTag = (pad.route === 'CLICK') ? ' · CLK' : ((pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? ` · ${pad.route}` : '');
         const tuneTag = (pad.tune && Number(pad.tune) !== 0) ? ` · ${Number(pad.tune) > 0 ? '+' : ''}${pad.tune}ST` : '';
         const lvlPct = Math.round((pad.level ?? 1.0) * 100);
         const lvlTag = lvlPct !== 100 ? ` · ${lvlPct}%` : '';
@@ -11945,7 +11978,7 @@ OFF</button>
       }
     });
 
-    ['A', 'B', 'C', 'D'].forEach((bankKey, bankIdx) => {
+    ['A', 'B', 'C', 'D', 'E'].forEach((bankKey, bankIdx) => {
       const btn = document.getElementById(`mpcBank${bankKey}Btn`);
       if (!btn) return;
       btn.addEventListener('click', () => {
@@ -12378,8 +12411,8 @@ OFF</button>
       }
       document.getElementById('padEdName').value = pad.name || '';
 
-      const effRoute = (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? pad.route : (state.sfxRoute || 'L');
-      ['L', 'LR', 'R'].forEach((r) => {
+      const effRoute = (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR' || pad.route === 'CLICK') ? pad.route : (state.sfxRoute || 'L');
+      ['L', 'LR', 'R', 'CLICK'].forEach((r) => {
         const b = document.getElementById(`padEdRoute${r}`);
         if (b) b.classList.toggle('active', effRoute === r);
       });
@@ -12495,7 +12528,7 @@ OFF</button>
       if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
     });
 
-    ['L', 'LR', 'R'].forEach((r) => {
+    ['L', 'LR', 'R', 'CLICK'].forEach((r) => {
       document.getElementById(`padEdRoute${r}`).addEventListener('click', async () => {
         if (mpcPadEditorIdx < 0) return;
         sfxPads[mpcPadEditorIdx].route = r;
@@ -14664,7 +14697,7 @@ OFF</button>
         if (typeof prefs.sfxGain === 'number') state.sfxGain = prefs.sfxGain;
         if (typeof prefs.sfxRoute === 'string') state.sfxRoute = prefs.sfxRoute === 'L' ? 'L' : 'LR';
         if (typeof prefs.sfxFullLevel === 'boolean') state.sfxFullLevel = prefs.sfxFullLevel;
-        if (['A', 'B', 'C', 'D'].includes(prefs.sfxBank)) state.sfxBank = prefs.sfxBank;
+        if (['A', 'B', 'C', 'D', 'E'].includes(prefs.sfxBank)) state.sfxBank = prefs.sfxBank;
       if (['A', 'B', 'C', 'D'].includes(prefs.percBank)) setPercBank(prefs.percBank);
       if (typeof prefs.keepScreenAwake === 'boolean') {
         state.keepScreenAwake = prefs.keepScreenAwake;
