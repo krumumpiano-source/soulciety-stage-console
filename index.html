@@ -1544,6 +1544,34 @@
       flex-wrap: wrap;
     }
 
+    .live-queue-ctrl {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+
+    .live-queue-ctrl label {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .live-queue-ctrl select {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--ink);
+      background: var(--well);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 1px 4px;
+      max-width: 104px;
+      min-height: 22px;
+    }
+
     /* ===== AKAI MPC-STYLE PAD SAMPLER ===== */
     .mpc-bank-group {
       display: inline-flex;
@@ -5035,7 +5063,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.9';
+    const APP_VERSION = '2.17.10';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5141,8 +5169,16 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-03',
-      summary: 'แก้แป้นพิมพ์ iPad บังผลการค้นหาเพลง',
+      summary: 'ตั้งคีย์และความเร็วเพลงในคิวล่วงหน้าได้',
       changelog: [
+        {
+          version: '2.17.10',
+          date: '2026-12-03',
+          added: [
+            'เพลงในคิวตั้งค่าคีย์ (KEY) และความเร็ว (BPM เป้าหมาย) แยกต่อเพลงได้ล่วงหน้าก่อนกดเล่น — มี dropdown KEY และ BPM ในแต่ละแถวของคิว และค่านี้ใช้เมื่อกด ▶ / CUE / Auto-Chain / Handoff'
+          ],
+          fixed: []
+        },
         {
           version: '2.17.9',
           date: '2026-12-03',
@@ -5639,6 +5675,7 @@ OFF</button>
             queueId: item.queueId || `q_${Date.now()}_${idx}`,
             songId: item.songId, title: item.title,
             songBpm: item.songBpm ?? 120, pitchSemitones: item.pitchSemitones ?? 0,
+            speedBpm: (typeof item.speedBpm === 'number' && item.speedBpm > 0) ? item.speedBpm : null,
             dataGainL: item.dataGainL ?? 1.0, dataGainR: item.dataGainR ?? 1.0, order: idx
           });
         });
@@ -7842,6 +7879,7 @@ OFF</button>
     async function preloadSongForDJDeck(songId, setlistIdx) {
       const song = await getSongByIdFromDB(songId);
       if (!song || !song.audioData) return null;
+      const queueEntry = (setlistIdx >= 0 && state.setlistItems && state.setlistItems[setlistIdx]) ? state.setlistItems[setlistIdx] : null;
       await initAudioGraph();
       const decoded = await audioCtx.decodeAudioData(song.audioData.slice(0));
       const detected = analyzeRightChannelClicks(decoded);
@@ -7864,7 +7902,8 @@ OFF</button>
         downbeatOffsetSec: trimStartSec,
         trimStartSec,
         trimEndSec,
-        pitchSemitones: song.pitchSemitones ?? 0,
+        pitchSemitones: (queueEntry && typeof queueEntry.pitchSemitones === 'number') ? queueEntry.pitchSemitones : (song.pitchSemitones ?? 0),
+        speedBpm: (queueEntry && typeof queueEntry.speedBpm === 'number' && queueEntry.speedBpm > 0) ? queueEntry.speedBpm : null,
         dataGainL: song.dataGainL ?? 1.0,
         dataGainR: song.dataGainR ?? 1.0
       };
@@ -7937,7 +7976,8 @@ OFF</button>
       document.getElementById('dataGainRVal').textContent = `${Math.round(state.dataGainR * 100)}%`;
       // Update UI & state for the incoming song without mutating the still-playing outgoing song's pitch/gain early
       state.pitchSemitones = Math.max(-12, Math.min(12, Math.round(preloaded.pitchSemitones || 0)));
-      state.dataSpeedBpmDelta = 0;
+      const preloadedSpeedBpm = (typeof preloaded.speedBpm === 'number' && preloaded.speedBpm > 0) ? preloaded.speedBpm : null;
+      state.dataSpeedBpmDelta = preloadedSpeedBpm ? Math.max(-25, Math.min(25, Math.round(preloadedSpeedBpm - state.songBpm))) : 0;
       const pitchSel = document.getElementById('pitchSelect');
       if (pitchSel) pitchSel.value = String(state.pitchSemitones);
       populateDataSpeedDropdown();
@@ -11159,8 +11199,12 @@ OFF</button>
       document.getElementById('dataGainRSlider').value = state.dataGainR;
       document.getElementById('dataGainLVal').textContent = `${Math.round(state.dataGainL * 100)}%`;
       document.getElementById('dataGainRVal').textContent = `${Math.round(state.dataGainR * 100)}%`;
+      const queueEntry = (setlistIdx >= 0 && state.setlistItems && state.setlistItems[setlistIdx]) ? state.setlistItems[setlistIdx] : null;
+      const queueKeySt = (queueEntry && typeof queueEntry.pitchSemitones === 'number') ? queueEntry.pitchSemitones : (song.pitchSemitones ?? 0);
+      const queueSpeedBpm = (queueEntry && typeof queueEntry.speedBpm === 'number' && queueEntry.speedBpm > 0) ? queueEntry.speedBpm : null;
       resetTempKeyAndSpeed();
-      if (song.pitchSemitones) setPitchSemitones(song.pitchSemitones);
+      if (queueKeySt) setPitchSemitones(queueKeySt);
+      if (queueSpeedBpm) setDataSpeedBpmDelta(Math.max(-25, Math.min(25, Math.round(queueSpeedBpm - state.songBpm))));
 
       document.getElementById('dataFileName').textContent = `${state.currentSongTitle} (${state.songBpm} BPM)`;
       document.getElementById('dataDurationLabel').textContent = `${decoded.duration.toFixed(1)}s`;
@@ -11246,6 +11290,19 @@ OFF</button>
       state.preloadedNextSong = null;
       reconcileQueuedCue();
       await reorderSetlistInDB(state.setlistItems);
+      renderSetlistQueueList();
+    }
+
+    async function persistQueueEntryPerf(entry) {
+      try { await addSetlistItemToDB(entry); } catch (_) {}
+      // Keep the song-record KEY in sync so fresh loads (outside the queue) honour the same transposition.
+      try {
+        const song = await getSongByIdFromDB(entry.songId);
+        if (song && typeof entry.pitchSemitones === 'number') {
+          song.pitchSemitones = entry.pitchSemitones;
+          await saveSongRecordToDB(song);
+        }
+      } catch (_) {}
       renderSetlistQueueList();
     }
 
@@ -11353,6 +11410,64 @@ OFF</button>
           subEl.appendChild(pill);
         }
         meta.append(titleEl, subEl);
+
+        // Per-song performance overrides: KEY (pitch) + SPEED (target BPM) — editable before play
+        const ctrlWrap = document.createElement('div');
+        ctrlWrap.className = 'live-queue-ctrl';
+
+        const keyLabel = document.createElement('label');
+        keyLabel.textContent = 'KEY';
+        ctrlWrap.appendChild(keyLabel);
+        const keySel = document.createElement('select');
+        keySel.className = 'guard';
+        keySel.title = 'เปลี่ยนคีย์ของเพลงนี้ (กึ่งเสียง)';
+        for (let st = -12; st <= 12; st++) {
+          const o = document.createElement('option');
+          o.value = String(st);
+          o.textContent = st === 0 ? '0 (ORIG)' : (st > 0 ? `+${st}` : String(st));
+          keySel.appendChild(o);
+        }
+        keySel.value = String(Number(entry.pitchSemitones) || 0);
+        ctrlWrap.appendChild(keySel);
+
+        const spdLabel = document.createElement('label');
+        spdLabel.textContent = 'BPM';
+        ctrlWrap.appendChild(spdLabel);
+        const spdSel = document.createElement('select');
+        spdSel.className = 'guard';
+        spdSel.title = 'ตั้งความเร็ว (BPM เป้าหมาย)';
+        const nativeBpm = Math.max(30, Math.min(280, Math.round(Number(entry.songBpm) || 120)));
+        const loBpm = Math.max(30, nativeBpm - 25);
+        const hiBpm = Math.min(280, nativeBpm + 25);
+        for (let b = loBpm; b <= hiBpm; b++) {
+          const o = document.createElement('option');
+          o.value = String(b);
+          o.textContent = b === nativeBpm ? `${b} (ORIG)` : String(b);
+          spdSel.appendChild(o);
+        }
+        const curSpeed = (typeof entry.speedBpm === 'number' && entry.speedBpm > 0) ? Math.round(entry.speedBpm) : nativeBpm;
+        spdSel.value = String(Math.max(loBpm, Math.min(hiBpm, curSpeed)));
+        ctrlWrap.appendChild(spdSel);
+
+        // Prevent tapping the key/speed selects from triggering the title's load-waveform handler
+        const _stopBubble = (e) => e.stopPropagation();
+        [keySel, spdSel].forEach((s) => {
+          s.addEventListener('mousedown', _stopBubble);
+          s.addEventListener('touchstart', _stopBubble, { passive: true });
+          s.addEventListener('click', _stopBubble);
+        });
+
+        keySel.addEventListener('change', () => {
+          entry.pitchSemitones = Number(keySel.value) || 0;
+          persistQueueEntryPerf(entry);
+        });
+        spdSel.addEventListener('change', () => {
+          const v = Number(spdSel.value);
+          entry.speedBpm = (v === nativeBpm) ? null : v;
+          persistQueueEntryPerf(entry);
+        });
+
+        meta.appendChild(ctrlWrap);
         leftWrap.append(grip, meta);
 
         const btns = document.createElement('div');
