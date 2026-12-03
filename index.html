@@ -2672,6 +2672,31 @@
       border: 1px solid var(--line);
       border-radius: var(--radius);
     }
+    /* ===== PAD / PERCUSSION SWAP MODE (two-tap reorder, no drag) ===== */
+    .sfx-pad.swap-mode {
+      outline: 2px dashed #fbbf24;
+      outline-offset: -2px;
+      cursor: pointer;
+    }
+    .sfx-pad.swap-source {
+      outline: 3px solid #f59e0b;
+      outline-offset: -3px;
+      animation: swapPulse 0.9s ease-in-out infinite;
+    }
+    @keyframes swapPulse {
+      0%, 100% { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55); }
+      50% { box-shadow: 0 0 0 7px rgba(245, 158, 11, 0.12); }
+    }
+    #view-percussion.perc-swap-mode .perc-preset-grid button[data-preset] {
+      outline: 2px dashed #fbbf24;
+      outline-offset: -2px;
+      cursor: pointer;
+    }
+    #view-percussion.perc-swap-mode .perc-preset-grid button.perc-swap-source {
+      outline: 3px solid #f59e0b;
+      outline-offset: -3px;
+      animation: swapPulse 0.9s ease-in-out infinite;
+    }
     #view-percussion[data-perc-bank="A"] .perc-preset-grid button:not([data-perc-bank="A"]),
     #view-percussion[data-perc-bank="B"] .perc-preset-grid button:not([data-perc-bank="B"]),
     #view-percussion[data-perc-bank="C"] .perc-preset-grid button:not([data-perc-bank="C"]),
@@ -4057,6 +4082,7 @@ OFF</button>
                 <button type="button" role="tab" aria-selected="false" id="percBankDBtn" class="mpc-bank-btn">D</button>
               </div>
             </div>
+            <button type="button" id="percSwapBtn" class="btn-sm guard" aria-pressed="false">↔ SWAP PAD</button>
             <span class="dim-txt" style="font-size:0.68rem;">แตะ=เล่น/หยุด (ลงจังหวะ 1) · กดค้าง=แก้ไข</span>
           </div>
 
@@ -4252,6 +4278,7 @@ OFF</button>
                 <button type="button" id="sfxRepeatBtn" class="btn-sm guard" aria-pressed="false" title="MPC Note Repeat: hold a 1-shot pad to retrigger it at the selected rate at the current BPM">NOTE REPEAT</button>
                 <select id="sfxRepeatRate" class="guard" aria-label="Note Repeat Rate" style="font-size:11px;"><option value="2">1/8</option><option value="4" selected>1/16</option><option value="8">1/32</option><option value="6">1/16T</option></select>
                 <button type="button" id="sfxRouteBtn" class="btn-sm guard">OUT: L</button>
+                <button type="button" id="sfxSwapBtn" class="btn-sm guard" aria-pressed="false">↔ SWAP PAD</button>
                 <button type="button" id="sfxEditModeBtn" class="btn-sm guard" aria-pressed="false">PROG EDIT</button>
               </div>
             </div>
@@ -5063,7 +5090,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.10';
+    const APP_VERSION = '2.17.11';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5169,8 +5196,16 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-03',
-      summary: 'ตั้งคีย์และความเร็วเพลงในคิวล่วงหน้าได้',
+      summary: 'สลับตำแหน่งแพด SFX และเพอคัสชั่นได้ (แตะ 2 ครั้ง)',
       changelog: [
+        {
+          version: '2.17.11',
+          date: '2026-12-03',
+          added: [
+            'โหมด SWAP PAD สำหรับแพด MPC/SFX (32 ช่อง, Bank A–D) และแพดเพอคัสชั่น (48 ช่อง, Bank A–D): แตะ 2 ช่องเพื่อสลับเนื้อหา/เสียง/สี/ชื่อข้าม Bank ได้ และลำดับที่สลับไว้คงอยู่หลัง reload'
+          ],
+          fixed: []
+        },
         {
           version: '2.17.10',
           date: '2026-12-03',
@@ -6025,6 +6060,10 @@ OFF</button>
     ];
     const sfxPads = SFX_DEFAULT_PADS.map((p) => ({ ...p, buffer: null, bundledBuffer: null }));
     let pendingSfxPadIdx = null;
+    let sfxSwapMode = false;
+    let sfxSwapSourceIdx = null;
+    let percSwapMode = false;
+    let percSwapSourceIdx = null;
     const sfxHeld = new Map(); // pointerId -> padIdx for true multi-touch HOLD support
     const sfxRepeatTimers = new Map(); // pointerId -> Note Repeat interval
     const activeSfxVoices = new Set();
@@ -11683,6 +11722,8 @@ OFF</button>
       const audioData = overrideAudioData !== undefined ? overrideAudioData : (existing?.audioData || null);
       await saveSettingToDB(`sfx_pad_${idx}`, {
         name: pad.name,
+        synth: pad.synth || null,
+        bundledUrl: pad.bundledUrl || '',
         fileName: pad.fileName || '',
         mode: pad.mode || 'oneshot',
         poly: pad.poly || 'mono',
@@ -11771,7 +11812,7 @@ OFF</button>
         const isSelected = state.sfxEditMode && state.sfxSelectedPad === idx;
 
         const el = document.createElement('div');
-        el.className = `sfx-pad ${isEmpty ? 'empty-pad' : ''} ${isSelected ? 'selected' : ''} ${pad.mode === 'hold' ? 'is-hold-pad' : ''}`;
+        el.className = `sfx-pad ${isEmpty ? 'empty-pad' : ''} ${isSelected ? 'selected' : ''} ${pad.mode === 'hold' ? 'is-hold-pad' : ''} ${sfxSwapMode ? 'swap-mode' : ''} ${sfxSwapMode && sfxSwapSourceIdx === idx ? 'swap-source' : ''}`;
         el.dataset.sfxIdx = idx;
         el.dataset.padColor = pad.color || 'steel';
 
@@ -11804,6 +11845,8 @@ OFF</button>
         el.addEventListener('touchstart', (e) => { e.preventDefault(); }, { passive: false });
         el.addEventListener('pointerdown', (e) => {
           e.preventDefault();
+          // In SWAP mode the whole pad is a reorder tap — no sound, no long-press edit
+          if (sfxSwapMode) { handleSfxSwapTap(idx); return; }
           const rect = el.getBoundingClientRect();
           const relY = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
           const padRef = sfxPads[idx];
@@ -11856,6 +11899,8 @@ OFF</button>
         const saved = await loadSettingFromDB(`sfx_pad_${i}`);
         if (!saved) continue;
         if (saved.name) sfxPads[i].name = saved.name;
+        if (saved.synth !== undefined) sfxPads[i].synth = saved.synth || null;
+        if (saved.bundledUrl !== undefined) sfxPads[i].bundledUrl = saved.bundledUrl || '';
         if (saved.fileName !== undefined) sfxPads[i].fileName = saved.fileName;
         if (saved.mode) sfxPads[i].mode = saved.mode;
         if (saved.poly) sfxPads[i].poly = saved.poly;
@@ -11930,6 +11975,79 @@ OFF</button>
       if (btn) btn.addEventListener('click', () => { setPercBank(bankKey); persistConsolePreferences(); });
     });
 
+    // ===== Percussion preset pad SWAP (two-tap reorder, cross-bank) =====
+    function percPresetButtons() {
+      return Array.from(document.querySelectorAll('#view-percussion .perc-preset-grid button[data-preset]'));
+    }
+
+    function syncPercSwapUI() {
+      const vp = document.getElementById('view-percussion');
+      if (vp) vp.classList.toggle('perc-swap-mode', percSwapMode);
+      percPresetButtons().forEach((b, i) => b.classList.toggle('perc-swap-source', percSwapMode && percSwapSourceIdx === i));
+    }
+
+    function percSwapToggle() {
+      percSwapMode = !percSwapMode;
+      percSwapSourceIdx = null;
+      const btn = document.getElementById('percSwapBtn');
+      if (btn) { btn.classList.toggle('btn-on', percSwapMode); btn.textContent = percSwapMode ? '✅ DONE' : '↔ SWAP PAD'; }
+      syncPercSwapUI();
+      if (percSwapMode) notify('แตะแพดต้น แล้วแตะแพดปลายเพื่อสลับ (กดช่องเดิมซ้ำ = ยกเลิก · สลับข้าม Bank ได้)', 5000);
+    }
+
+    function handlePercSwapTap(btn) {
+      const btns = percPresetButtons();
+      const idx = btns.indexOf(btn);
+      if (idx < 0) return;
+      if (percSwapSourceIdx === null) { percSwapSourceIdx = idx; syncPercSwapUI(); return; }
+      if (percSwapSourceIdx === idx) { percSwapSourceIdx = null; syncPercSwapUI(); return; }
+      const a = percSwapSourceIdx;
+      percSwapSourceIdx = null;
+      swapPercPresetPads(a, idx);
+      syncPercSwapUI();
+    }
+
+    function readPercPadLayout() {
+      return percPresetButtons().map((b) => ({
+        preset: b.dataset.preset,
+        bank: b.dataset.percBank,
+        color: b.dataset.padColor,
+        label: b.textContent.trim(),
+        defaultLabel: b.dataset.defaultLabel || b.textContent.trim()
+      }));
+    }
+
+    function applyPercPadLayout(layout) {
+      if (!Array.isArray(layout) || !layout.length) return;
+      const btns = percPresetButtons();
+      layout.forEach((it, i) => {
+        const b = btns[i]; if (!b || !it || !it.preset) return;
+        b.dataset.preset = it.preset;
+        b.dataset.percBank = it.bank || 'A';
+        b.dataset.padColor = it.color || 'steel';
+        b.dataset.defaultLabel = it.defaultLabel || it.label || b.textContent.trim();
+        b.textContent = it.label || b.textContent;
+      });
+    }
+
+    async function persistPercPadLayout() {
+      try { await saveSettingToDB('perc_pad_order_v1', readPercPadLayout()); } catch (_) {}
+    }
+
+    async function swapPercPresetPads(a, b) {
+      if (a === b) return;
+      const btns = percPresetButtons();
+      const ba = btns[a]; const bb = btns[b];
+      if (!ba || !bb) return;
+      const attrKeys = ['preset', 'percBank', 'padColor', 'defaultLabel'];
+      const tmp = {};
+      attrKeys.forEach((k) => { tmp[k] = ba.dataset[k]; ba.dataset[k] = bb.dataset[k]; bb.dataset[k] = tmp[k]; });
+      const tmpText = ba.textContent; ba.textContent = bb.textContent; bb.textContent = tmpText;
+      await persistPercPadLayout();
+    }
+
+    document.getElementById('percSwapBtn')?.addEventListener('click', percSwapToggle);
+
     (function initPercHumanAndRepeat() {
       try {
         const h = localStorage.getItem('soulciety_perc_human_ms');
@@ -11969,10 +12087,50 @@ OFF</button>
 
     document.getElementById('sfxEditModeBtn').addEventListener('click', (e) => {
       state.sfxEditMode = !state.sfxEditMode;
+      // Entering PROG EDIT cancels any lingering swap mode
+      if (state.sfxEditMode) { sfxSwapMode = false; sfxSwapSourceIdx = null; }
       e.currentTarget.classList.toggle('btn-on', state.sfxEditMode);
       e.currentTarget.textContent = state.sfxEditMode ? 'DONE' : 'PROG EDIT';
       renderSfxPads();
     });
+
+    document.getElementById('sfxSwapBtn').addEventListener('click', (e) => {
+      sfxSwapMode = !sfxSwapMode;
+      sfxSwapSourceIdx = null;
+      if (sfxSwapMode) { state.sfxEditMode = false; const eb = document.getElementById('sfxEditModeBtn'); if (eb) { eb.classList.remove('btn-on'); eb.textContent = 'PROG EDIT'; } }
+      e.currentTarget.classList.toggle('btn-on', sfxSwapMode);
+      e.currentTarget.textContent = sfxSwapMode ? '✅ DONE' : '↔ SWAP PAD';
+      renderSfxPads();
+      if (sfxSwapMode) notify('แตะแป้นต้น แล้วแตะแป้นปลายเพื่อสลับตำแหน่ง (กดช่องเดิมซ้ำ = ยกเลิก)', 5000);
+    });
+
+    function setSfxSwapSource(idx) {
+      sfxSwapSourceIdx = idx;
+      renderSfxPads();
+    }
+
+    async function swapSfxPads(a, b) {
+      if (a === b || a == null || b == null) return;
+      const pa = sfxPads[a]; const pb = sfxPads[b];
+      const contentKeys = ['synth', 'bundledUrl', 'name', 'fileName', 'mode', 'poly', 'muteGrp', 'level', 'tune', 'color', 'route', 'trimStart', 'trimEnd', 'buffer', 'bundledBuffer'];
+      const tmp = {};
+      contentKeys.forEach((k) => { tmp[k] = pa[k]; pa[k] = pb[k]; pb[k] = tmp[k]; });
+      // Swap persisted records (raw audio + overrides) so the sound follows the pad across reloads
+      const recA = await loadSettingFromDB(`sfx_pad_${a}`);
+      const recB = await loadSettingFromDB(`sfx_pad_${b}`);
+      await persistSfxPadToDB(a, recB ? recB.audioData : null);
+      await persistSfxPadToDB(b, recA ? recA.audioData : null);
+      renderSfxPads();
+      syncSetupMpcPadSelect();
+    }
+
+    function handleSfxSwapTap(idx) {
+      if (sfxSwapSourceIdx === null) { setSfxSwapSource(idx); return; }
+      if (sfxSwapSourceIdx === idx) { sfxSwapSourceIdx = null; renderSfxPads(); return; }
+      const a = sfxSwapSourceIdx;
+      sfxSwapSourceIdx = null;
+      swapSfxPads(a, idx);
+    }
 
     document.getElementById('mpcLoadWavBtn').addEventListener('click', () => {
       pendingSfxPadIdx = state.sfxSelectedPad;
@@ -12715,9 +12873,11 @@ OFF</button>
     }
 
     document.querySelectorAll('[data-preset]').forEach((btn) => {
-      const key = btn.dataset.preset;
       let clearConfirmTimer = null;
       btn.addEventListener('click', async () => {
+        const key = btn.dataset.preset;
+        // In SWAP mode, tapping a percussion preset pad selects/swaps instead of playing/cueing
+        if (percSwapMode && btn.dataset.percBank) { handlePercSwapTap(btn); return; }
         if (key === 'clear') {
           if (btn.dataset.confirmArmed !== '1') {
             btn.dataset.confirmArmed = '1';
@@ -14603,6 +14763,13 @@ OFF</button>
       if (savedPresetMeta && typeof savedPresetMeta === 'object') {
         Object.assign(presetGrooveMeta, savedPresetMeta);
       }
+      // Restore any reordered percussion pad layout (SWAP PAD) — must run BEFORE
+      // applying custom preset labels so swapped textContent gets overwritten with the
+      // correct per-preset custom name.
+      try {
+        const savedPercPadOrder = await loadSettingFromDB('perc_pad_order_v1');
+        if (Array.isArray(savedPercPadOrder) && savedPercPadOrder.length) applyPercPadLayout(savedPercPadOrder);
+      } catch (_) {}
       const savedPresetLabels = await loadSettingFromDB('perc_preset_labels_v1');
       if (savedPresetLabels && typeof savedPresetLabels === 'object') {
         Object.assign(customPresetLabels, savedPresetLabels);
