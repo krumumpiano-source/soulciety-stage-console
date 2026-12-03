@@ -1752,6 +1752,15 @@
       display: flex;
     }
 
+    /* ===== KEYBOARD-AWARE LAYOUT (iPad on-screen keyboard) ===== */
+    /* When the iPad keyboard is open, move centered modals to the top so the
+       search box + results stay visible above the keyboard instead of being
+       pushed down behind it. List max-heights are capped via JS using
+       window.visualViewport to guarantee the results never fall under the keys. */
+    html.kbd-open .trim-modal-backdrop.open {
+      align-items: flex-start;
+    }
+
     .trim-modal {
       width: min(1320px, 96vw);
       max-height: 92dvh;
@@ -5026,7 +5035,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.8';
+    const APP_VERSION = '2.17.9';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5131,9 +5140,17 @@ OFF</button>
     const LOCAL_FALLBACK_MANIFEST = {
       name: APP_NAME,
       version: APP_VERSION,
-      releaseDate: '2026-12-02',
-      summary: 'เพิ่มขีดระดับและจุดค่ากลางบนแถบสไลด์',
+      releaseDate: '2026-12-03',
+      summary: 'แก้แป้นพิมพ์ iPad บังผลการค้นหาเพลง',
       changelog: [
+        {
+          version: '2.17.9',
+          date: '2026-12-03',
+          added: [],
+          fixed: [
+            'iPad: ตอนพิมพ์ค้นหาเพลงแป้นพิมพ์ลอยบังผลการค้นหา — เดี๋ยวนี้ผลการค้นหาเลื่อนขึ้นอยู่เหนือคีย์บอร์ดอัตโนมัติทั้งช่องค้นหา Google Drive และหน้าต่างคลังเพลงออฟไลน์'
+          ]
+        },
         {
           version: '2.17.8',
           date: '2026-12-03',
@@ -14529,6 +14546,63 @@ OFF</button>
       initOfflineSongPicker();
       initGoogleDriveLibrary();
     })();
+
+    // ===== KEYBOARD-AWARE SEARCH LAYOUT (iPad on-screen keyboard) =====
+    // Measures the height of the iPad software keyboard via window.visualViewport
+    // and re-flows the two song-search surfaces (Google Drive library + offline
+    // picker modal) so the results always sit above the keyboard instead of being
+    // covered by it while typing.
+    function applySearchListCaps(isOpen) {
+      const vv = window.visualViewport;
+      const targets = [
+        ['driveLibraryList', '46dvh'],
+        ['offlinePickerList', '58dvh'],
+      ];
+      for (const [id, fallback] of targets) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (!isOpen || !vv) { el.style.maxHeight = fallback; continue; }
+        // Cap the list so its bottom edge stays above the keyboard. getBoundingClientRect
+        // is relative to the visual viewport (already scroll-adjusted), so this is
+        // accurate even after Safari scrolls the focused input into view.
+        const top = el.getBoundingClientRect().top || 0;
+        const space = vv.height - top - 12;
+        const capped = Math.max(110, Math.min(Math.floor(space), Math.floor(vv.height * 0.9)));
+        el.style.maxHeight = capped + 'px';
+      }
+    }
+
+    function applyKeyboardInset() {
+      const vv = window.visualViewport;
+      const root = document.documentElement;
+      if (!vv || typeof vv.height !== 'number') {
+        root.classList.remove('kbd-open');
+        root.style.removeProperty('--kbd-h');
+        applySearchListCaps(false);
+        return;
+      }
+      const kbdH = Math.max(0, Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0)));
+      root.style.setProperty('--kbd-h', kbdH + 'px');
+      const isOpen = kbdH > 100;
+      root.classList.toggle('kbd-open', isOpen);
+      applySearchListCaps(isOpen);
+    }
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', applyKeyboardInset);
+      window.visualViewport.addEventListener('scroll', applyKeyboardInset);
+    }
+    window.addEventListener('resize', applyKeyboardInset);
+    window.addEventListener('orientationchange', () => setTimeout(applyKeyboardInset, 80));
+    ['driveSearchInput', 'offlinePickerSearchInput'].forEach((id) => {
+      const el = document.getElementById(id);
+      el?.addEventListener('focus', () => {
+        setTimeout(applyKeyboardInset, 60);
+        setTimeout(applyKeyboardInset, 280);
+      });
+      el?.addEventListener('blur', () => setTimeout(applyKeyboardInset, 60));
+    });
+    applyKeyboardInset();
 
     // ===== PWA AUTOMATIC INSTALL PROMPT (iPad Safari + Chrome/Edge/Android) =====
     let deferredInstallPrompt = null;
