@@ -5046,6 +5046,15 @@ OFF</button>
 
       <div class="pad-ed-card">
         <div class="pad-ed-row">
+          <span class="pad-ed-label">◐ ระยะเฟดออกตอนปล่อย (RELEASE)</span>
+          <span id="padEdReleaseVal" class="pad-ed-val" style="color:#f59e0b;">0.45s</span>
+        </div>
+        <input id="padEdRelease" type="range" min="0.02" max="2" step="0.02" value="0.45" data-default="0.45" />
+        <div class="dim-txt" style="font-size:0.7rem;margin-top:2px;">ใช้กับแพดโหมด HOLD — ปล่อยนิ้วแล้วเสียงจะค่อย ๆ จางลงตามเวลาที่ตั้งไว้</div>
+      </div>
+
+      <div class="pad-ed-card">
+        <div class="pad-ed-row">
           <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;">
             <span class="pad-ed-label">📂 ไฟล์ SAMPLING</span>
             <span id="padEdFileName" style="font-size:0.78rem;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">—</span>
@@ -5232,7 +5241,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.20';
+    const APP_VERSION = '2.17.21';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5338,8 +5347,16 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-03',
-      summary: 'แพดแบบ HOLD ปล่อยนิ้วแล้วเฟดออกเนียน ๆ ไม่ตัดขาด',
+      summary: 'ตั้งค่าระยะเฟดออก (RELEASE) ของแพด HOLD ได้แยกต่อแพด',
       changelog: [
+        {
+          version: '2.17.21',
+          date: '2026-12-03',
+          added: [
+            'เพิ่มสไลเดอร์ RELEASE ใน Pad Editor ให้ตั้งระยะเฟดออกตอนปล่อยนิ้วของแพดโหมด HOLD ได้เป็นรายแพด (0.02–2.0s, ค่าเริ่มต้น 0.45s) และบันทึกข้ามรีโหลด'
+          ],
+          fixed: []
+        },
         {
           version: '2.17.20',
           date: '2026-12-03',
@@ -7468,7 +7485,8 @@ OFF</button>
     function releaseSfxPad(padIdx) {
       const pad = sfxPads[padIdx];
       if (!pad || pad.mode !== 'hold') return;
-      stopSfxPadVoices(padIdx, 0.45);
+      const rel = (typeof pad.release === 'number') ? pad.release : 0.45;
+      stopSfxPadVoices(padIdx, rel);
     }
 
     async function triggerSfxPad(padIdx, velocity = 1.0) {
@@ -12128,6 +12146,7 @@ OFF</button>
         route: pad.route || '',
         trimStart: Number(pad.trimStart) || 0,
         trimEnd: Number(pad.trimEnd) || 0,
+        release: (typeof pad.release === 'number') ? pad.release : 0.45,
         audioData
       });
     }
@@ -12323,6 +12342,7 @@ OFF</button>
         if (saved.route !== undefined) sfxPads[i].route = saved.route || '';
         if (saved.trimStart !== undefined) sfxPads[i].trimStart = Number(saved.trimStart) || 0;
         if (saved.trimEnd !== undefined) sfxPads[i].trimEnd = Number(saved.trimEnd) || 0;
+        if (saved.release !== undefined) sfxPads[i].release = Number(saved.release);
         if (saved.audioData) {
           try {
             await initAudioGraph();
@@ -12809,6 +12829,16 @@ OFF</button>
       document.getElementById('padEdMuteGrp').value = String(pad.muteGrp || 0);
       document.getElementById('padEdColor').value = pad.color || 'steel';
 
+      const isHoldMode = pad.mode === 'hold';
+      const rel = (typeof pad.release === 'number') ? pad.release : 0.45;
+      const relSlider = document.getElementById('padEdRelease');
+      if (relSlider) {
+        relSlider.value = rel;
+        relSlider.disabled = !isHoldMode;
+        relSlider.style.opacity = isHoldMode ? '' : '0.4';
+      }
+      document.getElementById('padEdReleaseVal').textContent = `${rel.toFixed(2)}s`;
+
       const hasBuf = Boolean(pad.buffer);
       const dur = hasBuf ? Math.max(0.01, pad.buffer.duration) : 0;
       document.getElementById('padEdFileName').textContent = hasBuf
@@ -12953,6 +12983,15 @@ OFF</button>
       renderSfxPads();
       await persistSfxPadToDB(mpcPadEditorIdx);
     });
+    document.getElementById('padEdRelease').addEventListener('input', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      const v = Math.max(0.02, Math.min(2, Number(e.target.value) || 0.02));
+      sfxPads[mpcPadEditorIdx].release = v;
+      document.getElementById('padEdReleaseVal').textContent = `${v.toFixed(2)}s`;
+    });
+    document.getElementById('padEdRelease').addEventListener('change', async () => {
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    });
     document.getElementById('padEdMuteGrp').addEventListener('change', async (e) => {
       if (mpcPadEditorIdx < 0) return;
       sfxPads[mpcPadEditorIdx].muteGrp = Number(e.target.value) || 0;
@@ -12991,6 +13030,7 @@ OFF</button>
       pad.muteGrp = def.muteGrp || 0;
       pad.color = def.color || 'steel';
       pad.route = '';
+      pad.release = 0.45;
       pad.trimStart = 0;
       pad.trimEnd = pad.buffer ? Number(pad.buffer.duration.toFixed(3)) : 0;
       await persistSfxPadToDB(idx, null);
