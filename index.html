@@ -1604,6 +1604,21 @@
       color: #120d06;
     }
 
+    .mpc-bank-wrap {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .bank-side-label {
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      padding: 0 3px;
+      white-space: nowrap;
+    }
+
     .sfx-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -3891,13 +3906,21 @@ OFF</button>
         <div class="section-head" style="flex-wrap:wrap;gap:6px;">
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="section-label">MPC PAD</span>
-            <div class="mpc-bank-group" role="tablist" aria-label="MPC Pad Bank">
-              <button type="button" role="tab" aria-selected="true" id="mpcBankABtn" class="mpc-bank-btn active">A</button>
-              <button type="button" role="tab" aria-selected="false" id="mpcBankBBtn" class="mpc-bank-btn">B</button>
-              <button type="button" role="tab" aria-selected="false" id="mpcBankCBtn" class="mpc-bank-btn">C</button>
-              <button type="button" role="tab" aria-selected="false" id="mpcBankDBtn" class="mpc-bank-btn">D</button>
-              <button type="button" role="tab" aria-selected="false" id="mpcBankEBtn" class="mpc-bank-btn">E</button>
-              <button type="button" role="tab" aria-selected="false" id="mpcBankFBtn" class="mpc-bank-btn">F</button>
+            <div class="mpc-bank-wrap" role="tablist" aria-label="MPC Pad Bank">
+              <div class="mpc-bank-group">
+                <span class="bank-side-label" style="color:var(--mode-accent-hi);">🔊 ลำโพง</span>
+                <button type="button" role="tab" aria-selected="true" id="mpcBankABtn" class="mpc-bank-btn active">A</button>
+                <button type="button" role="tab" aria-selected="false" id="mpcBankBBtn" class="mpc-bank-btn">B</button>
+                <button type="button" role="tab" aria-selected="false" id="mpcBankCBtn" class="mpc-bank-btn">C</button>
+                <button type="button" role="tab" aria-selected="false" id="mpcBankDBtn" class="mpc-bank-btn">D</button>
+              </div>
+              <div class="mpc-bank-group">
+                <span class="bank-side-label" style="color:#a855f7;">🎧 เมโทรนอม</span>
+                <button type="button" role="tab" aria-selected="false" id="mpcBankEBtn" class="mpc-bank-btn">E</button>
+                <button type="button" role="tab" aria-selected="false" id="mpcBankFBtn" class="mpc-bank-btn">F</button>
+                <button type="button" role="tab" aria-selected="false" id="mpcBankGBtn" class="mpc-bank-btn">G</button>
+                <button type="button" role="tab" aria-selected="false" id="mpcBankHBtn" class="mpc-bank-btn">H</button>
+              </div>
             </div>
           </div>
           <button type="button" id="sfxStopAllBtn" class="btn-sm btn-panic">■ STOP ALL</button>
@@ -4268,6 +4291,33 @@ OFF</button>
             <div class="lr-box">
               <div class="lr-head"><span class="l-txt">SFX VOLUME</span><span id="setupSfxVal">85%</span></div>
               <input id="setupSfxSlider" type="range" min="0" max="1.5" step="0.05" value="0.85" aria-label="Master Mixer SFX Volume" />
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-head" style="flex-wrap:wrap;gap:6px;">
+              <span class="section-label">LIMITER 🛡 ลิมิตเตอร์กันเสียงล้น (แยกซ้าย/ขวา)</span>
+            </div>
+            <div class="dim-txt" style="font-size:0.72rem;margin-bottom:6px;">กันเสียงล้น/คลิป และเซฟหูผู้ใช้งาน — ปรับเพดานเอาต์พุต (CEILING) และระดับที่เริ่มกด (THRESHOLD) แยกต่อข้างซ้าย/ขวา ค่าลบมาก = กดมากขึ้น / เบาลง</div>
+            <div class="lr-pair">
+              <div class="lr-box">
+                <div class="lr-head"><span class="l-txt">LIM L · CEILING</span><span id="limCeilingLVal">-1.0 dB</span></div>
+                <input id="limCeilingLSlider" type="range" min="-12" max="0" step="0.5" value="-1" aria-label="Limiter Left Ceiling" />
+              </div>
+              <div class="lr-box">
+                <div class="lr-head"><span class="r-txt">LIM R · CEILING</span><span id="limCeilingRVal">-1.0 dB</span></div>
+                <input id="limCeilingRSlider" type="range" min="-12" max="0" step="0.5" value="-1" aria-label="Limiter Right Ceiling" />
+              </div>
+            </div>
+            <div class="lr-pair">
+              <div class="lr-box">
+                <div class="lr-head"><span class="l-txt">LIM L · THRESHOLD</span><span id="limThreshLVal">-3.0 dB</span></div>
+                <input id="limThreshLSlider" type="range" min="-30" max="0" step="1" value="-3" aria-label="Limiter Left Threshold" />
+              </div>
+              <div class="lr-box">
+                <div class="lr-head"><span class="r-txt">LIM R · THRESHOLD</span><span id="limThreshRVal">-3.0 dB</span></div>
+                <input id="limThreshRSlider" type="range" min="-30" max="0" step="1" value="-3" aria-label="Limiter Right Threshold" />
+              </div>
             </div>
           </div>
         </div>
@@ -5098,7 +5148,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.13';
+    const APP_VERSION = '2.17.14';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5204,8 +5254,17 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-03',
-      summary: 'เพิ่มแพด Stage Effect SFX 17 ตัว (ออกช่อง DATA/ลำโพงผู้ชม) + ย้ายแพดเสียงพูดไป Bank D–F',
+      summary: 'แยก Bank แพดเป็น 2 ฝั่ง (ลำโพง/เมโทรนอม) + เพิ่มลิมิตเตอร์แยกซ้าย-ขวากันเสียงล้น',
       changelog: [
+        {
+          version: '2.17.14',
+          date: '2026-12-03',
+          added: [
+            'แยกปุ่มเลือก Bank ของแพด MPC/SFX เป็น 2 ฝั่ง — ซ้าย = ลำโพง (DATA) Bank A–D, ขวา = เมโทรนอม (CLICK) Bank E–H (รองรับ 64 ช่อง, ฝั่งละ 4 Bank)',
+            'เพิ่มเมนูลิมิตเตอร์แยกข้างซ้าย/ขวา (CEILING เพดานเอาต์พุต + THRESHOLD ระดับเริ่มกด) ในแท็บมิกเซอร์ของการตั้งค่า — กันเสียงล้น/คลิป และเซฟหู ปรับได้แบบเรียลไทม์และบันทึกข้ามรีโหลด'
+          ],
+          fixed: []
+        },
         {
           version: '2.17.13',
           date: '2026-12-03',
@@ -6047,11 +6106,16 @@ OFF</button>
       sfxBank: 'A',
       percBank: 'A',
       sfxSelectedPad: 0,
-      sfxFullLevel: true
+      sfxFullLevel: true,
+      limiterThreshL: -3.0,
+      limiterThreshR: -3.0,
+      limiterCeilingL: -1.0,
+      limiterCeilingR: -1.0
     };
 
     const SFX_DEFAULT_PADS = [
-      // BANK A: 8 Stage Effect SFX (output to DATA / music channel = audience speakers)
+      // ===== LEFT SIDE · ลำโพง (DATA / music channel = audience speakers) · Banks A–D =====
+      // BANK A: 8 Stage Effect SFX
       { id: 0,  code: 'A01', name: 'Wind Chimes',   synth: null, bundledUrl: './audio/fx-01.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-01.wav' },
       { id: 1,  code: 'A02', name: 'Cymbal Roll',   synth: null, bundledUrl: './audio/fx-02.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-02.wav' },
       { id: 2,  code: 'A03', name: 'Bravo',         synth: null, bundledUrl: './audio/fx-03.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-03.wav' },
@@ -6060,7 +6124,7 @@ OFF</button>
       { id: 5,  code: 'A06', name: 'Comedy Drum',   synth: null, bundledUrl: './audio/fx-06.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-06.wav' },
       { id: 6,  code: 'A07', name: 'Sad-Trumpet',   synth: null, bundledUrl: './audio/fx-07.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-07.wav' },
       { id: 7,  code: 'A08', name: 'Scratch',       synth: null, bundledUrl: './audio/fx-08.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-08.wav' },
-      // BANK B: 8 Stage Effect SFX (output to DATA / music channel = audience speakers)
+      // BANK B: 8 Stage Effect SFX
       { id: 8,  code: 'B01', name: 'Gong',          synth: null, bundledUrl: './audio/fx-09.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-09.wav' },
       { id: 9,  code: 'B02', name: 'Drop Sound',    synth: null, bundledUrl: './audio/fx-10.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-10.wav' },
       { id: 10, code: 'B03', name: 'Horror',        synth: null, bundledUrl: './audio/fx-11.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-11.wav' },
@@ -6069,42 +6133,61 @@ OFF</button>
       { id: 13, code: 'B06', name: 'Thunder',       synth: null, bundledUrl: './audio/fx-14.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-14.wav' },
       { id: 14, code: 'B07', name: 'Wind Blowing',  synth: null, bundledUrl: './audio/fx-15.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-15.wav' },
       { id: 15, code: 'B08', name: 'Motorcycle',    synth: null, bundledUrl: './audio/fx-16.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-16.wav' },
-      // BANK C: 1 Stage Effect SFX + 7 empty user pads (still DATA channel)
+      // BANK C: 1 Stage Effect SFX + 7 empty user pads (still DATA / speaker side)
       { id: 16, code: 'C01', name: 'Gun',           synth: null, bundledUrl: './audio/fx-17.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-17.wav' },
-      { id: 17, code: 'C02', name: 'USER PAD C2',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      { id: 18, code: 'C03', name: 'USER PAD C3',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      { id: 19, code: 'C04', name: 'USER PAD C4',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      { id: 20, code: 'C05', name: 'USER PAD C5',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      { id: 21, code: 'C06', name: 'USER PAD C6',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      { id: 22, code: 'C07', name: 'USER PAD C7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      { id: 23, code: 'C08', name: 'USER PAD C8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      // BANK D: 8 Band Voice Cues — locked to metronome / click channel only
-      { id: 24, code: 'D01', name: 'พร้อม',         synth: null, bundledUrl: './audio/voice-01.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-01.wav' },
-      { id: 25, code: 'D02', name: 'พักจอย',       synth: null, bundledUrl: './audio/voice-02.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-02.wav' },
-      { id: 26, code: 'D03', name: 'พักเบรค',      synth: null, bundledUrl: './audio/voice-03.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-03.wav' },
-      { id: 27, code: 'D04', name: 'กลับเข้าลิส',   synth: null, bundledUrl: './audio/voice-04.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-04.wav' },
-      { id: 28, code: 'D05', name: 'นิ่งเข้าไว้',    synth: null, bundledUrl: './audio/voice-05.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-05.wav' },
-      { id: 29, code: 'D06', name: 'ไม่เป็นไร',     synth: null, bundledUrl: './audio/voice-06.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-06.wav' },
-      { id: 30, code: 'D07', name: 'เฮงเบากีตาร์',  synth: null, bundledUrl: './audio/voice-07.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-07.wav' },
-      { id: 31, code: 'D08', name: 'เฮงเล่นดังๆ',   synth: null, bundledUrl: './audio/voice-08.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-08.wav' },
+      { id: 17, code: 'C02', name: 'USER PAD C2',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 18, code: 'C03', name: 'USER PAD C3',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 19, code: 'C04', name: 'USER PAD C4',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 20, code: 'C05', name: 'USER PAD C5',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 21, code: 'C06', name: 'USER PAD C6',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 22, code: 'C07', name: 'USER PAD C7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 23, code: 'C08', name: 'USER PAD C8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      // BANK D: 8 empty user pads (DATA / speaker side)
+      { id: 24, code: 'D01', name: 'USER PAD D1',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 25, code: 'D02', name: 'USER PAD D2',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 26, code: 'D03', name: 'USER PAD D3',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 27, code: 'D04', name: 'USER PAD D4',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 28, code: 'D05', name: 'USER PAD D5',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 29, code: 'D06', name: 'USER PAD D6',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 30, code: 'D07', name: 'USER PAD D7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 31, code: 'D08', name: 'USER PAD D8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      // ===== RIGHT SIDE · เมโทรนอม (CLICK / metronome channel = drummer monitor) · Banks E–H =====
       // BANK E: 8 Band Voice Cues — locked to metronome / click channel only
-      { id: 32, code: 'E01', name: 'เต้น',         synth: null, bundledUrl: './audio/voice-09.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-09.wav' },
-      { id: 33, code: 'E02', name: 'ทางของพี่',    synth: null, bundledUrl: './audio/voice-10.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-10.wav' },
-      { id: 34, code: 'E03', name: 'กินเบียร์',     synth: null, bundledUrl: './audio/voice-11.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-11.wav' },
-      { id: 35, code: 'E04', name: 'สาวเบียร์',     synth: null, bundledUrl: './audio/voice-12.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-12.wav' },
-      { id: 36, code: 'E05', name: 'PG แจ่ม',       synth: null, bundledUrl: './audio/voice-13.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-13.wav' },
-      { id: 37, code: 'E06', name: 'พูดเพราะ',      synth: null, bundledUrl: './audio/voice-14.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-14.wav' },
-      { id: 38, code: 'E07', name: 'กะต๊าก',        synth: null, bundledUrl: './audio/voice-15.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-15.wav' },
-      { id: 39, code: 'E08', name: 'ไอ้สอง',        synth: null, bundledUrl: './audio/voice-16.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-16.wav' },
-      // BANK F: 1 Band Voice Cue + 7 empty user pads (still metronome side)
-      { id: 40, code: 'F01', name: 'เงี่ยนโว้ย',    synth: null, bundledUrl: './audio/voice-17.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-17.wav' },
-      { id: 41, code: 'F02', name: 'USER PAD F2',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      { id: 42, code: 'F03', name: 'USER PAD F3',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      { id: 43, code: 'F04', name: 'USER PAD F4',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      { id: 44, code: 'F05', name: 'USER PAD F5',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      { id: 45, code: 'F06', name: 'USER PAD F6',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      { id: 46, code: 'F07', name: 'USER PAD F7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' },
-      { id: 47, code: 'F08', name: 'USER PAD F8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', fileName: '' }
+      { id: 32, code: 'E01', name: 'พร้อม',         synth: null, bundledUrl: './audio/voice-01.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-01.wav' },
+      { id: 33, code: 'E02', name: 'พักจอย',       synth: null, bundledUrl: './audio/voice-02.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-02.wav' },
+      { id: 34, code: 'E03', name: 'พักเบรค',      synth: null, bundledUrl: './audio/voice-03.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-03.wav' },
+      { id: 35, code: 'E04', name: 'กลับเข้าลิส',   synth: null, bundledUrl: './audio/voice-04.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-04.wav' },
+      { id: 36, code: 'E05', name: 'นิ่งเข้าไว้',    synth: null, bundledUrl: './audio/voice-05.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-05.wav' },
+      { id: 37, code: 'E06', name: 'ไม่เป็นไร',     synth: null, bundledUrl: './audio/voice-06.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-06.wav' },
+      { id: 38, code: 'E07', name: 'เฮงเบากีตาร์',  synth: null, bundledUrl: './audio/voice-07.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-07.wav' },
+      { id: 39, code: 'E08', name: 'เฮงเล่นดังๆ',   synth: null, bundledUrl: './audio/voice-08.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-08.wav' },
+      // BANK F: 8 Band Voice Cues — locked to metronome / click channel only
+      { id: 40, code: 'F01', name: 'เต้น',         synth: null, bundledUrl: './audio/voice-09.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-09.wav' },
+      { id: 41, code: 'F02', name: 'ทางของพี่',    synth: null, bundledUrl: './audio/voice-10.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-10.wav' },
+      { id: 42, code: 'F03', name: 'กินเบียร์',     synth: null, bundledUrl: './audio/voice-11.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-11.wav' },
+      { id: 43, code: 'F04', name: 'สาวเบียร์',     synth: null, bundledUrl: './audio/voice-12.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-12.wav' },
+      { id: 44, code: 'F05', name: 'PG แจ่ม',       synth: null, bundledUrl: './audio/voice-13.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-13.wav' },
+      { id: 45, code: 'F06', name: 'พูดเพราะ',      synth: null, bundledUrl: './audio/voice-14.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-14.wav' },
+      { id: 46, code: 'F07', name: 'กะต๊าก',        synth: null, bundledUrl: './audio/voice-15.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-15.wav' },
+      { id: 47, code: 'F08', name: 'ไอ้สอง',        synth: null, bundledUrl: './audio/voice-16.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-16.wav' },
+      // BANK G: 1 Band Voice Cue + 7 empty user pads (still metronome side)
+      { id: 48, code: 'G01', name: 'เงี่ยนโว้ย',    synth: null, bundledUrl: './audio/voice-17.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-17.wav' },
+      { id: 49, code: 'G02', name: 'USER PAD G2',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 50, code: 'G03', name: 'USER PAD G3',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 51, code: 'G04', name: 'USER PAD G4',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 52, code: 'G05', name: 'USER PAD G5',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 53, code: 'G06', name: 'USER PAD G6',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 54, code: 'G07', name: 'USER PAD G7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 55, code: 'G08', name: 'USER PAD G8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      // BANK H: 8 empty user pads (metronome side)
+      { id: 56, code: 'H01', name: 'USER PAD H1',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 57, code: 'H02', name: 'USER PAD H2',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 58, code: 'H03', name: 'USER PAD H3',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 59, code: 'H04', name: 'USER PAD H4',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 60, code: 'H05', name: 'USER PAD H5',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 61, code: 'H06', name: 'USER PAD H6',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 62, code: 'H07', name: 'USER PAD H7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 63, code: 'H08', name: 'USER PAD H8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' }
     ];
     const sfxPads = SFX_DEFAULT_PADS.map((p) => ({ ...p, buffer: null, bundledBuffer: null }));
     let pendingSfxPadIdx = null;
@@ -6188,6 +6271,10 @@ OFF</button>
         sfxRoute: state.sfxRoute,
         sfxFullLevel: state.sfxFullLevel,
         sfxBank: state.sfxBank,
+        limiterThreshL: state.limiterThreshL,
+        limiterThreshR: state.limiterThreshR,
+        limiterCeilingL: state.limiterCeilingL,
+        limiterCeilingR: state.limiterCeilingR,
         percBank: state.percBank,
         keepScreenAwake: state.keepScreenAwake,
         ritardBars: state.ritardBars,
@@ -6281,6 +6368,8 @@ OFF</button>
     let masterLimiterNode = null;
     let limiterL = null;
     let limiterR = null;
+    let ceilingShaperL = null;
+    let ceilingShaperR = null;
     let clickGainL = null;
     let clickGainR = null;
     let percGainNodeL = null;
@@ -6841,17 +6930,18 @@ OFF</button>
         masterSafetyGain = audioCtx.createGain();
         masterSafetyGain.gain.setValueAtTime(state.panicMutedAll ? 0 : 1, audioCtx.currentTime);
         masterSafetyGain.connect(audioCtx.destination);
-        // Independent L & R mono limiters so heavy Percussion on L never ducks/alters Metronome click on R
+        // Independent L & R limiters so heavy Percussion on L never ducks/alters Metronome click on R.
+        // Each side = DynamicsCompressor (threshold gain-reduction) -> WaveShaper hard ceiling (anti-clip).
         const makeMonoLimiter = () => {
           const c = audioCtx.createDynamicsCompressor();
           c.channelCount = 1;
           c.channelCountMode = 'explicit';
           c.channelInterpretation = 'speakers';
-          c.threshold.setValueAtTime(-0.3, audioCtx.currentTime);
+          c.threshold.setValueAtTime(-3.0, audioCtx.currentTime);
           c.knee.setValueAtTime(0, audioCtx.currentTime);
           c.ratio.setValueAtTime(20, audioCtx.currentTime);
-          c.attack.setValueAtTime(0.001, audioCtx.currentTime);
-          c.release.setValueAtTime(0.08, audioCtx.currentTime);
+          c.attack.setValueAtTime(0.002, audioCtx.currentTime);
+          c.release.setValueAtTime(0.1, audioCtx.currentTime);
           return c;
         };
         const makeMonoGain = () => {
@@ -6863,9 +6953,17 @@ OFF</button>
         };
         limiterL = makeMonoLimiter();
         limiterR = makeMonoLimiter();
+        ceilingShaperL = audioCtx.createWaveShaper();
+        ceilingShaperL.oversample = '2x';
+        ceilingShaperL.curve = makeCeilingCurve(state.limiterCeilingL ?? -1.0);
+        ceilingShaperR = audioCtx.createWaveShaper();
+        ceilingShaperR.oversample = '2x';
+        ceilingShaperR.curve = makeCeilingCurve(state.limiterCeilingR ?? -1.0);
         mergerNode = audioCtx.createChannelMerger(2);
-        limiterL.connect(mergerNode, 0, 0);
-        limiterR.connect(mergerNode, 0, 1);
+        limiterL.connect(ceilingShaperL);
+        ceilingShaperL.connect(mergerNode, 0, 0);
+        limiterR.connect(ceilingShaperR);
+        ceilingShaperR.connect(mergerNode, 0, 1);
         mergerNode.connect(masterSafetyGain);
         masterLimiterNode = mergerNode;
         clickGainL = makeMonoGain();
@@ -6891,6 +6989,7 @@ OFF</button>
         applyPercGains();
         applyDataGains();
         applySfxGains();
+        applyLimiterSettings();
         ensureBundledSamplesLoaded();
       }
       if (!pitchWorkletReady && audioCtx.audioWorklet) {
@@ -6927,6 +7026,30 @@ OFF</button>
       if (audioCtx && masterSafetyGain) {
         masterSafetyGain.gain.setTargetAtTime(state.panicMutedAll ? 0 : 1, audioCtx.currentTime, 0.004);
       }
+    }
+
+    // Soft-knee brickwall curve for the per-side limiter ceiling (input samples mapped so |out| <= 10^(ceilDb/20))
+    function makeCeilingCurve(ceilDb) {
+      const N = 2048;
+      const curve = new Float32Array(N + 1);
+      const ceil = Math.max(0.02, Math.pow(10, (Number(ceilDb) || -1.0) / 20));
+      const knee = Math.max(0.01, Math.min(ceil * 0.85, 0.85));
+      for (let i = 0; i <= N; i++) {
+        const x = -1 + 2 * i / N;
+        const ax = Math.abs(x);
+        if (ax <= knee) { curve[i] = x; }
+        else { curve[i] = Math.sign(x) * (knee + (ceil - knee) * Math.tanh((ax - knee) / (ceil - knee))); }
+      }
+      return curve;
+    }
+
+    function applyLimiterSettings() {
+      if (!audioCtx) return;
+      const t = audioCtx.currentTime;
+      if (limiterL) { try { limiterL.threshold.setTargetAtTime(state.limiterThreshL ?? -3.0, t, 0.01); } catch (_) {} }
+      if (limiterR) { try { limiterR.threshold.setTargetAtTime(state.limiterThreshR ?? -3.0, t, 0.01); } catch (_) {} }
+      if (ceilingShaperL) { try { ceilingShaperL.curve = makeCeilingCurve(state.limiterCeilingL ?? -1.0); } catch (_) {} }
+      if (ceilingShaperR) { try { ceilingShaperR.curve = makeCeilingCurve(state.limiterCeilingR ?? -1.0); } catch (_) {} }
     }
 
     function getPitchRatioFromSemitones(st) { return Math.pow(2, st / 12); }
@@ -11856,9 +11979,9 @@ OFF</button>
       if (!grid) return;
       grid.innerHTML = '';
 
-      const bankOffsetMap = { A: 0, B: 8, C: 16, D: 24, E: 32, F: 40 };
+      const bankOffsetMap = { A: 0, B: 8, C: 16, D: 24, E: 32, F: 40, G: 48, H: 56 };
       const bankOffset = bankOffsetMap[state.sfxBank] || 0;
-      ['A', 'B', 'C', 'D', 'E', 'F'].forEach((b) => {
+      ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].forEach((b) => {
         const elBtn = document.getElementById(`mpcBank${b}Btn`);
         if (elBtn) {
           elBtn.classList.toggle('active', state.sfxBank === b);
@@ -12009,7 +12132,7 @@ OFF</button>
       }
     });
 
-    ['A', 'B', 'C', 'D', 'E', 'F'].forEach((bankKey, bankIdx) => {
+    ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].forEach((bankKey, bankIdx) => {
       const btn = document.getElementById(`mpcBank${bankKey}Btn`);
       if (!btn) return;
       btn.addEventListener('click', () => {
@@ -14385,6 +14508,20 @@ OFF</button>
       });
     }
 
+    function syncLimiterSlidersUI() {
+      const dB = (v) => `${(Number(v) || 0).toFixed(1)} dB`;
+      const set = (sliderId, valId, val) => {
+        const s = document.getElementById(sliderId);
+        const l = document.getElementById(valId);
+        if (s) s.value = val;
+        if (l) l.textContent = dB(val);
+      };
+      set('limCeilingLSlider', 'limCeilingLVal', state.limiterCeilingL);
+      set('limCeilingRSlider', 'limCeilingRVal', state.limiterCeilingR);
+      set('limThreshLSlider', 'limThreshLVal', state.limiterThreshL);
+      set('limThreshRSlider', 'limThreshRVal', state.limiterThreshR);
+    }
+
     document.getElementById('setupDataLSlider').addEventListener('input', (e) => {
       state.dataGainL = Number(e.target.value);
       applyDataGains(); syncAllMixerSlidersUI(); persistConsolePreferences(); autoSaveLoadedSongMeta();
@@ -14412,6 +14549,22 @@ OFF</button>
     document.getElementById('setupSfxSlider').addEventListener('input', (e) => {
       state.sfxGain = Number(e.target.value);
       applySfxGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
+    });
+    document.getElementById('limCeilingLSlider').addEventListener('input', (e) => {
+      state.limiterCeilingL = Number(e.target.value);
+      applyLimiterSettings(); syncLimiterSlidersUI(); persistConsolePreferences();
+    });
+    document.getElementById('limCeilingRSlider').addEventListener('input', (e) => {
+      state.limiterCeilingR = Number(e.target.value);
+      applyLimiterSettings(); syncLimiterSlidersUI(); persistConsolePreferences();
+    });
+    document.getElementById('limThreshLSlider').addEventListener('input', (e) => {
+      state.limiterThreshL = Number(e.target.value);
+      applyLimiterSettings(); syncLimiterSlidersUI(); persistConsolePreferences();
+    });
+    document.getElementById('limThreshRSlider').addEventListener('input', (e) => {
+      state.limiterThreshR = Number(e.target.value);
+      applyLimiterSettings(); syncLimiterSlidersUI(); persistConsolePreferences();
     });
     document.getElementById('saveMasterMixerBtn').addEventListener('click', async () => {
       await persistConsolePreferences();
@@ -14728,7 +14881,12 @@ OFF</button>
         if (typeof prefs.sfxGain === 'number') state.sfxGain = prefs.sfxGain;
         if (typeof prefs.sfxRoute === 'string') state.sfxRoute = prefs.sfxRoute === 'L' ? 'L' : 'LR';
         if (typeof prefs.sfxFullLevel === 'boolean') state.sfxFullLevel = prefs.sfxFullLevel;
-        if (['A', 'B', 'C', 'D', 'E', 'F'].includes(prefs.sfxBank)) state.sfxBank = prefs.sfxBank;
+        if (typeof prefs.limiterThreshL === 'number') state.limiterThreshL = Math.max(-30, Math.min(0, prefs.limiterThreshL));
+        if (typeof prefs.limiterThreshR === 'number') state.limiterThreshR = Math.max(-30, Math.min(0, prefs.limiterThreshR));
+        if (typeof prefs.limiterCeilingL === 'number') state.limiterCeilingL = Math.max(-12, Math.min(0, prefs.limiterCeilingL));
+        if (typeof prefs.limiterCeilingR === 'number') state.limiterCeilingR = Math.max(-12, Math.min(0, prefs.limiterCeilingR));
+        if (typeof syncLimiterSlidersUI === 'function') syncLimiterSlidersUI();
+        if (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].includes(prefs.sfxBank)) state.sfxBank = prefs.sfxBank;
       if (['A', 'B', 'C', 'D'].includes(prefs.percBank)) setPercBank(prefs.percBank);
       if (typeof prefs.keepScreenAwake === 'boolean') {
         state.keepScreenAwake = prefs.keepScreenAwake;
