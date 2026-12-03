@@ -3889,6 +3889,7 @@
         <div class="section-head" style="gap:6px;flex-wrap:wrap;">
           <span class="section-label">DATA OUTPUT (L / R · 2× TAP RESET)</span>
           <button id="resetDataGain100Btn" class="btn-sm guard" style="display:none;">L/R 100%</button>
+          <button type="button" id="saveSongSettingsBtn" class="btn-sm btn-on guard" title="บันทึกค่า TRIM + ความดัง L/R ไว้สำหรับเพลงนี้ เปิดเพลงนี้ครั้งหน้าจะได้ค่าที่บันทึกไว้">💾 SAVE TRIM + L/R</button>
         </div>
         <div class="lr-pair">
           <div class="lr-box">
@@ -5204,7 +5205,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.15';
+    const APP_VERSION = '2.17.16';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5310,8 +5311,16 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-03',
-      summary: 'เพิ่มมิเตอร์ระดับเสียงสด (VU) บนสไลด์โวลลุ่มทุกส่วน พร้อมจุดมาตรฐาน -18 dBFS และจุดคลิป 0 dBFS',
+      summary: 'เพิ่มปุ่มบันทึกค่า TRIM + ความดัง L/R ต่อเพลง (เปิดเพลงเดิมครั้งหน้าจะได้ค่าที่บันทึกไว้)',
       changelog: [
+        {
+          version: '2.17.16',
+          date: '2026-12-03',
+          added: [
+            'เพิ่มปุ่ม 💾 SAVE TRIM + L/R ในส่วน DATA OUTPUT — บันทึกค่าตัดหัว-ท้ายและความดังซ้าย/ขวาไว้กับเพลงนั้นทันที (พร้อมยืนยันผล) เปิดเพลงเดิมครั้งหน้าจะดึงค่าที่บันทึกไว้กลับมาโดยอัตโนมัติ'
+          ],
+          fixed: []
+        },
         {
           version: '2.17.15',
           date: '2026-12-03',
@@ -13723,6 +13732,51 @@ OFF</button>
       }, 350);
     }
 
+    // Explicit save: persists TRIM + L/R volume (+ BPM/pitch) immediately for this song, with feedback.
+    async function saveSongSettingsNow() {
+      if (!state.currentSongId && !state.currentFileName) return notify('โหลดเพลงก่อนจึงจะบันทึกค่าได้ครับ', 3000);
+      clearTimeout(songMetaSaveTimer);
+      const meta = {
+        songBpm: state.songBpm,
+        trimStartSec: state.trimStartSec,
+        trimEndSec: state.trimEndSec,
+        downbeatOffsetSec: state.trimStartSec,
+        pitchSemitones: state.pitchSemitones || 0,
+        dataGainL: state.dataGainL,
+        dataGainR: state.dataGainR
+      };
+      if (state.currentSongId) {
+        const song = await getSongByIdFromDB(state.currentSongId);
+        if (song) {
+          song.songBpm = meta.songBpm;
+          song.trimStartSec = meta.trimStartSec;
+          song.trimEndSec = meta.trimEndSec;
+          song.downbeatOffsetSec = meta.downbeatOffsetSec;
+          song.pitchSemitones = meta.pitchSemitones;
+          song.dataGainL = meta.dataGainL;
+          song.dataGainR = meta.dataGainR;
+          await saveSongRecordToDB(song);
+        }
+      }
+      if (state.currentFileName) {
+        await saveSettingToDB(`trim_by_file::${state.currentFileName}`, {
+          trimStartSec: meta.trimStartSec,
+          trimEndSec: meta.trimEndSec,
+          songBpm: meta.songBpm
+        });
+      }
+      for (const item of state.setlistItems) {
+        if (item.songId === state.currentSongId) {
+          item.songBpm = meta.songBpm;
+          item.pitchSemitones = meta.pitchSemitones;
+          item.dataGainL = meta.dataGainL;
+          item.dataGainR = meta.dataGainR;
+          await addSetlistItemToDB(item);
+        }
+      }
+      notify(`บันทึก TRIM + ความดัง L/R แล้ว ✓ (${formatClockTime(state.trimStartSec)}–${formatClockTime(state.trimEndSec)} · L ${Math.round(state.dataGainL * 100)}% / R ${Math.round(state.dataGainR * 100)}%)`, 3500);
+    }
+
     songTitleInput.addEventListener('input', (e) => {
       state.currentSongTitle = e.target.value;
       if (state.dataBuffer) {
@@ -13769,6 +13823,9 @@ OFF</button>
     document.getElementById('dataGainRSlider').addEventListener('input', (e) => {
       state.dataGainR = Number(e.target.value);
       applyDataGains(); syncAllMixerSlidersUI(); persistConsolePreferences(); autoSaveLoadedSongMeta();
+    });
+    document.getElementById('saveSongSettingsBtn').addEventListener('click', () => {
+      saveSongSettingsNow();
     });
 
     document.getElementById('playDataBtn').addEventListener('click', async () => {
