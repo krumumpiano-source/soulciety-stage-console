@@ -1676,7 +1676,8 @@
       padding: 7px 7px 9px;
       background: linear-gradient(180deg, #272a30 0%, #1d2025 100%);
       border: 1px solid #383c45;
-      border-top: 3px solid var(--pad-led, #525866);
+      border-top: 3px solid var(--pad-mode, var(--pad-led, #525866));
+      border-bottom: 2px solid var(--pad-led, #525866);
       border-radius: var(--radius-sm);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.55);
       display: flex;
@@ -1700,6 +1701,10 @@
     .sfx-pad[data-pad-color="steel"]   { --pad-led: #5b6473; }
     .sfx-pad[data-pad-color="teal"]    { --pad-led: #14b8a6; }
     .sfx-pad[data-pad-color="purple"]  { --pad-led: #a855f7; }
+
+    .sfx-pad[data-pad-mode="oneshot"] { --pad-mode: #26b8c4; --pad-mode-bg: rgba(38, 184, 196, 0.16); }
+    .sfx-pad[data-pad-mode="loop"]    { --pad-mode: #28b56c; --pad-mode-bg: rgba(40, 181, 108, 0.16); }
+    .sfx-pad[data-pad-mode="hold"]    { --pad-mode: #f59e0b; --pad-mode-bg: rgba(245, 158, 11, 0.16); }
 
     .sfx-pad:hover {
       background: linear-gradient(180deg, #30343c 0%, #24272d 100%);
@@ -1754,6 +1759,32 @@
       font-weight: 700;
       color: var(--ink-muted);
       letter-spacing: 0.03em;
+    }
+
+    .sfx-pad-right {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .sfx-pad-mode {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-family: var(--font-mono);
+      font-size: 0.56rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      line-height: 1.1;
+      padding: 2px 5px 2px 4px;
+      border-radius: 3px;
+      color: var(--pad-mode, var(--pad-led, #aab));
+      background: var(--pad-mode-bg, rgba(255, 255, 255, 0.06));
+      white-space: nowrap;
+      flex: 0 0 auto;
     }
 
     .sfx-pad-name {
@@ -5201,7 +5232,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.18';
+    const APP_VERSION = '2.17.19';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5307,8 +5338,17 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-03',
-      summary: 'เปลี่ยนหน่วยแสดงผลระดับเสียงสดของมิเตอร์ทุกส่วนให้เป็น dBFS ตรงตามค่าที่วัดจริง',
+      summary: 'แพดบอกโหมดเล่นด้วยสีของหัวแพด + ป้ายสี (▶ SHOT / ↻ LOOP / ● HOLD) แยกจากสีหมวดหมู่เดิม',
       changelog: [
+        {
+          version: '2.17.19',
+          date: '2026-12-03',
+          added: [
+            'หัวแพดและป้ายที่มุมบนบอกโหมดเล่นด้วยสีชัดเจน: เขียวฟ้า ▶ SHOT (แตะเล่นจบ), เขียว ↻ LOOP (วนลูป), ส้ม ● HOLD (กดค้าง) — ดูจากแถบหัวแพดหรือป้ายสีได้ทันที',
+            'เส้นขอบล่างของแพดยังคงใช้สีหมวดหมู่ที่ผู้ใช้ตั้งไว้ (amber/teal/purple ฯลฯ) โดยไม่หายไป'
+          ],
+          fixed: []
+        },
         {
           version: '2.17.18',
           date: '2026-12-03',
@@ -12158,9 +12198,10 @@ OFF</button>
         const isSelected = state.sfxEditMode && state.sfxSelectedPad === idx;
 
         const el = document.createElement('div');
-        el.className = `sfx-pad ${isEmpty ? 'empty-pad' : ''} ${isSelected ? 'selected' : ''} ${pad.mode === 'hold' ? 'is-hold-pad' : ''} ${sfxSwapMode ? 'swap-mode' : ''} ${sfxSwapMode && sfxSwapSourceIdx === idx ? 'swap-source' : ''}`;
+        el.className = `sfx-pad ${isEmpty ? 'empty-pad' : ''} ${isSelected ? 'selected' : ''} ${sfxSwapMode ? 'swap-mode' : ''} ${sfxSwapMode && sfxSwapSourceIdx === idx ? 'swap-source' : ''}`;
         el.dataset.sfxIdx = idx;
         el.dataset.padColor = pad.color || 'steel';
+        if (!isEmpty) el.dataset.padMode = pad.mode === 'hold' ? 'hold' : (pad.mode === 'loop' ? 'loop' : 'oneshot');
 
         const top = document.createElement('div');
         top.className = 'sfx-pad-top';
@@ -12169,15 +12210,32 @@ OFF</button>
         num.className = 'sfx-pad-num';
         num.textContent = pad.code;
 
-        const modeTag = pad.mode === 'hold' ? 'HOLD ⚙' : (pad.mode === 'loop' ? 'LOOP' : '1-SHOT');
-        const routeTag = (pad.route === 'CLICK') ? ' · CLK' : (pad.route === 'DATA' ? ' · DATA' : ((pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? ` · ${pad.route}` : ''));
-        const tuneTag = (pad.tune && Number(pad.tune) !== 0) ? ` · ${Number(pad.tune) > 0 ? '+' : ''}${pad.tune}ST` : '';
+        const modeIcon = pad.mode === 'hold' ? '●' : (pad.mode === 'loop' ? '↻' : '▶');
+        const modeLabel = pad.mode === 'hold' ? 'HOLD' : (pad.mode === 'loop' ? 'LOOP' : 'SHOT');
+        const routeTag = (pad.route === 'CLICK') ? 'CLK' : (pad.route === 'DATA' ? 'DATA' : ((pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? pad.route : ''));
+        const tuneTag = (pad.tune && Number(pad.tune) !== 0) ? `${Number(pad.tune) > 0 ? '+' : ''}${pad.tune}ST` : '';
         const lvlPct = Math.round((pad.level ?? 1.0) * 100);
-        const lvlTag = lvlPct !== 100 ? ` · ${lvlPct}%` : '';
-        const meta = document.createElement('span');
-        meta.className = 'sfx-pad-meta';
-        meta.textContent = isEmpty ? 'HOLD/TAP' : `${modeTag}${routeTag}${tuneTag}${lvlTag}`;
-        top.append(num, meta);
+        const lvlTag = lvlPct !== 100 ? `${lvlPct}%` : '';
+
+        const right = document.createElement('span');
+        right.className = 'sfx-pad-right';
+
+        if (!isEmpty) {
+          const modePill = document.createElement('span');
+          modePill.className = 'sfx-pad-mode';
+          modePill.textContent = `${modeIcon} ${modeLabel}`;
+          right.append(modePill);
+        }
+
+        const extra = [routeTag, tuneTag, lvlTag].filter(Boolean);
+        if (!isEmpty && extra.length) {
+          const meta = document.createElement('span');
+          meta.className = 'sfx-pad-meta';
+          meta.textContent = extra.join(' · ');
+          right.append(meta);
+        }
+
+        top.append(num, right);
 
         const title = document.createElement('div');
         title.className = 'sfx-pad-name';
@@ -12560,10 +12618,11 @@ OFF</button>
       const padEl = document.querySelector(`.sfx-pad[data-sfx-idx="${idx}"] .sfx-pad-meta`);
       if (padEl) {
         const pad = sfxPads[idx];
-        const modeTag = pad.mode === 'hold' ? 'HOLD' : (pad.mode === 'loop' ? 'LOOP' : '1-SHOT');
-        const grpTag = pad.muteGrp > 0 ? `·M${pad.muteGrp}` : '';
-        const pct = Math.round(val * 100);
-        padEl.textContent = `${modeTag}${grpTag}${pct !== 100 ? ` · ${pct}%` : ''}`;
+        const routeTag = (pad.route === 'CLICK') ? 'CLK' : (pad.route === 'DATA' ? 'DATA' : ((pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? pad.route : ''));
+        const tuneTag = (pad.tune && Number(pad.tune) !== 0) ? `${Number(pad.tune) > 0 ? '+' : ''}${pad.tune}ST` : '';
+        const lvlTag = Math.round(val * 100) !== 100 ? `${Math.round(val * 100)}%` : '';
+        const parts = [routeTag, tuneTag, lvlTag].filter(Boolean);
+        padEl.textContent = parts.join(' · ');
       }
     });
 
