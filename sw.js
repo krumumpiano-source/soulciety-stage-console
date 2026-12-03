@@ -1,4 +1,4 @@
-const APP_VERSION = '2.17.12';
+const APP_VERSION = '2.17.13';
 const CACHE_NAME = `soulciety-stage-console-v${APP_VERSION}`;
 const SHELL_ASSETS = [
   './',
@@ -19,6 +19,23 @@ const ASSETS_TO_CACHE = [
   './audio/sfx-drum-roll.wav',
   './audio/sfx-sub-boom.wav',
   './audio/sfx-air-horn.wav',
+  './audio/fx-01.wav',
+  './audio/fx-02.wav',
+  './audio/fx-03.wav',
+  './audio/fx-04.wav',
+  './audio/fx-05.wav',
+  './audio/fx-06.wav',
+  './audio/fx-07.wav',
+  './audio/fx-08.wav',
+  './audio/fx-09.wav',
+  './audio/fx-10.wav',
+  './audio/fx-11.wav',
+  './audio/fx-12.wav',
+  './audio/fx-13.wav',
+  './audio/fx-14.wav',
+  './audio/fx-15.wav',
+  './audio/fx-16.wav',
+  './audio/fx-17.wav',
   './audio/voice-01.wav',
   './audio/voice-02.wav',
   './audio/voice-03.wav',

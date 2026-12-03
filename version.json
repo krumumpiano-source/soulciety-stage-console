@@ -1,9 +1,21 @@
 {
   "name": "SoulCiety Stage Console",
-  "version": "2.17.12",
+  "version": "2.17.13",
   "releaseDate": "2026-12-03",
-  "summary": "เพิ่มแพดเสียงพูดสื่อสารในวง 17 ตัว (ออกเฉพาะช่องเมโทรนอม)",
+  "summary": "เพิ่มแพด Stage Effect SFX 17 ตัว (ออกช่อง DATA/ลำโพงผู้ชม) + ย้ายแพดเสียงพูดไป Bank D–F",
   "changelog": [
+    {
+      "version": "2.17.13",
+      "date": "2026-12-03",
+      "added": [
+        "แพด Stage Effect SFX 17 ตัว — Wind Chimes, Cymbal Roll, Bravo, Applause, Funny Rimshot, Comedy Drum, Sad-Trumpet, Scratch, Gong, Drop Sound, Horror, Rain, Nights, Thunder, Wind Blowing, Motorcycle, Gun — ออกเฉพาะช่อง DATA/ลำโพงผู้ชม (LED สี teal)",
+        "ไฟล์ที่ยาวเกิน 5 วินาที (ตีฉาบ/เสียงปรบมือ/เสียงฝน/เสียงลม ฯลฯ) ตั้งเป็นโหมดกดค้าง HOLD — ปล่อยมือจะเฟดลงเนียน ๆ ไม่ตัด",
+        "เพิ่ม Bank F ของแพด MPC/SFX (ตอนนี้รองรับ 48 ช่อง, Bank A–F)",
+        "เพิ่มช่องสัญญาณออกแบบใหม่ DATA เพลง ใน Pad Editor สำหรับแพดที่ต้องดังเฉพาะช่องดนตรี/ลำโพงผู้ชม",
+        "ย้ายแพดเสียงพูดสื่อสารในวง 17 ตัวจาก Bank C/D/E ไปอยู่ Bank D/E/F เพื่อเปิดที่ Bank A–C ให้เอฟเฟกต์ โดยไม่ทับซ้อนกัน"
+      ],
+      "fixed": []
+    },
     {
       "version": "2.17.12",
       "date": "2026-12-03",
