@@ -1155,6 +1155,47 @@
     .l-txt { color: var(--l-col); }
     .r-txt { color: var(--r-col); }
 
+    /* ===== LIVE LEVEL METERS (VU) ===== */
+    .meter-bar {
+      position: relative;
+      height: 10px;
+      border: 1px solid #2b2f36;
+      border-radius: 2px;
+      background: #0b0e13;
+      overflow: hidden;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85);
+    }
+    .meter-fill {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 0%;
+      background: linear-gradient(90deg, #2fbf71 0%, #a3d94a 45%, #f2c94c 68%, #f2994a 84%, #eb5757 100%);
+      transition: width 0.05s linear;
+    }
+    .meter-ref {
+      position: absolute;
+      top: 0; bottom: 0;
+      width: 1px;
+      background: #ffd34d;
+      z-index: 2;
+    }
+    .meter-clip {
+      position: absolute;
+      right: 0; top: 0; bottom: 0;
+      width: 2px;
+      background: #eb5757;
+      z-index: 2;
+    }
+    .meter-readout {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      text-align: right;
+      line-height: 1;
+      min-height: 9px;
+    }
+
     /* ===== SUBVIEWS ===== */
     .subview {
       display: none;
@@ -4258,39 +4299,54 @@ OFF</button>
                 <button type="button" id="saveMasterMixerBtn" class="btn-sm btn-on guard">SAVE MIXER</button>
               </div>
             </div>
+            <div class="dim-txt" style="font-size:0.72rem;margin:2px 0 6px;">🎚 แถบระดับเสียงสด: <span style="color:#2fbf71;font-weight:700;">เขียว</span> = เบา · <span style="color:#f2c94c;font-weight:700;">เหลือง</span> = ใกล้มาตรฐาน · <span style="color:#eb5757;font-weight:700;">แดง</span> = เสียงล้น — ขีดเหลืองบนแถบ = มาตรฐาน -18 dBFS · ปลายแดง = 0 dBFS (คลิป)</div>
             <div class="lr-pair">
               <div class="lr-box">
                 <div class="lr-head"><span id="setupDataLLabel" class="l-txt">DATA</span><span id="setupDataLVal">100%</span></div>
                 <input id="setupDataLSlider" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="Master Mixer Data Left Gain" />
+                <div class="meter-bar" title="ระดับเสียงสดของ DATA ฝั่งซ้าย"><div class="meter-fill" id="meterDataLFill"></div><i class="meter-ref" style="left:70%" title="มาตรฐาน -18 dBFS"></i><i class="meter-clip" title="0 dBFS = เสียงล้น"></i></div>
+                <div class="meter-readout" id="meterDataLReadout">-∞ dB</div>
               </div>
               <div class="lr-box">
                 <div class="lr-head"><span id="setupDataRLabel" class="r-txt">METRONOME DATA</span><span id="setupDataRVal">100%</span></div>
                 <input id="setupDataRSlider" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="Master Mixer Data Right Gain" />
+                <div class="meter-bar" title="ระดับเสียงสดของ DATA ฝั่งขวา"><div class="meter-fill" id="meterDataRFill"></div><i class="meter-ref" style="left:70%" title="มาตรฐาน -18 dBFS"></i><i class="meter-clip" title="0 dBFS = เสียงล้น"></i></div>
+                <div class="meter-readout" id="meterDataRReadout">-∞ dB</div>
               </div>
             </div>
             <div class="lr-pair">
               <div class="lr-box">
                 <div class="lr-head"><span class="l-txt">METRO L</span><span id="setupMetroLVal">0%</span></div>
                 <input id="setupMetroLSlider" type="range" min="0" max="1.5" step="0.05" value="0" aria-label="Master Mixer Metronome Left Gain" />
+                <div class="meter-bar" title="ระดับเสียงสดของเมโทรนอมฝั่งซ้าย"><div class="meter-fill" id="meterMetroLFill"></div><i class="meter-ref" style="left:70%" title="มาตรฐาน -18 dBFS"></i><i class="meter-clip" title="0 dBFS = เสียงล้น"></i></div>
+                <div class="meter-readout" id="meterMetroLReadout">-∞ dB</div>
               </div>
               <div class="lr-box">
                 <div class="lr-head"><span class="r-txt">METRO R</span><span id="setupMetroRVal">100%</span></div>
                 <input id="setupMetroRSlider" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="Master Mixer Metronome Right Gain" />
+                <div class="meter-bar" title="ระดับเสียงสดของเมโทรนอมฝั่งขวา"><div class="meter-fill" id="meterMetroRFill"></div><i class="meter-ref" style="left:70%" title="มาตรฐาน -18 dBFS"></i><i class="meter-clip" title="0 dBFS = เสียงล้น"></i></div>
+                <div class="meter-readout" id="meterMetroRReadout">-∞ dB</div>
               </div>
             </div>
             <div class="lr-pair">
               <div class="lr-box">
                 <div class="lr-head"><span class="l-txt">PERC L</span><span id="setupPercLVal">100%</span></div>
                 <input id="setupPercLSlider" type="range" min="0" max="1.5" step="0.05" value="1" aria-label="Master Mixer Percussion Left Gain" />
+                <div class="meter-bar" title="ระดับเสียงสดของเพอคัสชั่นฝั่งซ้าย"><div class="meter-fill" id="meterPercLFill"></div><i class="meter-ref" style="left:70%" title="มาตรฐาน -18 dBFS"></i><i class="meter-clip" title="0 dBFS = เสียงล้น"></i></div>
+                <div class="meter-readout" id="meterPercLReadout">-∞ dB</div>
               </div>
               <div class="lr-box">
                 <div class="lr-head"><span class="r-txt">PERC R</span><span id="setupPercRVal">0%</span></div>
                 <input id="setupPercRSlider" type="range" min="0" max="1.5" step="0.05" value="0" aria-label="Master Mixer Percussion Right Gain" />
+                <div class="meter-bar" title="ระดับเสียงสดของเพอคัสชั่นฝั่งขวา"><div class="meter-fill" id="meterPercRFill"></div><i class="meter-ref" style="left:70%" title="มาตรฐาน -18 dBFS"></i><i class="meter-clip" title="0 dBFS = เสียงล้น"></i></div>
+                <div class="meter-readout" id="meterPercRReadout">-∞ dB</div>
               </div>
             </div>
             <div class="lr-box">
               <div class="lr-head"><span class="l-txt">SFX VOLUME</span><span id="setupSfxVal">85%</span></div>
               <input id="setupSfxSlider" type="range" min="0" max="1.5" step="0.05" value="0.85" aria-label="Master Mixer SFX Volume" />
+              <div class="meter-bar" title="ระดับเสียงสดรวมของ SFX"><div class="meter-fill" id="meterSfxFill"></div><i class="meter-ref" style="left:70%" title="มาตรฐาน -18 dBFS"></i><i class="meter-clip" title="0 dBFS = เสียงล้น"></i></div>
+              <div class="meter-readout" id="meterSfxReadout">-∞ dB</div>
             </div>
           </div>
 
@@ -5148,7 +5204,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.14';
+    const APP_VERSION = '2.17.15';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5254,8 +5310,16 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-03',
-      summary: 'แยก Bank แพดเป็น 2 ฝั่ง (ลำโพง/เมโทรนอม) + เพิ่มลิมิตเตอร์แยกซ้าย-ขวากันเสียงล้น',
+      summary: 'เพิ่มมิเตอร์ระดับเสียงสด (VU) บนสไลด์โวลลุ่มทุกส่วน พร้อมจุดมาตรฐาน -18 dBFS และจุดคลิป 0 dBFS',
       changelog: [
+        {
+          version: '2.17.15',
+          date: '2026-12-03',
+          added: [
+            'เพิ่มมิเตอร์ระดับเสียงสด (VU Meter) บนสไลด์โวลลุ่มทุกส่วน (DATA/METRO/PERC/SFX) ในมิกเซอร์ — แถบเขียว→เหลือง→แดงแบบเรียลไทม์ พร้อมอ่านค่า dBFS'
+          ],
+          fixed: []
+        },
         {
           version: '2.17.14',
           date: '2026-12-03',
@@ -6370,6 +6434,9 @@ OFF</button>
     let limiterR = null;
     let ceilingShaperL = null;
     let ceilingShaperR = null;
+    let meterAnalysers = null;
+    let meterRafId = null;
+    const meterStates = {};
     let clickGainL = null;
     let clickGainR = null;
     let percGainNodeL = null;
@@ -6982,6 +7049,22 @@ OFF</button>
         sfxGainNodeR = makeMonoGain();
         sfxGainNodeL.connect(limiterL);
         sfxGainNodeR.connect(limiterR);
+        // Live level meter taps (post-fader, pre-limiter) — analysers act as pass-through sinks
+        meterAnalysers = {};
+        const mkAna = () => {
+          const a = audioCtx.createAnalyser();
+          a.fftSize = 512;
+          return a;
+        };
+        meterAnalysers.dataL = mkAna(); dataGainNodeL.connect(meterAnalysers.dataL);
+        meterAnalysers.dataR = mkAna(); dataGainNodeR.connect(meterAnalysers.dataR);
+        meterAnalysers.metroL = mkAna(); clickGainL.connect(meterAnalysers.metroL);
+        meterAnalysers.metroR = mkAna(); clickGainR.connect(meterAnalysers.metroR);
+        meterAnalysers.percL = mkAna(); percGainNodeL.connect(meterAnalysers.percL);
+        meterAnalysers.percR = mkAna(); percGainNodeR.connect(meterAnalysers.percR);
+        meterAnalysers.sfxL = mkAna(); sfxGainNodeL.connect(meterAnalysers.sfxL);
+        meterAnalysers.sfxR = mkAna(); sfxGainNodeR.connect(meterAnalysers.sfxR);
+        startMeterLoop();
         noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
         const data = noiseBuffer.getChannelData(0);
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -7050,6 +7133,60 @@ OFF</button>
       if (limiterR) { try { limiterR.threshold.setTargetAtTime(state.limiterThreshR ?? -3.0, t, 0.01); } catch (_) {} }
       if (ceilingShaperL) { try { ceilingShaperL.curve = makeCeilingCurve(state.limiterCeilingL ?? -1.0); } catch (_) {} }
       if (ceilingShaperR) { try { ceilingShaperR.curve = makeCeilingCurve(state.limiterCeilingR ?? -1.0); } catch (_) {} }
+    }
+
+    function readPeakDb(analyser) {
+      const buf = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(buf);
+      let peak = 0;
+      for (let i = 0; i < buf.length; i++) { const a = Math.abs(buf[i]); if (a > peak) peak = a; }
+      if (peak < 1e-6) return -60;
+      return 20 * Math.log10(peak);
+    }
+
+    function renderMeter(elementId, db) {
+      const pct = Math.max(0, Math.min(100, (db + 60) / 60 * 100));
+      const fill = document.getElementById(elementId + 'Fill');
+      const readout = document.getElementById(elementId + 'Readout');
+      if (fill) fill.style.width = pct + '%';
+      if (readout) {
+        if (db > -0.5) { readout.textContent = '0 dB ⚠️'; readout.style.color = '#eb5757'; }
+        else if (db <= -59.5) { readout.textContent = '-∞ dB'; readout.style.color = ''; }
+        else { readout.textContent = db.toFixed(1) + ' dB'; readout.style.color = db > -6 ? '#eb5757' : (db > -18 ? '#f2c94c' : ''); }
+      }
+    }
+
+    function meterPeakFollow(key, db) {
+      const st = meterStates[key] || (meterStates[key] = { peak: -60 });
+      if (db > st.peak) st.peak = db;
+      else st.peak += (db - st.peak) * 0.18;
+      return st.peak;
+    }
+
+    function startMeterLoop() {
+      if (meterRafId !== null) return;
+      const tick = () => {
+        meterRafId = requestAnimationFrame(tick);
+        if (!audioCtx || !meterAnalysers) return;
+        const pairs = [
+          ['dataL', 'meterDataL'], ['dataR', 'meterDataR'],
+          ['metroL', 'meterMetroL'], ['metroR', 'meterMetroR'],
+          ['percL', 'meterPercL'], ['percR', 'meterPercR']
+        ];
+        for (const [key, el] of pairs) {
+          const ana = meterAnalysers[key];
+          if (!ana) continue;
+          renderMeter(el, meterPeakFollow(key, readPeakDb(ana)));
+        }
+        if (meterAnalysers.sfxL || meterAnalysers.sfxR) {
+          const db = Math.max(
+            meterAnalysers.sfxL ? readPeakDb(meterAnalysers.sfxL) : -60,
+            meterAnalysers.sfxR ? readPeakDb(meterAnalysers.sfxR) : -60
+          );
+          renderMeter('meterSfx', meterPeakFollow('sfx', db));
+        }
+      };
+      meterRafId = requestAnimationFrame(tick);
     }
 
     function getPitchRatioFromSemitones(st) { return Math.pow(2, st / 12); }
