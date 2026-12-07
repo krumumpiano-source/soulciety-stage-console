@@ -3729,6 +3729,8 @@
       border-radius: var(--radius-sm);
       cursor: pointer;
       min-width: 0;
+      touch-action: none;
+      -webkit-touch-callout: none;
       transition: background 120ms ease, transform 80ms ease;
     }
     .bpm-readout-center:hover {
@@ -3736,6 +3738,31 @@
     }
     .bpm-readout-center:active {
       transform: scale(0.97);
+    }
+    .bpm-readout-card.scrubbing {
+      cursor: ns-resize;
+    }
+    .bpm-readout-card.scrubbing .bpm-readout-center {
+      cursor: ns-resize;
+      transform: scale(1.03);
+    }
+    .bpm-readout-card.now-card.scrubbing {
+      border-color: #f0a13a;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75), 0 0 16px rgba(240, 161, 58, 0.45);
+    }
+    .bpm-readout-card.now-card.scrubbing .bpm-readout-center {
+      background: rgba(240, 161, 58, 0.16);
+    }
+    .bpm-readout-card.next-card.scrubbing {
+      border-color: #38bdf8;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75), 0 0 16px rgba(56, 189, 248, 0.45);
+    }
+    .bpm-readout-card.next-card.scrubbing .bpm-readout-center {
+      background: rgba(56, 189, 248, 0.16);
+    }
+    .bpm-readout-card.scrubbing .bpm-readout-kicker::after {
+      content: ' ⇅';
+      opacity: 0.9;
     }
     .bpm-readout-kicker {
       font-family: var(--font-mono);
@@ -3831,7 +3858,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.17.3</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.0</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4073,7 +4100,7 @@ OFF</button>
           <div class="bpm-dual-display">
             <div id="bpmNowCard" class="bpm-readout-card now-card">
               <button type="button" class="bpm-inline-step guard" data-inline-bpm-target="now" data-inline-bpm-delta="-1" aria-label="ลดความเร็วปัจจุบัน 1 BPM" title="ลดความเร็วปัจจุบัน -1 BPM (กดค้างเพื่อเลื่อนต่อเนื่อง)">−</button>
-              <div id="bpmNowTapArea" class="bpm-readout-center guard" role="button" tabindex="0" title="แตะเพื่อพิมพ์ตัวเลขความเร็วปัจจุบัน (BPM)">
+              <div id="bpmNowTapArea" class="bpm-readout-center guard" role="button" tabindex="0" title="แตะเพื่อพิมพ์ตัวเลข · กดค้างแล้วเลื่อนขึ้น-ลงเพื่อปรับความเร็ว (BPM)">
                 <span class="bpm-readout-kicker">BPM</span>
                 <div id="bpmDisplay" class="bpm-big" aria-label="Current BPM">120</div>
               </div>
@@ -4081,7 +4108,7 @@ OFF</button>
             </div>
             <div id="bpmNextCard" class="bpm-readout-card next-card">
               <button type="button" class="bpm-inline-step guard" data-inline-bpm-target="next" data-inline-bpm-delta="-1" aria-label="ลดความเร็วล่วงหน้า 1 BPM" title="ลดความเร็วล่วงหน้า -1 BPM (กดค้างเพื่อเลื่อนต่อเนื่อง)">−</button>
-              <div id="bpmNextTapArea" class="bpm-readout-center guard" role="button" tabindex="0" title="แตะเพื่อพิมพ์ตัวเลขความเร็วถัดไป (NEXT BPM)">
+              <div id="bpmNextTapArea" class="bpm-readout-center guard" role="button" tabindex="0" title="แตะเพื่อพิมพ์ตัวเลข · กดค้างแล้วเลื่อนขึ้น-ลงเพื่อปรับความเร็วถัดไป (NEXT BPM)">
                 <span class="bpm-readout-kicker">NEXT</span>
                 <div id="nextBpmDisplay" class="bpm-next-big" aria-label="Next BPM">120</div>
               </div>
@@ -5299,7 +5326,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.22';
+    const APP_VERSION = '1.0';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5405,8 +5432,17 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-07',
-      summary: 'จัดสัดส่วนคอนโซล 50/50 ตัดสไลด์ BPM ออก เพิ่มปุ่ม −/+ ข้างช่อง BPM/NEXT และป๊อปอัปแป้นตัวเลขลอยเฉพาะฝั่งขวา',
+      summary: 'เวอร์ชัน 1.0 — จิ้มค้างตัวเลขความเร็วแล้วเลื่อนขึ้น-ลงได้ พร้อมปุ่ม −/+ และจัดสัดส่วนคอนโซล 50/50',
       changelog: [
+        {
+          version: '1.0',
+          date: '2026-12-07',
+          added: [
+            'เพิ่มฟีเจอร์จิ้มค้างที่ตัวเลขความเร็ว (ทั้งช่อง BPM ปัจจุบัน และ NEXT ล่วงหน้า) แล้วเลื่อนขึ้น-ลงเพื่อเพิ่ม/ลดความเร็วได้ทันที โดยปุ่ม − / + ข้างตัวเลขยังคงใช้งานได้ตามปกติ',
+            'แตะสั้น ๆ ที่ตัวเลขยังคงเปิดป๊อปอัปแป้นตัวเลข (BPM Keypad) ลอยเฉพาะฝั่งเมโทรนอมด้านขวา'
+          ],
+          fixed: []
+        },
         {
           version: '2.17.22',
           date: '2026-12-07',
@@ -14399,26 +14435,126 @@ OFF</button>
     });
     const bpmNowTapEl = document.getElementById('bpmNowTapArea');
     const bpmNextTapEl = document.getElementById('bpmNextTapArea');
-    if (bpmNowTapEl) {
-      const openNowKeypad = () => {
-        const shouldOpen = !(bpmKeypadBox.classList.contains('open') && bpmKeypadTarget === 'now');
-        toggleBpmKeypad(shouldOpen, 'now');
+    const bpmNowCardEl = document.getElementById('bpmNowCard');
+    const bpmNextCardEl = document.getElementById('bpmNextCard');
+
+    function bindBpmReadoutTapAndScrub(tapEl, cardEl, targetMode) {
+      if (!tapEl) return;
+      const HOLD_MS = 220;
+      const DRAG_THRESHOLD_PX = 10;
+      const PX_PER_BPM = 4;
+
+      let pointerActive = false;
+      let pointerId = null;
+      let holdTimer = null;
+      let scrubActive = false;
+      let suppressNextClick = false;
+      let startY = 0;
+      let anchorY = 0;
+      let startVal = 120;
+      let lastAppliedVal = 120;
+      let hadNextAtStart = false;
+
+      const openKeypad = () => {
+        if (state.stageLocked) return;
+        const shouldOpen = !(bpmKeypadBox.classList.contains('open') && bpmKeypadTarget === targetMode);
+        toggleBpmKeypad(shouldOpen, targetMode);
       };
-      bpmNowTapEl.addEventListener('click', openNowKeypad);
-      bpmNowTapEl.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNowKeypad(); }
+
+      const applyScrubVal = (val) => {
+        const clamped = Math.max(30, Math.min(280, Math.round(val)));
+        if (clamped === lastAppliedVal) return;
+        lastAppliedVal = clamped;
+        if (targetMode === 'next') {
+          if (typeof setNextCueBpm === 'function') setNextCueBpm(clamped);
+        } else {
+          requestBpmChange(clamped);
+          if (!hadNextAtStart && typeof setNextCueBpm === 'function') setNextCueBpm(clamped);
+        }
+      };
+
+      const enterScrubMode = (currentY, vibrateFeedback = false) => {
+        if (scrubActive) return;
+        scrubActive = true;
+        anchorY = currentY;
+        if (cardEl) cardEl.classList.add('scrubbing');
+        if (vibrateFeedback && navigator.vibrate) {
+          try { navigator.vibrate(12); } catch (_) {}
+        }
+      };
+
+      const endPointer = () => {
+        if (!pointerActive) return;
+        clearTimeout(holdTimer); holdTimer = null;
+        if (scrubActive) {
+          suppressNextClick = true;
+          setTimeout(() => { suppressNextClick = false; }, 350);
+        }
+        pointerActive = false;
+        pointerId = null;
+        scrubActive = false;
+        if (cardEl) cardEl.classList.remove('scrubbing');
+      };
+
+      tapEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      tapEl.addEventListener('pointerdown', (e) => {
+        if (state.stageLocked) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        pointerActive = true;
+        pointerId = e.pointerId;
+        scrubActive = false;
+        suppressNextClick = false;
+        startY = e.clientY;
+        anchorY = e.clientY;
+        hadNextAtStart = typeof hasPendingNextCue === 'function' && hasPendingNextCue();
+        startVal = targetMode === 'next'
+          ? (Number(state.nextCueBpm) || Number(state.bpm) || 120)
+          : (Number(state.pendingBpm || state.bpm) || 120);
+        lastAppliedVal = Math.round(startVal);
+        try { tapEl.setPointerCapture(e.pointerId); } catch (_) {}
+
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(() => {
+          if (!pointerActive) return;
+          enterScrubMode(anchorY, true);
+        }, HOLD_MS);
+      });
+
+      tapEl.addEventListener('pointermove', (e) => {
+        if (!pointerActive || (pointerId !== null && e.pointerId !== pointerId)) return;
+        if (!scrubActive) {
+          anchorY = e.clientY;
+          if (Math.abs(e.clientY - startY) < DRAG_THRESHOLD_PX) return;
+          clearTimeout(holdTimer); holdTimer = null;
+          enterScrubMode(e.clientY, false);
+          return;
+        }
+        e.preventDefault();
+        const dy = anchorY - e.clientY; // Drag UP = faster, Drag DOWN = slower
+        applyScrubVal(startVal + dy / PX_PER_BPM);
+      });
+
+      tapEl.addEventListener('pointerup', endPointer);
+      tapEl.addEventListener('pointercancel', endPointer);
+
+      tapEl.addEventListener('click', (e) => {
+        if (suppressNextClick) {
+          e.preventDefault();
+          e.stopPropagation();
+          suppressNextClick = false;
+          return;
+        }
+        openKeypad();
+      });
+
+      tapEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openKeypad(); }
       });
     }
-    if (bpmNextTapEl) {
-      const openNextKeypad = () => {
-        const shouldOpen = !(bpmKeypadBox.classList.contains('open') && bpmKeypadTarget === 'next');
-        toggleBpmKeypad(shouldOpen, 'next');
-      };
-      bpmNextTapEl.addEventListener('click', openNextKeypad);
-      bpmNextTapEl.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNextKeypad(); }
-      });
-    }
+
+    bindBpmReadoutTapAndScrub(bpmNowTapEl, bpmNowCardEl, 'now');
+    bindBpmReadoutTapAndScrub(bpmNextTapEl, bpmNextCardEl, 'next');
 
     document.querySelectorAll('[data-kp]').forEach((btn) => {
       btn.addEventListener('click', () => {
