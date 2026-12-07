@@ -3664,8 +3664,59 @@
       box-shadow: 0 0 10px rgba(251, 191, 36, 0.35);
       cursor: pointer;
     }
+    @keyframes updatePillPulse {
+      0%, 100% { box-shadow: 0 0 8px rgba(251, 191, 36, 0.35); }
+      50% { box-shadow: 0 0 16px rgba(251, 191, 36, 0.78); }
+    }
     .update-pill-btn.show {
       display: inline-flex;
+      animation: updatePillPulse 2.2s ease-in-out infinite;
+    }
+    .update-notice-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: linear-gradient(90deg, rgba(180, 83, 9, 0.36) 0%, #1d170f 58%, #15181e 100%);
+      border-bottom: 2px solid #f59e0b;
+      padding: 8px 14px;
+      font-size: 0.8rem;
+      color: #fef3c7;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      z-index: 35;
+    }
+    .update-notice-banner.show {
+      display: flex;
+    }
+    .update-notice-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .update-notice-badge {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #d97706;
+      color: #fff;
+      white-space: nowrap;
+    }
+    .update-notice-summary {
+      color: #fde68a;
+      font-size: 0.76rem;
+      opacity: 0.92;
+    }
+    .update-notice-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
     }
     .update-changelog-list {
       display: flex;
@@ -3898,7 +3949,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.17.24</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.17.25</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -3913,6 +3964,19 @@
       <button id="panicMuteBtn" class="btn-panic" aria-pressed="false" title="Instant Master Mute (Shortcut: M)">PANIC MUTE</button>
     </div>
   </header>
+
+  <div id="updateNoticeBanner" class="update-notice-banner" role="status" aria-live="polite" aria-label="Software Update Available">
+    <div class="update-notice-info">
+      <span class="update-notice-badge">🔔 UPDATE</span>
+      <strong id="updateBannerTitle">มีเวอร์ชันใหม่พร้อมอัปเดต</strong>
+      <span id="updateBannerSummary" class="update-notice-summary"></span>
+    </div>
+    <div class="update-notice-actions">
+      <button type="button" id="updateBannerApplyBtn" class="btn-sm btn-on">⬇ อัปเดตตอนนี้</button>
+      <button type="button" id="updateBannerNotesBtn" class="btn-sm">รายละเอียด</button>
+      <button type="button" id="updateBannerDismissBtn" class="btn-sm">ไว้ทีหลัง</button>
+    </div>
+  </div>
 
   <div id="installAppBanner" class="install-banner" role="region" aria-label="Install App Recommendation">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -5424,7 +5488,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.24';
+    const APP_VERSION = '2.17.25';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5525,13 +5589,40 @@ OFF</button>
     let swReloadScheduled = false;
     let latestVersionManifest = null;
     let lastUpdateCheckTs = 0;
+    let lastNotifiedUpdateVersion = null;
+    let dismissedUpdateBannerVersion = null;
+
+    function showUpdateNoticeBanner(remote) {
+      const banner = document.getElementById('updateNoticeBanner');
+      if (!banner || !remote || !remote.version) return;
+      if (dismissedUpdateBannerVersion === remote.version) return;
+      const titleEl = document.getElementById('updateBannerTitle');
+      const summaryEl = document.getElementById('updateBannerSummary');
+      if (titleEl) titleEl.textContent = `มีเวอร์ชันใหม่ v${remote.version} (ปัจจุบัน v${APP_VERSION})`;
+      if (summaryEl) summaryEl.textContent = remote.summary ? `— ${remote.summary}` : '';
+      banner.classList.add('show');
+    }
+
+    function hideUpdateNoticeBanner() {
+      const banner = document.getElementById('updateNoticeBanner');
+      if (banner) banner.classList.remove('show');
+    }
 
     const LOCAL_FALLBACK_MANIFEST = {
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-07',
-      summary: 'เพิ่ม Percussion เป็น 8 Bank (FACTORY F1–F4 48 จังหวะมาตรฐาน + USER U1–U4) พร้อมย้ายจังหวะเดิมอัตโนมัติ',
+      summary: 'เพิ่มแถบแจ้งเตือนอัปเดตเวอร์ชันใหม่อัตโนมัติ พร้อมตรวจสอบอัปเดตเมื่อต่อเน็ตและทุก 5 นาที',
       changelog: [
+        {
+          version: '2.17.25',
+          date: '2026-12-07',
+          added: [
+            'เพิ่มแถบแจ้งเตือนอัปเดตเวอร์ชันใหม่ (#updateNoticeBanner) ด้านบนหน้าจออัตโนมัติเมื่อมีเวอร์ชันใหม่ พร้อมปุ่ม "⬇ อัปเดตตอนนี้", "รายละเอียด" และ "ไว้ทีหลัง" โดยไม่ขัดจังหวะขณะเล่นสดบนเวที',
+            'เพิ่มการตรวจสอบอัปเดตอัตโนมัติเมื่อเปิดแอป, เมื่อต่อ Wi-Fi/อินเทอร์เน็ตใหม่, เมื่อสลับกลับมาเปิดแอป (ทุก 2 นาที), ทุก 5 นาทีขณะเปิดค้างไว้ และเมื่อ Service Worker พบไฟล์ใหม่'
+          ],
+          fixed: []
+        },
         {
           version: '2.17.24',
           date: '2026-12-07',
@@ -5903,13 +5994,19 @@ OFF</button>
             statusEl.textContent = `🔔 พบเวอร์ชันใหม่ v${remote.version} (ปัจจุบัน v${APP_VERSION})`;
             statusEl.style.color = '#fbbf24';
           }
+          showUpdateNoticeBanner(remote);
           if (manualTrigger) {
             openUpdateModal(remote, true);
-          } else if (typeof notify === 'function') {
-            notify(`พบเวอร์ชันใหม่ v${remote.version} — แตะ "🔔 อัปเดต v${remote.version}" ด้านบนเพื่อดูรายละเอียด`, 5000);
+          } else if (lastNotifiedUpdateVersion !== remote.version) {
+            lastNotifiedUpdateVersion = remote.version;
+            const isLivePlaying = typeof state !== 'undefined' && (state.isRunning || state.isDataPlaying || state.percPlaying);
+            if (!isLivePlaying && typeof notify === 'function') {
+              notify(`🔔 มีอัปเดตใหม่ v${remote.version} — กด "⬇ อัปเดตตอนนี้" ที่แถบแจ้งเตือนด้านบนได้เลย`, 6000);
+            }
           }
         } else {
           if (pillEl) pillEl.classList.remove('show');
+          hideUpdateNoticeBanner();
           if (statusEl) {
             statusEl.textContent = `✓ คุณใช้เวอร์ชันล่าสุดแล้ว (v${APP_VERSION})`;
             statusEl.style.color = '#4ade80';
@@ -5942,7 +6039,19 @@ OFF</button>
           };
           if (navigator.serviceWorker.controller || reg.active) markReady();
           navigator.serviceWorker.ready.then(markReady);
-          // Do NOT force SKIP_WAITING or auto-reload when Wi-Fi turns on — user controls updates via the Update button
+          // Detect newly installed Service Worker in background and prompt user via banner (never force reload mid-show)
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                forceCheckAppUpdate(false);
+              }
+            });
+          });
+          if (reg.waiting && navigator.serviceWorker.controller) {
+            setTimeout(() => forceCheckAppUpdate(false), 1200);
+          }
         } catch (_) {}
         if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
       });
@@ -5991,10 +6100,48 @@ OFF</button>
         });
       }
 
-      // Automatic background check 2.5s after launch
+      // Bind Update Notification Banner buttons
+      const bannerApplyBtn = document.getElementById('updateBannerApplyBtn');
+      if (bannerApplyBtn) {
+        bannerApplyBtn.addEventListener('click', () => {
+          bannerApplyBtn.disabled = true;
+          bannerApplyBtn.textContent = 'กำลังอัปเดต...';
+          applyAppUpdateNow();
+        });
+      }
+      const bannerNotesBtn = document.getElementById('updateBannerNotesBtn');
+      if (bannerNotesBtn) {
+        bannerNotesBtn.addEventListener('click', () => {
+          const hasUpdate = Boolean(latestVersionManifest && compareSemVer(latestVersionManifest.version, APP_VERSION) > 0);
+          openUpdateModal(latestVersionManifest || LOCAL_FALLBACK_MANIFEST, hasUpdate);
+        });
+      }
+      const bannerDismissBtn = document.getElementById('updateBannerDismissBtn');
+      if (bannerDismissBtn) {
+        bannerDismissBtn.addEventListener('click', () => {
+          if (latestVersionManifest?.version) dismissedUpdateBannerVersion = latestVersionManifest.version;
+          hideUpdateNoticeBanner();
+        });
+      }
+
+      // Automatic background check 2s after launch
       setTimeout(() => {
         if (navigator.onLine) forceCheckAppUpdate(false);
-      }, 2500);
+      }, 2000);
+
+      // Periodic silent check every 5 minutes while online and visible
+      setInterval(() => {
+        if (document.visibilityState === 'visible' && navigator.onLine && (Date.now() - lastUpdateCheckTs > 4.5 * 60 * 1000)) {
+          forceCheckAppUpdate(false);
+        }
+      }, 5 * 60 * 1000);
+    });
+
+    // Re-check automatically when device reconnects to Wi-Fi / Internet
+    window.addEventListener('online', () => {
+      setTimeout(() => {
+        if (navigator.onLine) forceCheckAppUpdate(false);
+      }, 1500);
     });
 
     document.addEventListener('visibilitychange', () => {
@@ -6005,7 +6152,7 @@ OFF</button>
         }
         if (bgKeepAliveEl && bgKeepAliveEl.paused) bgKeepAliveEl.play().catch(() => {});
         if (navigator.onLine && swRegistrationRef) swRegistrationRef.update().catch(() => {});
-        if (navigator.onLine && (Date.now() - lastUpdateCheckTs > 10 * 60 * 1000)) {
+        if (navigator.onLine && (Date.now() - lastUpdateCheckTs > 2 * 60 * 1000)) {
           forceCheckAppUpdate(false);
         }
       } else {
