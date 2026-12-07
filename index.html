@@ -84,9 +84,6 @@
       touch-action: none;
     }
     .sfx-pad *,
-    .bpm-vfader-ticks,
-    .bpm-vfader-ticks *,
-    .bpm-vfader-head *,
     #view-percussion .perc-preset-grid button * {
       pointer-events: none;
       -webkit-user-select: none;
@@ -210,7 +207,7 @@
     /* ===== FULL-BLEED 2-BAY CONSOLE CHASSIS ===== */
     .split-console {
       display: grid;
-      grid-template-columns: 1fr 1.18fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 1px;
       background: var(--bezel);
       width: 100%;
@@ -964,15 +961,15 @@
 
     .bpm-keypad-box {
       display: none;
-      position: fixed;
+      position: absolute;
       inset: 0;
-      z-index: calc(var(--z-modal) + 8);
-      background: rgba(4, 6, 10, 0.72);
+      z-index: 45;
+      background: rgba(4, 6, 10, 0.76);
       backdrop-filter: blur(4px);
       -webkit-backdrop-filter: blur(4px);
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: 12px;
     }
 
     .bpm-keypad-box.open {
@@ -980,7 +977,9 @@
     }
 
     .bpm-keypad-card {
-      width: min(460px, 94vw);
+      width: min(440px, 100%);
+      max-height: 100%;
+      overflow-y: auto;
       background: var(--chassis);
       border: 1px solid rgba(240, 161, 58, 0.45);
       border-top: 3px solid #f0a13a;
@@ -2441,7 +2440,8 @@
 
     /* Hide Metronome clock & bottom dock when in SETUP tab (audio keeps running seamlessly) */
     #rightPane[data-mode-theme="setup"] .clock-sec,
-    #rightPane[data-mode-theme="setup"] .metro-bottom-dock {
+    #rightPane[data-mode-theme="setup"] .metro-bottom-dock,
+    #rightPane[data-mode-theme="setup"] .bpm-keypad-box {
       display: none !important;
     }
 
@@ -2662,8 +2662,9 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 10px rgba(0, 0, 0, 0.8);
     }
 
-    /* ===== RIGHT CONSOLE 2-COLUMN LAYOUT WITH VERTICAL BPM FADER ===== */
+    /* ===== RIGHT CONSOLE SINGLE-COLUMN BALANCED LAYOUT ===== */
     #rightPane {
+      position: relative;
       overflow: hidden;
       gap: 7px;
     }
@@ -2671,8 +2672,8 @@
       flex: 1 1 auto;
       min-height: 0;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 74px;
-      gap: 10px;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
       align-items: stretch;
     }
     .right-main-col {
@@ -2684,14 +2685,7 @@
       display: flex;
       flex-direction: column;
       gap: 7px;
-      padding-right: 2px;
-    }
-    /* Full-width for Setup tab only; keep vertical BPM fader in both Metronome & Percussion */
-    #rightPane[data-mode-theme="setup"] .right-console-body {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    #rightPane[data-mode-theme="setup"] .bpm-vfader-col {
-      display: none !important;
+      padding-right: 0;
     }
 
     /* Compact Metronome + Percussion + MPC Pad density so everything fits 1 iPad screen without scrolling */
@@ -3693,7 +3687,7 @@
     .clock-sec .next-cue-bar {
       display: none !important;
     }
-    /* Clean Dual Digital BPM Display: NOW (Amber) + NEXT (Cyan) matching vertical fader */
+    /* Clean Dual Digital BPM Display: NOW (Amber) + NEXT (Cyan) with instant − / + steppers */
     .bpm-dual-display {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -3701,21 +3695,17 @@
       width: 100%;
     }
     .bpm-readout-card {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+      display: grid;
+      grid-template-columns: 40px minmax(0, 1fr) 40px;
+      align-items: stretch;
+      gap: 4px;
       background: var(--well);
       border: 1px solid var(--line-strong);
       border-radius: var(--radius);
-      padding: 6px 12px;
-      cursor: pointer;
+      padding: 4px;
       user-select: none;
       -webkit-user-select: none;
-      transition: border-color 120ms ease, box-shadow 120ms ease, transform 80ms ease;
-    }
-    .bpm-readout-card:active {
-      transform: scale(0.985);
+      transition: border-color 120ms ease, box-shadow 120ms ease;
     }
     .bpm-readout-card.now-card {
       border-color: rgba(240, 161, 58, 0.55);
@@ -3729,19 +3719,38 @@
       border-color: #38bdf8;
       box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75), 0 0 12px rgba(56, 189, 248, 0.25);
     }
+    .bpm-readout-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      padding: 2px 4px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      min-width: 0;
+      transition: background 120ms ease, transform 80ms ease;
+    }
+    .bpm-readout-center:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .bpm-readout-center:active {
+      transform: scale(0.97);
+    }
     .bpm-readout-kicker {
       font-family: var(--font-mono);
-      font-size: 0.7rem;
+      font-size: 0.64rem;
       font-weight: 800;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.1em;
       text-transform: uppercase;
+      line-height: 1.1;
     }
     .now-card .bpm-readout-kicker { color: #f0a13a; }
     .next-card .bpm-readout-kicker { color: #38bdf8; }
     .bpm-readout-card .bpm-big,
     .bpm-next-big {
       font-family: var(--font-mono);
-      font-size: 2.15rem !important;
+      font-size: 2.05rem !important;
       font-weight: 800;
       line-height: 1;
       background: transparent !important;
@@ -3750,10 +3759,71 @@
       padding: 0 !important;
       min-width: 0 !important;
       font-variant-numeric: tabular-nums;
+      text-align: center;
     }
     .now-card .bpm-big { color: #f0a13a; }
-    .next-card .bpm-next-big { color: rgba(56, 189, 248, 0.6); }
+    .next-card .bpm-next-big { color: rgba(56, 189, 248, 0.65); }
     .next-card.has-next .bpm-next-big { color: #38bdf8; text-shadow: 0 0 10px rgba(56, 189, 248, 0.4); }
+    .bpm-inline-step {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      min-width: 40px;
+      min-height: 44px;
+      padding: 0;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 1.35rem;
+      font-weight: 800;
+      line-height: 1;
+      touch-action: manipulation;
+      cursor: pointer;
+      transition: background 100ms ease, border-color 100ms ease, transform 70ms ease, color 100ms ease;
+    }
+    .now-card .bpm-inline-step {
+      background: rgba(240, 161, 58, 0.1);
+      border: 1px solid rgba(240, 161, 58, 0.35);
+      color: #f0a13a;
+    }
+    .now-card .bpm-inline-step:hover {
+      background: rgba(240, 161, 58, 0.2);
+      border-color: rgba(240, 161, 58, 0.65);
+    }
+    .now-card .bpm-inline-step:active {
+      transform: scale(0.94);
+      background: rgba(240, 161, 58, 0.32);
+    }
+    .next-card .bpm-inline-step {
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      color: #38bdf8;
+    }
+    .next-card .bpm-inline-step:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: rgba(56, 189, 248, 0.65);
+    }
+    .next-card .bpm-inline-step:active {
+      transform: scale(0.94);
+      background: rgba(56, 189, 248, 0.32);
+    }
+    @media (max-width: 600px) {
+      .bpm-readout-card {
+        grid-template-columns: 34px minmax(0, 1fr) 34px;
+        gap: 2px;
+        padding: 3px;
+      }
+      .bpm-inline-step {
+        width: 34px;
+        min-width: 34px;
+        min-height: 40px;
+        font-size: 1.2rem;
+      }
+      .bpm-readout-card .bpm-big,
+      .bpm-next-big {
+        font-size: 1.75rem !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -4001,13 +4071,21 @@ OFF</button>
       <div class="section clock-sec">
         <div class="clock-hero">
           <div class="bpm-dual-display">
-            <div id="bpmNowCard" class="bpm-readout-card now-card guard" role="button" tabindex="0" title="แตะเพื่อพิมพ์ตัวเลขความเร็วปัจจุบัน (BPM)">
-              <span class="bpm-readout-kicker">BPM</span>
-              <div id="bpmDisplay" class="bpm-big" aria-label="Current BPM">120</div>
+            <div id="bpmNowCard" class="bpm-readout-card now-card">
+              <button type="button" class="bpm-inline-step guard" data-inline-bpm-target="now" data-inline-bpm-delta="-1" aria-label="ลดความเร็วปัจจุบัน 1 BPM" title="ลดความเร็วปัจจุบัน -1 BPM (กดค้างเพื่อเลื่อนต่อเนื่อง)">−</button>
+              <div id="bpmNowTapArea" class="bpm-readout-center guard" role="button" tabindex="0" title="แตะเพื่อพิมพ์ตัวเลขความเร็วปัจจุบัน (BPM)">
+                <span class="bpm-readout-kicker">BPM</span>
+                <div id="bpmDisplay" class="bpm-big" aria-label="Current BPM">120</div>
+              </div>
+              <button type="button" class="bpm-inline-step guard" data-inline-bpm-target="now" data-inline-bpm-delta="1" aria-label="เพิ่มความเร็วปัจจุบัน 1 BPM" title="เพิ่มความเร็วปัจจุบัน +1 BPM (กดค้างเพื่อเลื่อนต่อเนื่อง)">+</button>
             </div>
-            <div id="bpmNextCard" class="bpm-readout-card next-card guard" role="button" tabindex="0" title="แตะเพื่อพิมพ์ตัวเลขความเร็วถัดไป (NEXT BPM)">
-              <span class="bpm-readout-kicker">NEXT</span>
-              <div id="nextBpmDisplay" class="bpm-next-big" aria-label="Next BPM">120</div>
+            <div id="bpmNextCard" class="bpm-readout-card next-card">
+              <button type="button" class="bpm-inline-step guard" data-inline-bpm-target="next" data-inline-bpm-delta="-1" aria-label="ลดความเร็วล่วงหน้า 1 BPM" title="ลดความเร็วล่วงหน้า -1 BPM (กดค้างเพื่อเลื่อนต่อเนื่อง)">−</button>
+              <div id="bpmNextTapArea" class="bpm-readout-center guard" role="button" tabindex="0" title="แตะเพื่อพิมพ์ตัวเลขความเร็วถัดไป (NEXT BPM)">
+                <span class="bpm-readout-kicker">NEXT</span>
+                <div id="nextBpmDisplay" class="bpm-next-big" aria-label="Next BPM">120</div>
+              </div>
+              <button type="button" class="bpm-inline-step guard" data-inline-bpm-target="next" data-inline-bpm-delta="1" aria-label="เพิ่มความเร็วล่วงหน้า 1 BPM" title="เพิ่มความเร็วล่วงหน้า +1 BPM (กดค้างเพื่อเลื่อนต่อเนื่อง)">+</button>
             </div>
           </div>
           <div class="bpm-meta">
@@ -4024,56 +4102,6 @@ OFF</button>
             <button class="guard" data-bpm-delta="+1">+1</button>
             <button class="guard" data-bpm-delta="+5">+5</button>
             <button class="guard" data-bpm-delta="+10">+10</button>
-          </div>
-        </div>
-
-        <div id="bpmKeypadBox" class="bpm-keypad-box" role="dialog" aria-modal="true" aria-label="BPM Keypad">
-          <div class="bpm-keypad-card">
-            <div class="bpm-keypad-preview">
-              <span id="bpmKeypadTitle" class="section-label">ENTER BPM (30–280)</span>
-              <div style="display:flex;align-items:center;gap:8px;">
-                <span id="bpmKeypadReadout" class="bpm-keypad-val">120</span>
-                <button type="button" data-kp="clr" class="btn-sm btn-panic">CLR</button>
-                <button type="button" data-kp="close" class="btn-sm">✕</button>
-              </div>
-            </div>
-            <div class="bpm-keypad-stepper">
-              <button type="button" data-kp-delta="-5">-5</button>
-              <button type="button" data-kp-delta="-1" style="font-size:1.25rem;">−</button>
-              <button type="button" data-kp-delta="1" style="font-size:1.25rem;">+</button>
-              <button type="button" data-kp-delta="5">+5</button>
-            </div>
-            <div class="bpm-keypad-body">
-              <div class="bpm-numpad-grid">
-                <button type="button" data-kp="7">7</button>
-                <button type="button" data-kp="8">8</button>
-                <button type="button" data-kp="9">9</button>
-                <button type="button" data-kp="4">4</button>
-                <button type="button" data-kp="5">5</button>
-                <button type="button" data-kp="6">6</button>
-                <button type="button" data-kp="1">1</button>
-                <button type="button" data-kp="2">2</button>
-                <button type="button" data-kp="3">3</button>
-                <button type="button" data-kp="bksp" title="Backspace">⌫</button>
-                <button type="button" data-kp="0">0</button>
-                <button type="button" data-kp="set" class="btn-on">SET</button>
-              </div>
-              <div class="bpm-side-col">
-                <div class="bpm-preset-strip">
-                  <button type="button" data-bpm-preset="70">70</button>
-                  <button type="button" data-bpm-preset="80">80</button>
-                  <button type="button" data-bpm-preset="90">90</button>
-                  <button type="button" data-bpm-preset="100">100</button>
-                  <button type="button" data-bpm-preset="110">110</button>
-                  <button type="button" data-bpm-preset="120">120</button>
-                  <button type="button" data-bpm-preset="130">130</button>
-                  <button type="button" data-bpm-preset="140">140</button>
-                  <button type="button" data-bpm-preset="150">150</button>
-                  <button type="button" data-bpm-preset="160">160</button>
-                </div>
-                <button type="button" data-kp="setnext" class="btn-live" style="min-height:38px;font-size:0.74rem;">SET → NEXT CUE</button>
-              </div>
-            </div>
           </div>
         </div>
 
@@ -4751,27 +4779,6 @@ OFF</button>
         </div>
       </div>
         </div><!-- /.right-main-col -->
-
-        <!-- ===== VERTICAL HARDWARE MIXER BPM FADER ===== -->
-        <aside id="bpmVfaderCol" class="bpm-vfader-col" aria-label="Vertical BPM Fader">
-          <div class="bpm-vfader-head">
-            <span id="bpmVfaderLbl" class="bpm-vfader-lbl">BPM</span>
-            <span id="bpmVfaderVal" class="bpm-vfader-val">120</span>
-            <span id="bpmVfaderNextBadge" class="bpm-vfader-next-badge">N 120</span>
-          </div>
-          <div id="bpmVerticalFader" class="bpm-vfader-track guard" role="slider" aria-label="Master Tempo BPM" aria-valuemin="30" aria-valuemax="280" aria-valuenow="120" tabindex="0" title="แตะเลื่อน = ปรับ BPM ทันที · กดค้างแล้วเลื่อน = ตั้ง NEXT BPM · ดับเบิ้ลแตะ = รีเซ็ต 120">
-            <div class="bpm-vfader-ticks" aria-hidden="true">
-              <span>280</span><span>220</span><span>160</span><span>120</span><span>80</span><span>30</span>
-            </div>
-            <div class="bpm-vfader-slot">
-              <div id="bpmVfaderFill" class="bpm-vfader-fill"></div>
-            </div>
-            <div id="bpmVfaderNowMark" class="bpm-vfader-now-mark" aria-hidden="true"></div>
-            <div id="bpmVfaderNextMark" class="bpm-vfader-next-mark" aria-hidden="true"></div>
-            <div id="bpmVfaderThumb" class="bpm-vfader-thumb" aria-hidden="true"></div>
-          </div>
-          <input id="bpmSlider" type="range" min="30" max="280" value="120" style="display:none;" aria-hidden="true" />
-        </aside>
       </div><!-- /.right-console-body -->
 
       <!-- ===== BOTTOM TRANSPORT DOCK: TAP | BEAT 1 | COUNT-IN | START METRO (4-button symmetry) ===== -->
@@ -4781,6 +4788,57 @@ OFF</button>
         <button id="metroBeat1Btn" class="btn-hero btn-arm guard" title="กดเพื่อดึงเมโทรนอมกลับจังหวะที่ 1 ทันทีโดยคงความเร็ว BPM เดิม (Shortcut: B)">↺ BEAT 1</button>
         <button id="voiceCountBtn" class="btn-hero btn-live guard" title="นับเสียงเคาน์อิน 1-2-3-4 (ใช้ได้ทั้งหน้าเมโทรนอมและเพอคัสชัน)">🎙 COUNT-IN</button>
         <button id="toggleBtn" class="btn-hero btn-go guard" title="Start or Stop Metronome (Shortcut: Space)">▶ START METRO</button>
+      </div>
+
+      <!-- ===== FLOATING BPM KEYPAD (Scoped to Right Metronome Pane Only) ===== -->
+      <div id="bpmKeypadBox" class="bpm-keypad-box" role="dialog" aria-modal="true" aria-label="BPM Keypad">
+        <div class="bpm-keypad-card">
+          <div class="bpm-keypad-preview">
+            <span id="bpmKeypadTitle" class="section-label">ENTER BPM (30–280)</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span id="bpmKeypadReadout" class="bpm-keypad-val">120</span>
+              <button type="button" data-kp="clr" class="btn-sm btn-panic">CLR</button>
+              <button type="button" data-kp="close" class="btn-sm">✕</button>
+            </div>
+          </div>
+          <div class="bpm-keypad-stepper">
+            <button type="button" data-kp-delta="-5">-5</button>
+            <button type="button" data-kp-delta="-1" style="font-size:1.25rem;">−</button>
+            <button type="button" data-kp-delta="1" style="font-size:1.25rem;">+</button>
+            <button type="button" data-kp-delta="5">+5</button>
+          </div>
+          <div class="bpm-keypad-body">
+            <div class="bpm-numpad-grid">
+              <button type="button" data-kp="7">7</button>
+              <button type="button" data-kp="8">8</button>
+              <button type="button" data-kp="9">9</button>
+              <button type="button" data-kp="4">4</button>
+              <button type="button" data-kp="5">5</button>
+              <button type="button" data-kp="6">6</button>
+              <button type="button" data-kp="1">1</button>
+              <button type="button" data-kp="2">2</button>
+              <button type="button" data-kp="3">3</button>
+              <button type="button" data-kp="bksp" title="Backspace">⌫</button>
+              <button type="button" data-kp="0">0</button>
+              <button type="button" data-kp="set" class="btn-on">SET</button>
+            </div>
+            <div class="bpm-side-col">
+              <div class="bpm-preset-strip">
+                <button type="button" data-bpm-preset="70">70</button>
+                <button type="button" data-bpm-preset="80">80</button>
+                <button type="button" data-bpm-preset="90">90</button>
+                <button type="button" data-bpm-preset="100">100</button>
+                <button type="button" data-bpm-preset="110">110</button>
+                <button type="button" data-bpm-preset="120">120</button>
+                <button type="button" data-bpm-preset="130">130</button>
+                <button type="button" data-bpm-preset="140">140</button>
+                <button type="button" data-bpm-preset="150">150</button>
+                <button type="button" data-bpm-preset="160">160</button>
+              </div>
+              <button type="button" data-kp="setnext" class="btn-live" style="min-height:38px;font-size:0.74rem;">SET → NEXT CUE</button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
@@ -5241,7 +5299,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.21';
+    const APP_VERSION = '2.17.22';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5346,9 +5404,19 @@ OFF</button>
     const LOCAL_FALLBACK_MANIFEST = {
       name: APP_NAME,
       version: APP_VERSION,
-      releaseDate: '2026-12-03',
-      summary: 'ตั้งค่าระยะเฟดออก (RELEASE) ของแพด HOLD ได้แยกต่อแพด',
+      releaseDate: '2026-12-07',
+      summary: 'จัดสัดส่วนคอนโซล 50/50 ตัดสไลด์ BPM ออก เพิ่มปุ่ม −/+ ข้างช่อง BPM/NEXT และป๊อปอัปแป้นตัวเลขลอยเฉพาะฝั่งขวา',
       changelog: [
+        {
+          version: '2.17.22',
+          date: '2026-12-07',
+          added: [
+            'ตัดสไลด์ปรับความเร็วแนวตั้งออก และจัดสัดส่วนพื้นที่ระหว่างฝั่งเล่นดาต้า (ซ้าย) กับเมโทรนอม (ขวา) ให้สมดุลเท่ากัน 50/50',
+            'เพิ่มปุ่ม − / + ข้างช่องแสดงผลความเร็วทั้งปัจจุบัน (BPM) และล่วงหน้า (NEXT) เพื่อเพิ่ม/ลดความเร็วทีละ 1 BPM ได้ทันที (รองรับกดค้างเลื่อนต่อเนื่อง)',
+            'ปรับป๊อปอัปแป้นตัวเลขตั้งค่าความเร็ว (BPM Keypad) ให้ลอยคลุมเฉพาะฝั่งเมโทรนอมด้านขวา ไม่บังฝั่งเล่นดาต้าด้านซ้าย'
+          ],
+          fixed: []
+        },
         {
           version: '2.17.21',
           date: '2026-12-03',
@@ -13598,7 +13666,7 @@ OFF</button>
       state.bpm = Math.max(30, Math.min(280, Math.round(nextBpm)));
       if (!keepAnchor) state.baseAnchorBpm = state.bpm;
       bpmDisplay.textContent = state.bpm;
-      bpmSlider.value = state.bpm;
+      if (bpmSlider) bpmSlider.value = state.bpm;
       if (typeof syncVerticalBpmFaderUI === 'function') syncVerticalBpmFaderUI(state.bpm);
       if (typeof updateToggleButton === 'function') updateToggleButton();
       const directEl = document.getElementById('bpmDirectInput');
@@ -14039,145 +14107,74 @@ OFF</button>
       }
     });
 
-    bpmSlider.addEventListener('input', (e) => requestBpmChange(Number(e.target.value)));
+    if (bpmSlider) {
+      bpmSlider.addEventListener('input', (e) => requestBpmChange(Number(e.target.value)));
+    }
 
-    let vfaderDragMode = null; // null | 'now' | 'next'
-
-    function syncVerticalBpmFaderUI(overrideVal) {
-      const editingNext = vfaderDragMode === 'next';
+    function syncVerticalBpmFaderUI() {
       const nowBpm = Math.max(30, Math.min(280, Math.round(Number(state.bpm) || 120)));
       const nextBpm = Math.max(30, Math.min(280, Math.round(Number(state.nextCueBpm) || nowBpm)));
       const hasNext = typeof hasPendingNextCue === 'function' ? hasPendingNextCue() : (nextBpm !== nowBpm);
-
-      const displayVal = overrideVal !== undefined
-        ? Math.max(30, Math.min(280, Math.round(Number(overrideVal) || 120)))
-        : (editingNext ? nextBpm : nowBpm);
-      const pct = ((displayVal - 30) / (280 - 30)) * 100;
-      const nowPct = ((nowBpm - 30) / (280 - 30)) * 100;
-      const nextPct = ((nextBpm - 30) / (280 - 30)) * 100;
-
-      const col = document.getElementById('bpmVfaderCol');
-      const lbl = document.getElementById('bpmVfaderLbl');
-      const thumb = document.getElementById('bpmVfaderThumb');
-      const fill = document.getElementById('bpmVfaderFill');
-      const nowMark = document.getElementById('bpmVfaderNowMark');
-      const nextMark = document.getElementById('bpmVfaderNextMark');
-      const nextBadge = document.getElementById('bpmVfaderNextBadge');
-      const valEl = document.getElementById('bpmVfaderVal');
-      const track = document.getElementById('bpmVerticalFader');
-
-      if (col) {
-        col.classList.toggle('next-mode', editingNext);
-        col.classList.toggle('has-next', hasNext);
-      }
-      if (lbl) lbl.textContent = editingNext ? 'NEXT' : 'BPM';
-      if (thumb) thumb.style.bottom = `calc(16px + (100% - 32px) * ${(pct / 100).toFixed(4)})`;
-      if (fill) fill.style.height = `${pct.toFixed(2)}%`;
-      if (nowMark) nowMark.style.bottom = `calc(16px + (100% - 32px) * ${(nowPct / 100).toFixed(4)})`;
-      if (nextMark) nextMark.style.bottom = `calc(16px + (100% - 32px) * ${(nextPct / 100).toFixed(4)})`;
-      if (nextBadge) nextBadge.textContent = `NEXT ${nextBpm}`;
-      if (valEl) valEl.textContent = String(displayVal);
-      if (track) track.setAttribute('aria-valuenow', String(displayVal));
       const nextDispEl = document.getElementById('nextBpmDisplay');
       const nextCardEl = document.getElementById('bpmNextCard');
       if (nextDispEl) nextDispEl.textContent = String(nextBpm);
-      if (nextCardEl) nextCardEl.classList.toggle('has-next', hasNext || editingNext);
+      if (nextCardEl) nextCardEl.classList.toggle('has-next', hasNext);
     }
 
-    (function initVerticalBpmFader() {
-      const track = document.getElementById('bpmVerticalFader');
-      if (!track) return;
-      let pointerActive = false;
-      let holdTimer = null;
-      let startY = 0;
-      let lastY = 0;
-      let lastTapTs = 0;
-      let lastTapY = 0;
-
-      const bpmFromClientY = (clientY) => {
-        const rect = track.getBoundingClientRect();
-        const pad = 16;
-        const usable = Math.max(1, rect.height - pad * 2);
-        const relFromBottom = (rect.bottom - pad) - clientY;
-        const ratio = Math.max(0, Math.min(1, relFromBottom / usable));
-        return Math.round(30 + ratio * (280 - 30));
-      };
-
-      const applyBpmValue = (bpmVal) => {
-        if (vfaderDragMode === 'next') {
-          if (typeof setNextCueBpm === 'function') setNextCueBpm(bpmVal);
-          syncVerticalBpmFaderUI(bpmVal);
+    (function initInlineBpmSteppers() {
+      const applyInlineStep = (target, delta) => {
+        if (state.stageLocked) return;
+        if (target === 'next') {
+          const base = Number(state.nextCueBpm) || Number(state.bpm) || 120;
+          if (typeof setNextCueBpm === 'function') setNextCueBpm(base + delta);
         } else {
           const hadNext = typeof hasPendingNextCue === 'function' && hasPendingNextCue();
-          syncVerticalBpmFaderUI(bpmVal);
-          requestBpmChange(bpmVal);
-          if (!hadNext && typeof setNextCueBpm === 'function') setNextCueBpm(bpmVal);
+          const base = Number(state.pendingBpm || state.bpm) || 120;
+          const nextVal = Math.max(30, Math.min(280, Math.round(base + delta)));
+          requestBpmChange(nextVal);
+          if (!hadNext && typeof setNextCueBpm === 'function') setNextCueBpm(nextVal);
         }
       };
 
-      track.addEventListener('contextmenu', (e) => e.preventDefault());
-      track.addEventListener('pointerdown', (e) => {
-        if (state.stageLocked) return;
-        e.preventDefault();
-        const nowTs = performance.now();
-        if ((nowTs - lastTapTs) < 340 && Math.abs(e.clientY - lastTapY) < 28) {
-          lastTapTs = 0;
-          clearTimeout(holdTimer); holdTimer = null;
-          pointerActive = false;
-          vfaderDragMode = null;
-          track.classList.remove('dragging');
-          requestBpmChange(120);
-          if (typeof setNextCueBpm === 'function') setNextCueBpm(120);
-          syncVerticalBpmFaderUI(120);
-          if (typeof notify === 'function') notify('รีเซ็ตความเร็วเมโทรนอมเป็น 120 BPM', 1800);
-          return;
-        }
-        lastTapTs = nowTs;
-        lastTapY = e.clientY;
-        startY = e.clientY;
-        lastY = e.clientY;
-        pointerActive = true;
-        vfaderDragMode = 'pending';
-        track.classList.add('dragging');
-        try { track.setPointerCapture(e.pointerId); } catch (_) {}
+      document.querySelectorAll('[data-inline-bpm-target]').forEach((btn) => {
+        const target = btn.dataset.inlineBpmTarget;
+        const delta = Number(btn.dataset.inlineBpmDelta) || 0;
+        let holdTimer = null;
+        let repeatTimer = null;
+        let handledByPointer = false;
 
-        clearTimeout(holdTimer);
-        holdTimer = setTimeout(() => {
-          if (!pointerActive || vfaderDragMode !== 'pending') return;
-          vfaderDragMode = 'next';
-          if (navigator.vibrate) { try { navigator.vibrate(14); } catch (_) {} }
-          const picked = bpmFromClientY(lastY);
-          applyBpmValue(picked);
-        }, 360);
+        const stopRepeat = () => {
+          clearTimeout(holdTimer); holdTimer = null;
+          clearInterval(repeatTimer); repeatTimer = null;
+        };
+
+        btn.addEventListener('pointerdown', (e) => {
+          if (state.stageLocked) return;
+          if (e.button !== undefined && e.button !== 0) return;
+          e.stopPropagation();
+          e.preventDefault();
+          handledByPointer = true;
+          applyInlineStep(target, delta);
+          stopRepeat();
+          holdTimer = setTimeout(() => {
+            repeatTimer = setInterval(() => applyInlineStep(target, delta), 90);
+          }, 360);
+        });
+
+        btn.addEventListener('pointerup', stopRepeat);
+        btn.addEventListener('pointercancel', stopRepeat);
+        btn.addEventListener('pointerleave', stopRepeat);
+
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (handledByPointer) {
+            handledByPointer = false;
+            return;
+          }
+          applyInlineStep(target, delta);
+        });
       });
 
-      track.addEventListener('pointermove', (e) => {
-        if (!pointerActive) return;
-        lastY = e.clientY;
-        if (vfaderDragMode === 'pending') {
-          if (Math.abs(e.clientY - startY) < 8) return;
-          // Moved immediately before hold threshold -> instant live BPM mode
-          clearTimeout(holdTimer); holdTimer = null;
-          vfaderDragMode = 'now';
-        }
-        applyBpmValue(bpmFromClientY(e.clientY));
-      });
-
-      const endDrag = () => {
-        if (!pointerActive) return;
-        clearTimeout(holdTimer); holdTimer = null;
-        if (vfaderDragMode === 'pending') {
-          // Quick single tap on track -> jump live BPM immediately
-          vfaderDragMode = 'now';
-          applyBpmValue(bpmFromClientY(lastY));
-        }
-        pointerActive = false;
-        vfaderDragMode = null;
-        track.classList.remove('dragging');
-        syncVerticalBpmFaderUI();
-      };
-      track.addEventListener('pointerup', endDrag);
-      track.addEventListener('pointercancel', endDrag);
       syncVerticalBpmFaderUI();
     })();
 
@@ -14400,18 +14397,26 @@ OFF</button>
       toggleBpmKeypad(null, 'now');
       toggleBpmKeypadBtn.setAttribute('aria-expanded', String(bpmKeypadBox.classList.contains('open')));
     });
-    const bpmNowCardEl = document.getElementById('bpmNowCard');
-    const bpmNextCardEl = document.getElementById('bpmNextCard');
-    if (bpmNowCardEl) {
-      bpmNowCardEl.addEventListener('click', () => {
+    const bpmNowTapEl = document.getElementById('bpmNowTapArea');
+    const bpmNextTapEl = document.getElementById('bpmNextTapArea');
+    if (bpmNowTapEl) {
+      const openNowKeypad = () => {
         const shouldOpen = !(bpmKeypadBox.classList.contains('open') && bpmKeypadTarget === 'now');
         toggleBpmKeypad(shouldOpen, 'now');
+      };
+      bpmNowTapEl.addEventListener('click', openNowKeypad);
+      bpmNowTapEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNowKeypad(); }
       });
     }
-    if (bpmNextCardEl) {
-      bpmNextCardEl.addEventListener('click', () => {
+    if (bpmNextTapEl) {
+      const openNextKeypad = () => {
         const shouldOpen = !(bpmKeypadBox.classList.contains('open') && bpmKeypadTarget === 'next');
         toggleBpmKeypad(shouldOpen, 'next');
+      };
+      bpmNextTapEl.addEventListener('click', openNextKeypad);
+      bpmNextTapEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNextKeypad(); }
       });
     }
 
@@ -16319,11 +16324,6 @@ OFF</button>
           try { sel.removeAllRanges(); } catch (_) {}
         }
       });
-      // Prevent Safari native long-press text loupe on vertical BPM fader
-      const vfTrack = document.getElementById('bpmVerticalFader');
-      if (vfTrack) vfTrack.addEventListener('touchstart', (e) => { e.preventDefault(); }, { passive: false });
-      const vfCol = document.getElementById('bpmVfaderCol');
-      if (vfCol) vfCol.addEventListener('touchstart', (e) => { e.preventDefault(); }, { passive: false });
     })();
   </script>
 </body>
