@@ -1,4 +1,4 @@
-const APP_VERSION = '2.17.25';
+const APP_VERSION = '2.17.26';
 const CACHE_NAME = `soulciety-stage-console-v${APP_VERSION}`;
 const SHELL_ASSETS = [
   './',
