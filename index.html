@@ -2780,10 +2780,50 @@
       outline-offset: -3px;
       animation: swapPulse 0.9s ease-in-out infinite;
     }
-    #view-percussion[data-perc-bank="A"] .perc-preset-grid button:not([data-perc-bank="A"]),
-    #view-percussion[data-perc-bank="B"] .perc-preset-grid button:not([data-perc-bank="B"]),
-    #view-percussion[data-perc-bank="C"] .perc-preset-grid button:not([data-perc-bank="C"]),
-    #view-percussion[data-perc-bank="D"] .perc-preset-grid button:not([data-perc-bank="D"]) {
+    .perc-bank-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .perc-bank-section {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .perc-bank-tag {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 2px 5px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      user-select: none;
+    }
+    .perc-bank-tag.factory {
+      color: #34c7b6;
+      background: rgba(25, 158, 142, 0.14);
+      border: 1px solid rgba(52, 199, 182, 0.35);
+    }
+    .perc-bank-tag.user {
+      color: #f0a13a;
+      background: rgba(217, 130, 24, 0.14);
+      border: 1px solid rgba(240, 161, 58, 0.35);
+    }
+    .perc-bank-group-user .mpc-bank-btn.active {
+      background: rgba(217, 130, 24, 0.24);
+      border-color: #f0a13a;
+      color: #fbbf24;
+    }
+    #view-percussion[data-perc-bank="F1"] .perc-preset-grid button:not([data-perc-bank="F1"]),
+    #view-percussion[data-perc-bank="F2"] .perc-preset-grid button:not([data-perc-bank="F2"]),
+    #view-percussion[data-perc-bank="F3"] .perc-preset-grid button:not([data-perc-bank="F3"]),
+    #view-percussion[data-perc-bank="F4"] .perc-preset-grid button:not([data-perc-bank="F4"]),
+    #view-percussion[data-perc-bank="U1"] .perc-preset-grid button:not([data-perc-bank="U1"]),
+    #view-percussion[data-perc-bank="U2"] .perc-preset-grid button:not([data-perc-bank="U2"]),
+    #view-percussion[data-perc-bank="U3"] .perc-preset-grid button:not([data-perc-bank="U3"]),
+    #view-percussion[data-perc-bank="U4"] .perc-preset-grid button:not([data-perc-bank="U4"]) {
       display: none !important;
     }
     #view-percussion .perc-preset-grid button[data-preset] {
@@ -3858,7 +3898,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;"><span>SOULCIETY</span> STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.17.23</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v2.17.24</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -4220,72 +4260,130 @@ OFF</button>
         </div>
       </div>
 
-      <!-- ===== Right Tab 2: PERCUSSION RHYTHM (Clean 1-Screen Pad Bank; Hold Pad to Edit Full-Screen) ===== -->
-      <div id="view-percussion" class="subview" data-perc-bank="A">
+      <!-- ===== Right Tab 2: PERCUSSION RHYTHM (4 Factory Banks F1–F4 + 4 User Banks U1–U4) ===== -->
+      <div id="view-percussion" class="subview" data-perc-bank="F1">
         <div class="section">
           <div class="section-head" style="gap:6px;flex-wrap:wrap;">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span class="section-label">PERCUSSION PADS</span>
-              <div class="mpc-bank-group" role="tablist" aria-label="Percussion Rhythm Bank">
-                <button type="button" role="tab" aria-selected="true" id="percBankABtn" class="mpc-bank-btn active">A</button>
-                <button type="button" role="tab" aria-selected="false" id="percBankBBtn" class="mpc-bank-btn">B</button>
-                <button type="button" role="tab" aria-selected="false" id="percBankCBtn" class="mpc-bank-btn">C</button>
-                <button type="button" role="tab" aria-selected="false" id="percBankDBtn" class="mpc-bank-btn">D</button>
+            <div class="perc-bank-wrap" role="tablist" aria-label="Percussion Rhythm Banks">
+              <div class="perc-bank-section">
+                <span class="perc-bank-tag factory" title="จังหวะมาตรฐานจากโรงงาน (48 แบบ)">FACTORY</span>
+                <div class="mpc-bank-group perc-bank-group-factory">
+                  <button type="button" role="tab" aria-selected="true" id="percBankF1Btn" class="mpc-bank-btn active" title="Factory Bank 1: Pop / Rock / Funk / Acoustic">F1</button>
+                  <button type="button" role="tab" aria-selected="false" id="percBankF2Btn" class="mpc-bank-btn" title="Factory Bank 2: Latin / Ballroom / Caribbean">F2</button>
+                  <button type="button" role="tab" aria-selected="false" id="percBankF3Btn" class="mpc-bank-btn" title="Factory Bank 3: Thai / Luk Thung / Isan">F3</button>
+                  <button type="button" role="tab" aria-selected="false" id="percBankF4Btn" class="mpc-bank-btn" title="Factory Bank 4: Dance / Groove / Utility">F4</button>
+                </div>
+              </div>
+              <div class="perc-bank-section">
+                <span class="perc-bank-tag user" title="จังหวะของผู้ใช้งาน (48 ช่อง)">USER</span>
+                <div class="mpc-bank-group perc-bank-group-user">
+                  <button type="button" role="tab" aria-selected="false" id="percBankU1Btn" class="mpc-bank-btn" title="User Bank 1">U1</button>
+                  <button type="button" role="tab" aria-selected="false" id="percBankU2Btn" class="mpc-bank-btn" title="User Bank 2">U2</button>
+                  <button type="button" role="tab" aria-selected="false" id="percBankU3Btn" class="mpc-bank-btn" title="User Bank 3">U3</button>
+                  <button type="button" role="tab" aria-selected="false" id="percBankU4Btn" class="mpc-bank-btn" title="User Bank 4">U4</button>
+                </div>
               </div>
             </div>
-            <button type="button" id="percSwapBtn" class="btn-sm guard" aria-pressed="false">↔ SWAP PAD</button>
-            <span class="dim-txt" style="font-size:0.68rem;">แตะ=เล่น/หยุด (ลงจังหวะ 1) · กดค้าง=แก้ไข</span>
+            <button type="button" id="percSwapBtn" class="btn-sm guard" aria-pressed="false" style="margin-left:auto;">↔ SWAP PAD</button>
           </div>
 
           <div class="perc-preset-grid" aria-label="Percussion Rhythm Presets">
-            <button class="btn-sm btn-on guard" data-perc-bank="A" data-preset="samcha" data-pad-color="teal">Cha Cha Cha</button>
-            <button class="btn-sm guard" data-perc-bank="A" data-preset="beguine" data-pad-color="cyan">BEGUINE</button>
-            <button class="btn-sm guard" data-perc-bank="A" data-preset="isan" data-pad-color="amber">ISAN</button>
-            <button class="btn-sm guard" data-perc-bank="A" data-preset="nathap_lang" data-pad-color="orange">NA THAP LANG</button>
-            <button class="btn-sm guard" data-perc-bank="A" data-preset="klong_yao_rhythm" data-pad-color="crimson">KLONG YAO</button>
-            <button class="btn-sm guard" data-perc-bank="A" data-preset="talung" data-pad-color="emerald">TALUNG</button>
-            <button class="btn-sm guard" data-perc-bank="A" data-preset="bossa" data-pad-color="purple">BOSSA NOVA</button>
-            <button class="btn-sm guard" data-perc-bank="A" data-preset="samba" data-pad-color="amber">SAMBA</button>
-            <button class="btn-sm guard" data-perc-bank="A" data-preset="reggae" data-pad-color="emerald">REGGAE</button>
-            <button class="btn-sm guard" data-perc-bank="A" data-preset="perc_a10" data-pad-color="steel">USER A10</button>
-            <button class="btn-sm guard" data-perc-bank="A" data-preset="perc_a11" data-pad-color="steel">USER A11</button>
-            <button class="btn-sm guard" data-perc-bank="A" data-preset="perc_a12" data-pad-color="steel">USER A12</button>
-            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b01" data-pad-color="steel">USER B01</button>
-            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b02" data-pad-color="steel">USER B02</button>
-            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b03" data-pad-color="steel">USER B03</button>
-            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b04" data-pad-color="steel">USER B04</button>
-            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b05" data-pad-color="steel">USER B05</button>
-            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b06" data-pad-color="steel">USER B06</button>
-            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b07" data-pad-color="steel">USER B07</button>
-            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b08" data-pad-color="steel">USER B08</button>
-            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b09" data-pad-color="steel">USER B09</button>
-            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b10" data-pad-color="steel">USER B10</button>
-            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b11" data-pad-color="steel">USER B11</button>
-            <button class="btn-sm guard" data-perc-bank="B" data-preset="perc_b12" data-pad-color="steel">USER B12</button>
-            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c01" data-pad-color="steel">USER C01</button>
-            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c02" data-pad-color="steel">USER C02</button>
-            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c03" data-pad-color="steel">USER C03</button>
-            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c04" data-pad-color="steel">USER C04</button>
-            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c05" data-pad-color="steel">USER C05</button>
-            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c06" data-pad-color="steel">USER C06</button>
-            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c07" data-pad-color="steel">USER C07</button>
-            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c08" data-pad-color="steel">USER C08</button>
-            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c09" data-pad-color="steel">USER C09</button>
-            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c10" data-pad-color="steel">USER C10</button>
-            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c11" data-pad-color="steel">USER C11</button>
-            <button class="btn-sm guard" data-perc-bank="C" data-preset="perc_c12" data-pad-color="steel">USER C12</button>
-            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d01" data-pad-color="steel">USER D01</button>
-            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d02" data-pad-color="steel">USER D02</button>
-            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d03" data-pad-color="steel">USER D03</button>
-            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d04" data-pad-color="steel">USER D04</button>
-            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d05" data-pad-color="steel">USER D05</button>
-            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d06" data-pad-color="steel">USER D06</button>
-            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d07" data-pad-color="steel">USER D07</button>
-            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d08" data-pad-color="steel">USER D08</button>
-            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d09" data-pad-color="steel">USER D09</button>
-            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d10" data-pad-color="steel">USER D10</button>
-            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d11" data-pad-color="steel">USER D11</button>
-            <button class="btn-sm guard" data-perc-bank="D" data-preset="perc_d12" data-pad-color="steel">USER D12</button>
+            <button class="btn-sm btn-on guard" data-perc-bank="F1" data-preset="fac_f1_01" data-pad-color="teal">POP 8-BEAT</button>
+            <button class="btn-sm guard" data-perc-bank="F1" data-preset="fac_f1_02" data-pad-color="teal">POP 16-BEAT</button>
+            <button class="btn-sm guard" data-perc-bank="F1" data-preset="fac_f1_03" data-pad-color="cyan">SLOW BALLAD</button>
+            <button class="btn-sm guard" data-perc-bank="F1" data-preset="fac_f1_04" data-pad-color="cyan">ACOUSTIC</button>
+            <button class="btn-sm guard" data-perc-bank="F1" data-preset="fac_f1_05" data-pad-color="amber">FUNK GROOVE</button>
+            <button class="btn-sm guard" data-perc-bank="F1" data-preset="fac_f1_06" data-pad-color="amber">DISCO 4-BEAT</button>
+            <button class="btn-sm guard" data-perc-bank="F1" data-preset="fac_f1_07" data-pad-color="orange">ROCK COWBELL</button>
+            <button class="btn-sm guard" data-perc-bank="F1" data-preset="fac_f1_08" data-pad-color="purple">SOUL / R&B</button>
+            <button class="btn-sm guard" data-perc-bank="F1" data-preset="fac_f1_09" data-pad-color="purple">MOTOWN</button>
+            <button class="btn-sm guard" data-perc-bank="F1" data-preset="fac_f1_10" data-pad-color="emerald">COUNTRY</button>
+            <button class="btn-sm guard" data-perc-bank="F1" data-preset="fac_f1_11" data-pad-color="orange">SHUFFLE BLUES</button>
+            <button class="btn-sm guard" data-perc-bank="F1" data-preset="fac_f1_12" data-pad-color="steel">JAZZ SWING</button>
+            <button class="btn-sm guard" data-perc-bank="F2" data-preset="fac_f2_01" data-pad-color="teal">CHA CHA CHA</button>
+            <button class="btn-sm guard" data-perc-bank="F2" data-preset="fac_f2_02" data-pad-color="cyan">BEGUINE</button>
+            <button class="btn-sm guard" data-perc-bank="F2" data-preset="fac_f2_03" data-pad-color="cyan">RUMBA</button>
+            <button class="btn-sm guard" data-perc-bank="F2" data-preset="fac_f2_04" data-pad-color="purple">BOLERO</button>
+            <button class="btn-sm guard" data-perc-bank="F2" data-preset="fac_f2_05" data-pad-color="purple">BOSSA NOVA</button>
+            <button class="btn-sm guard" data-perc-bank="F2" data-preset="fac_f2_06" data-pad-color="amber">SAMBA</button>
+            <button class="btn-sm guard" data-perc-bank="F2" data-preset="fac_f2_07" data-pad-color="crimson">SALSA TUMBAO</button>
+            <button class="btn-sm guard" data-perc-bank="F2" data-preset="fac_f2_08" data-pad-color="crimson">MAMBO</button>
+            <button class="btn-sm guard" data-perc-bank="F2" data-preset="fac_f2_09" data-pad-color="orange">MERENGUE</button>
+            <button class="btn-sm guard" data-perc-bank="F2" data-preset="fac_f2_10" data-pad-color="amber">CUMBIA</button>
+            <button class="btn-sm guard" data-perc-bank="F2" data-preset="fac_f2_11" data-pad-color="emerald">REGGAE 1-DROP</button>
+            <button class="btn-sm guard" data-perc-bank="F2" data-preset="fac_f2_12" data-pad-color="emerald">REGGAETON</button>
+            <button class="btn-sm guard" data-perc-bank="F3" data-preset="fac_f3_01" data-pad-color="amber">สามช่า (SAM CHA)</button>
+            <button class="btn-sm guard" data-perc-bank="F3" data-preset="fac_f3_02" data-pad-color="teal">รำวง (RAMWONG)</button>
+            <button class="btn-sm guard" data-perc-bank="F3" data-preset="fac_f3_03" data-pad-color="emerald">ลูกทุ่ง (LUK THUNG)</button>
+            <button class="btn-sm guard" data-perc-bank="F3" data-preset="fac_f3_04" data-pad-color="amber">อีสาน / หมอลำ</button>
+            <button class="btn-sm guard" data-perc-bank="F3" data-preset="fac_f3_05" data-pad-color="crimson">ลำซิ่ง (LAM SING)</button>
+            <button class="btn-sm guard" data-perc-bank="F3" data-preset="fac_f3_06" data-pad-color="orange">กันตรึม (KANTRUM)</button>
+            <button class="btn-sm guard" data-perc-bank="F3" data-preset="fac_f3_07" data-pad-color="emerald">ตะลุง (TALUNG)</button>
+            <button class="btn-sm guard" data-perc-bank="F3" data-preset="fac_f3_08" data-pad-color="crimson">กลองยาว (KLONG YAO)</button>
+            <button class="btn-sm guard" data-perc-bank="F3" data-preset="fac_f3_09" data-pad-color="orange">หน้าทับ (NA THAP)</button>
+            <button class="btn-sm guard" data-perc-bank="F3" data-preset="fac_f3_10" data-pad-color="cyan">ชาโดว์ (SHADOW)</button>
+            <button class="btn-sm guard" data-perc-bank="F3" data-preset="fac_f3_11" data-pad-color="purple">ลูกกรุง (LUK KRUNG)</button>
+            <button class="btn-sm guard" data-perc-bank="F3" data-preset="fac_f3_12" data-pad-color="teal">เพื่อชีวิต</button>
+            <button class="btn-sm guard" data-perc-bank="F4" data-preset="fac_f4_01" data-pad-color="cyan">HOUSE / EDM</button>
+            <button class="btn-sm guard" data-perc-bank="F4" data-preset="fac_f4_02" data-pad-color="amber">AFROBEAT</button>
+            <button class="btn-sm guard" data-perc-bank="F4" data-preset="fac_f4_03" data-pad-color="purple">HIP-HOP</button>
+            <button class="btn-sm guard" data-perc-bank="F4" data-preset="fac_f4_04" data-pad-color="purple">TRAP / R&B TOP</button>
+            <button class="btn-sm guard" data-perc-bank="F4" data-preset="fac_f4_05" data-pad-color="crimson">TRIBAL PERC</button>
+            <button class="btn-sm guard" data-perc-bank="F4" data-preset="fac_f4_06" data-pad-color="teal">3-2 CLAVE BELL</button>
+            <button class="btn-sm guard" data-perc-bank="F4" data-preset="fac_f4_07" data-pad-color="teal">2-3 CLAVE BELL</button>
+            <button class="btn-sm guard" data-perc-bank="F4" data-preset="fac_f4_08" data-pad-color="orange">COWBELL 4-BEAT</button>
+            <button class="btn-sm guard" data-perc-bank="F4" data-preset="fac_f4_09" data-pad-color="orange">COWBELL 8-BEAT</button>
+            <button class="btn-sm guard" data-perc-bank="F4" data-preset="fac_f4_10" data-pad-color="emerald">CONGA TUMBAO</button>
+            <button class="btn-sm guard" data-perc-bank="F4" data-preset="fac_f4_11" data-pad-color="amber">BONGO ROLL</button>
+            <button class="btn-sm guard" data-perc-bank="F4" data-preset="fac_f4_12" data-pad-color="crimson">CONGA SOLO</button>
+            <button class="btn-sm guard" data-perc-bank="U1" data-preset="samcha" data-pad-color="teal">Cha Cha Cha</button>
+            <button class="btn-sm guard" data-perc-bank="U1" data-preset="beguine" data-pad-color="cyan">BEGUINE</button>
+            <button class="btn-sm guard" data-perc-bank="U1" data-preset="isan" data-pad-color="amber">ISAN</button>
+            <button class="btn-sm guard" data-perc-bank="U1" data-preset="nathap_lang" data-pad-color="orange">NA THAP LANG</button>
+            <button class="btn-sm guard" data-perc-bank="U1" data-preset="klong_yao_rhythm" data-pad-color="crimson">KLONG YAO</button>
+            <button class="btn-sm guard" data-perc-bank="U1" data-preset="talung" data-pad-color="emerald">TALUNG</button>
+            <button class="btn-sm guard" data-perc-bank="U1" data-preset="bossa" data-pad-color="purple">BOSSA NOVA</button>
+            <button class="btn-sm guard" data-perc-bank="U1" data-preset="samba" data-pad-color="amber">SAMBA</button>
+            <button class="btn-sm guard" data-perc-bank="U1" data-preset="reggae" data-pad-color="emerald">REGGAE</button>
+            <button class="btn-sm guard" data-perc-bank="U1" data-preset="perc_a10" data-pad-color="steel">USER U1-10</button>
+            <button class="btn-sm guard" data-perc-bank="U1" data-preset="perc_a11" data-pad-color="steel">USER U1-11</button>
+            <button class="btn-sm guard" data-perc-bank="U1" data-preset="perc_a12" data-pad-color="steel">USER U1-12</button>
+            <button class="btn-sm guard" data-perc-bank="U2" data-preset="perc_b01" data-pad-color="steel">USER U2-01</button>
+            <button class="btn-sm guard" data-perc-bank="U2" data-preset="perc_b02" data-pad-color="steel">USER U2-02</button>
+            <button class="btn-sm guard" data-perc-bank="U2" data-preset="perc_b03" data-pad-color="steel">USER U2-03</button>
+            <button class="btn-sm guard" data-perc-bank="U2" data-preset="perc_b04" data-pad-color="steel">USER U2-04</button>
+            <button class="btn-sm guard" data-perc-bank="U2" data-preset="perc_b05" data-pad-color="steel">USER U2-05</button>
+            <button class="btn-sm guard" data-perc-bank="U2" data-preset="perc_b06" data-pad-color="steel">USER U2-06</button>
+            <button class="btn-sm guard" data-perc-bank="U2" data-preset="perc_b07" data-pad-color="steel">USER U2-07</button>
+            <button class="btn-sm guard" data-perc-bank="U2" data-preset="perc_b08" data-pad-color="steel">USER U2-08</button>
+            <button class="btn-sm guard" data-perc-bank="U2" data-preset="perc_b09" data-pad-color="steel">USER U2-09</button>
+            <button class="btn-sm guard" data-perc-bank="U2" data-preset="perc_b10" data-pad-color="steel">USER U2-10</button>
+            <button class="btn-sm guard" data-perc-bank="U2" data-preset="perc_b11" data-pad-color="steel">USER U2-11</button>
+            <button class="btn-sm guard" data-perc-bank="U2" data-preset="perc_b12" data-pad-color="steel">USER U2-12</button>
+            <button class="btn-sm guard" data-perc-bank="U3" data-preset="perc_c01" data-pad-color="steel">USER U3-01</button>
+            <button class="btn-sm guard" data-perc-bank="U3" data-preset="perc_c02" data-pad-color="steel">USER U3-02</button>
+            <button class="btn-sm guard" data-perc-bank="U3" data-preset="perc_c03" data-pad-color="steel">USER U3-03</button>
+            <button class="btn-sm guard" data-perc-bank="U3" data-preset="perc_c04" data-pad-color="steel">USER U3-04</button>
+            <button class="btn-sm guard" data-perc-bank="U3" data-preset="perc_c05" data-pad-color="steel">USER U3-05</button>
+            <button class="btn-sm guard" data-perc-bank="U3" data-preset="perc_c06" data-pad-color="steel">USER U3-06</button>
+            <button class="btn-sm guard" data-perc-bank="U3" data-preset="perc_c07" data-pad-color="steel">USER U3-07</button>
+            <button class="btn-sm guard" data-perc-bank="U3" data-preset="perc_c08" data-pad-color="steel">USER U3-08</button>
+            <button class="btn-sm guard" data-perc-bank="U3" data-preset="perc_c09" data-pad-color="steel">USER U3-09</button>
+            <button class="btn-sm guard" data-perc-bank="U3" data-preset="perc_c10" data-pad-color="steel">USER U3-10</button>
+            <button class="btn-sm guard" data-perc-bank="U3" data-preset="perc_c11" data-pad-color="steel">USER U3-11</button>
+            <button class="btn-sm guard" data-perc-bank="U3" data-preset="perc_c12" data-pad-color="steel">USER U3-12</button>
+            <button class="btn-sm guard" data-perc-bank="U4" data-preset="perc_d01" data-pad-color="steel">USER U4-01</button>
+            <button class="btn-sm guard" data-perc-bank="U4" data-preset="perc_d02" data-pad-color="steel">USER U4-02</button>
+            <button class="btn-sm guard" data-perc-bank="U4" data-preset="perc_d03" data-pad-color="steel">USER U4-03</button>
+            <button class="btn-sm guard" data-perc-bank="U4" data-preset="perc_d04" data-pad-color="steel">USER U4-04</button>
+            <button class="btn-sm guard" data-perc-bank="U4" data-preset="perc_d05" data-pad-color="steel">USER U4-05</button>
+            <button class="btn-sm guard" data-perc-bank="U4" data-preset="perc_d06" data-pad-color="steel">USER U4-06</button>
+            <button class="btn-sm guard" data-perc-bank="U4" data-preset="perc_d07" data-pad-color="steel">USER U4-07</button>
+            <button class="btn-sm guard" data-perc-bank="U4" data-preset="perc_d08" data-pad-color="steel">USER U4-08</button>
+            <button class="btn-sm guard" data-perc-bank="U4" data-preset="perc_d09" data-pad-color="steel">USER U4-09</button>
+            <button class="btn-sm guard" data-perc-bank="U4" data-preset="perc_d10" data-pad-color="steel">USER U4-10</button>
+            <button class="btn-sm guard" data-perc-bank="U4" data-preset="perc_d11" data-pad-color="steel">USER U4-11</button>
+            <button class="btn-sm guard" data-perc-bank="U4" data-preset="perc_d12" data-pad-color="steel">USER U4-12</button>
           </div>
           <input id="layerSampleInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.aif,.aiff,.flac,.caf,.ogg,.opus,.mp4" style="display:none;" />
         </div>
@@ -5326,7 +5424,7 @@ OFF</button>
 
   <script>
     const APP_NAME = 'SoulCiety Stage Console';
-    const APP_VERSION = '2.17.23';
+    const APP_VERSION = '2.17.24';
 
     document.addEventListener('DOMContentLoaded', () => {
       const badge = document.getElementById('appVersionBadge');
@@ -5432,8 +5530,18 @@ OFF</button>
       name: APP_NAME,
       version: APP_VERSION,
       releaseDate: '2026-12-07',
-      summary: 'จิ้มค้างตัวเลขความเร็วแล้วเลื่อนขึ้น-ลงได้ พร้อมปุ่ม −/+ และจัดสัดส่วนคอนโซล 50/50',
+      summary: 'เพิ่ม Percussion เป็น 8 Bank (FACTORY F1–F4 48 จังหวะมาตรฐาน + USER U1–U4) พร้อมย้ายจังหวะเดิมอัตโนมัติ',
       changelog: [
+        {
+          version: '2.17.24',
+          date: '2026-12-07',
+          added: [
+            'เพิ่ม Percussion Bank เป็น 8 Bank แบ่งเป็นฝั่งซ้าย FACTORY (F1–F4) 48 จังหวะมาตรฐานครอบคลุมทุกแนวเพลง (Pop/Rock/Funk, Latin/Ballroom, ไทย/ลูกทุ่ง/อีสาน, Dance/Utility) และฝั่งขวา USER (U1–U4) 48 ช่องสำหรับผู้ใช้งาน',
+            'ย้ายจังหวะเดิมของผู้ใช้งาน (พร้อมชื่อ สี ความดัง และตำแหน่งแพดเดิม) ไปยังฝั่ง USER (U1–U4) โดยอัตโนมัติเมื่ออัปเดต',
+            'จัดเครื่องดนตรีไทย (ฉิ่ง ฉับ ฉาบ ฆ้อง) ให้อยู่เฉพาะในจังหวะไทย (Bank F3) เท่านั้น'
+          ],
+          fixed: []
+        },
         {
           version: '2.17.23',
           date: '2026-12-07',
@@ -6233,6 +6341,379 @@ OFF</button>
       ...Array.from({ length: 12 }, (_, i) => `perc_d${String(i + 1).padStart(2, '0')}`)
     ].forEach((k) => { groovePresets[k] = makeGroove({}); });
 
+
+    // ===== 48 STANDARD FACTORY PERCUSSION GROOVES (Banks F1–F4) =====
+    Object.assign(groovePresets, {
+      // --- BANK F1: POP / ROCK / FUNK / ACOUSTIC ---
+      // F1-01: Pop 8-Beat
+      fac_f1_01: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 2,0,0,0, 0,0,2,0],
+        conga_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,0,0, 0,0,2,0, 0,0,3,0],
+        bongo_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,1,0],
+        cowbell:    [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]
+      }),
+      // F1-02: Pop 16-Beat
+      fac_f1_02: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 0,0,2,0, 0,0,2,0],
+        conga_hi_m: [0,0,1,0, 3,0,0,1, 0,0,1,0, 3,0,0,1],
+        conga_hi:   [0,0,0,2, 0,0,0,0, 0,0,0,2, 0,0,2,0],
+        bongo_hi:   [2,1,2,1, 2,1,2,1, 2,1,2,1, 2,1,3,1],
+        bongo_lo:   [0,0,0,0, 0,0,2,0, 0,0,0,0, 0,0,2,0]
+      }),
+      // F1-03: Slow Ballad
+      fac_f1_03: makeGroove({
+        conga_lo:   [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,1,0],
+        conga_hi_m: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+        conga_hi:   [0,0,0,0, 0,0,1,0, 0,0,0,0, 0,0,2,0],
+        bongo_hi:   [1,0,0,0, 1,0,1,0, 1,0,0,0, 1,0,1,0],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,1]
+      }),
+      // F1-04: Acoustic Unplugged (Cajon-style Conga/Bongo)
+      fac_f1_04: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,0,2, 0,0,2,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,1,0, 0,0,2,0, 0,0,0,1, 0,0,2,0],
+        bongo_hi_m: [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]
+      }),
+      // F1-05: Funk Groove
+      fac_f1_05: makeGroove({
+        conga_lo:   [3,0,0,2, 0,0,0,0, 0,0,3,0, 0,0,0,2],
+        conga_hi_m: [0,0,2,0, 3,0,0,2, 0,0,0,2, 3,0,0,0],
+        conga_hi:   [0,0,0,0, 0,0,2,0, 0,2,0,0, 0,0,3,2],
+        bongo_hi:   [2,0,1,2, 0,1,2,0, 2,0,1,2, 0,1,2,0],
+        cowbell:    [2,0,0,0, 0,0,2,0, 0,0,0,2, 0,0,2,0]
+      }),
+      // F1-06: Disco 4-on-the-Floor
+      fac_f1_06: makeGroove({
+        conga_lo:   [3,0,0,0, 3,0,0,0, 3,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,2],
+        conga_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+        bongo_hi:   [1,0,2,0, 1,0,2,0, 1,0,2,0, 1,0,2,0],
+        cowbell:    [3,0,0,0, 2,0,0,0, 3,0,0,0, 2,0,2,0]
+      }),
+      // F1-07: Rock Cowbell
+      fac_f1_07: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,0,0, 3,0,2,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,0,0, 0,0,2,0, 0,0,0,0, 0,0,2,2],
+        cowbell:    [3,0,0,0, 3,0,0,0, 3,0,0,0, 3,0,2,0]
+      }),
+      // F1-08: Soul / R&B
+      fac_f1_08: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 0,0,2,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,1],
+        conga_hi:   [0,0,1,0, 0,0,0,1, 0,0,0,2, 0,0,2,0],
+        bongo_hi:   [1,0,0,1, 0,0,2,0, 1,0,0,1, 0,0,2,1],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,2,0]
+      }),
+      // F1-09: Motown Groove
+      fac_f1_09: makeGroove({
+        conga_lo:   [3,0,0,0, 2,0,0,0, 3,0,0,0, 2,0,2,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        bongo_hi:   [2,0,2,0, 2,0,2,0, 2,0,2,0, 2,0,2,0],
+        cowbell:    [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0]
+      }),
+      // F1-10: Country Train
+      fac_f1_10: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,0,0, 3,0,0,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        bongo_hi_m: [1,1,2,1, 3,1,2,1, 1,1,2,1, 3,1,2,1],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,2,0]
+      }),
+      // F1-11: Shuffle / Blues
+      fac_f1_11: makeGroove({
+        conga_lo:   [3,0,0,2, 0,0,0,0, 3,0,0,2, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,2, 0,0,0,0, 3,0,0,2],
+        bongo_hi:   [2,0,0,1, 2,0,0,1, 2,0,0,1, 2,0,0,1],
+        cowbell:    [2,0,0,0, 2,0,0,1, 2,0,0,0, 2,0,0,1]
+      }),
+      // F1-12: Jazz / Swing
+      fac_f1_12: makeGroove({
+        conga_lo:   [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+        bongo_hi:   [2,0,0,0, 2,0,0,2, 2,0,0,0, 2,0,0,2],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,1, 0,0,2,0]
+      }),
+
+      // --- BANK F2: LATIN / BALLROOM / CARIBBEAN ---
+      // F2-01: Cha Cha Cha
+      fac_f2_01: makeGroove({
+        conga_hi:   [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,2],
+        conga_hi_m: [2,0,0,0, 2,0,0,0, 2,0,0,0, 2,0,0,0],
+        conga_lo:   [0,0,0,0, 0,0,3,0, 0,0,0,0, 3,0,2,0],
+        bongo_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,3,0],
+        bongo_lo:   [0,0,0,0, 0,0,2,0, 0,0,0,0, 0,0,2,1],
+        cowbell:    [3,0,0,0, 2,0,1,0, 3,0,0,0, 2,0,2,0]
+      }),
+      // F2-02: Beguine
+      fac_f2_02: makeGroove({
+        conga_lo:   [3,0,0,2, 0,0,2,0, 0,0,2,0, 3,0,0,0],
+        conga_hi:   [0,0,0,0, 2,0,0,0, 0,0,0,0, 0,0,2,0],
+        conga_hi_m: [0,0,1,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        bongo_hi:   [2,0,0,2, 0,0,2,0, 0,0,2,0, 2,0,1,0],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,2,0],
+        cowbell:    [2,0,0,2, 0,0,2,0, 0,0,2,0, 2,0,0,0]
+      }),
+      // F2-03: Rumba
+      fac_f2_03: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 0,0,0,0, 2,0,2,0],
+        conga_hi:   [0,0,0,2, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        conga_hi_m: [0,0,1,0, 2,0,0,0, 0,0,1,0, 0,0,0,0],
+        bongo_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,1,0],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 2,0,0,0]
+      }),
+      // F2-04: Bolero
+      fac_f2_04: makeGroove({
+        conga_lo:   [2,0,0,0, 0,0,0,0, 0,0,2,0, 2,0,0,0],
+        conga_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 0,0,1,0],
+        bongo_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,2,1],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,2,0],
+        cowbell:    [1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,0,0]
+      }),
+      // F2-05: Bossa Nova
+      fac_f2_05: makeGroove({
+        conga_lo:   [3,0,0,1, 2,0,0,1, 3,0,0,1, 2,0,0,1],
+        conga_hi_m: [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0],
+        bongo_hi:   [2,0,0,2, 0,0,2,0, 0,0,2,0, 0,2,0,0],
+        bongo_lo:   [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+        cowbell:    [1,0,0,1, 0,0,1,0, 0,0,1,0, 0,1,0,0]
+      }),
+      // F2-06: Samba
+      fac_f2_06: makeGroove({
+        conga_lo:   [2,0,0,2, 3,0,0,2, 2,0,0,2, 3,0,0,2],
+        conga_hi:   [0,0,2,0, 0,1,2,0, 0,0,2,0, 0,1,3,0],
+        bongo_hi:   [2,1,1,2, 2,1,1,2, 2,1,1,2, 2,1,1,2],
+        bongo_lo:   [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,2,0],
+        cowbell:    [3,0,0,2, 0,0,2,0, 0,2,0,0, 2,0,2,0]
+      }),
+      // F2-07: Salsa Tumbao
+      fac_f2_07: makeGroove({
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [1,0,2,0, 0,0,2,0, 1,0,2,0, 0,0,3,2],
+        conga_lo:   [0,0,0,0, 0,0,3,0, 0,0,0,0, 0,0,3,0],
+        bongo_hi:   [2,0,1,0, 2,0,2,0, 2,0,1,0, 2,0,2,0],
+        cowbell:    [3,0,0,2, 2,0,2,0, 3,0,2,0, 2,0,2,0]
+      }),
+      // F2-08: Mambo
+      fac_f2_08: makeGroove({
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,3,2, 0,0,2,0, 0,0,3,2],
+        conga_lo:   [0,0,0,0, 0,0,3,0, 0,0,0,0, 0,0,3,0],
+        cowbell:    [3,0,2,0, 2,0,3,0, 2,0,2,0, 3,0,2,0]
+      }),
+      // F2-09: Merengue
+      fac_f2_09: makeGroove({
+        conga_lo:   [3,0,0,0, 2,0,2,0, 3,0,0,0, 2,0,2,0],
+        conga_hi:   [0,0,2,0, 0,0,3,0, 0,0,2,0, 0,0,3,2],
+        bongo_hi:   [2,0,2,0, 2,0,2,0, 2,0,2,0, 2,0,2,0],
+        cowbell:    [3,0,0,0, 3,0,0,0, 3,0,0,0, 3,0,0,0]
+      }),
+      // F2-10: Cumbia
+      fac_f2_10: makeGroove({
+        conga_lo:   [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,2, 0,0,0,0, 0,0,2,2, 0,0,0,0],
+        conga_hi_m: [2,0,0,0, 0,0,2,0, 2,0,0,0, 0,0,2,0],
+        bongo_hi_m: [2,0,1,2, 2,0,1,2, 2,0,1,2, 2,0,1,2],
+        cowbell:    [2,0,0,0, 0,0,2,0, 2,0,0,0, 0,0,2,0]
+      }),
+      // F2-11: Reggae One-Drop
+      fac_f2_11: makeGroove({
+        conga_lo:   [0,0,0,0, 0,0,0,0, 3,0,0,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+        bongo_hi:   [1,0,2,0, 1,0,2,0, 1,0,2,0, 1,0,2,0],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 2,0,0,1, 0,0,0,0],
+        cowbell:    [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0]
+      }),
+      // F2-12: Reggaeton / Dembow
+      fac_f2_12: makeGroove({
+        conga_lo:   [3,0,0,0, 3,0,0,0, 3,0,0,0, 3,0,0,0],
+        conga_hi_m: [0,0,0,3, 0,0,3,0, 0,0,0,3, 0,0,3,0],
+        bongo_hi:   [0,0,0,2, 0,0,2,0, 0,0,0,2, 0,0,2,1],
+        cowbell:    [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0]
+      }),
+
+      // --- BANK F3: THAI / LUK THUNG / ISAN ---
+      // F3-01: Sam Cha (สามช่า)
+      fac_f3_01: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,3,0, 0,0,2,0, 3,0,2,0],
+        conga_hi:   [0,0,2,0, 2,0,0,0, 0,0,0,2, 0,0,3,2],
+        conga_hi_m: [0,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,0],
+        cowbell:    [3,0,0,0, 0,0,2,0, 3,0,0,0, 2,0,2,0]
+      }),
+      // F3-02: Ramwong (รำวง)
+      fac_f3_02: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 3,0,0,0, 0,0,3,0],
+        conga_hi:   [0,0,2,0, 0,0,0,0, 0,0,2,0, 2,0,0,0],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,2,0]
+      }),
+      // F3-03: Luk Thung (ลูกทุ่ง)
+      fac_f3_03: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 3,0,0,0, 0,0,2,0],
+        conga_hi:   [0,0,2,0, 2,0,0,0, 0,0,2,0, 2,0,3,0],
+        bongo_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,2,0],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        cowbell:    [2,0,0,0, 0,0,2,0, 2,0,0,0, 0,0,2,0]
+      }),
+      // F3-04: Isan / Mor Lam
+      fac_f3_04: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,3,0, 3,0,0,0, 2,0,3,0],
+        conga_hi:   [0,0,2,0, 2,0,0,2, 0,0,2,0, 0,2,0,2],
+        bongo_hi:   [2,0,2,0, 0,2,2,0, 2,0,2,0, 2,0,3,1],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,0],
+        gong:       [3,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]
+      }),
+      // F3-05: Lam Sing (ลำซิ่ง / รถแห่)
+      fac_f3_05: makeGroove({
+        conga_lo:   [3,0,0,2, 3,0,2,0, 3,0,0,2, 3,0,3,0],
+        conga_hi:   [0,0,3,0, 0,2,0,2, 0,0,3,0, 0,2,3,2],
+        bongo_hi:   [2,1,2,1, 2,1,2,1, 2,1,2,1, 2,1,3,2],
+        chab:       [0,0,3,0, 0,0,3,0, 0,0,3,0, 0,0,3,0],
+        cowbell:    [3,0,0,0, 3,0,0,0, 3,0,0,0, 3,0,2,0]
+      }),
+      // F3-06: Kantrum (กันตรึม)
+      fac_f3_06: makeGroove({
+        conga_lo:   [3,0,0,2, 0,0,3,0, 3,0,0,2, 0,0,3,0],
+        conga_hi_m: [0,0,3,0, 2,0,0,0, 0,0,3,0, 2,0,0,0],
+        conga_hi:   [0,0,0,0, 0,2,0,2, 0,0,0,0, 0,2,3,2],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,3,0, 0,0,2,0, 0,0,3,0, 0,0,3,0]
+      }),
+      // F3-07: Talung (ตะลุง)
+      fac_f3_07: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 3,0,0,2, 0,0,3,0],
+        conga_hi:   [0,0,2,0, 0,2,0,2, 0,0,2,0, 0,2,0,0],
+        bongo_hi:   [2,0,0,2, 0,0,2,0, 2,0,0,2, 0,2,0,1],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 0,0,3,0, 0,0,0,0, 0,0,3,0],
+        chab:       [0,0,2,0, 2,0,0,0, 0,0,2,0, 2,0,0,0],
+        gong:       [3,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]
+      }),
+      // F3-08: Klong Yao (กลองยาว)
+      fac_f3_08: makeGroove({
+        conga_lo:   [3,0,0,2, 3,0,0,0, 3,0,0,2, 3,0,2,0],
+        conga_hi:   [0,0,2,0, 0,0,3,0, 0,0,2,0, 0,2,3,1],
+        bongo_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,0],
+        gong:       [3,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0]
+      }),
+      // F3-09: Na Thap Lang (หน้าทับ)
+      fac_f3_09: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 3,0,0,0, 0,0,3,0],
+        conga_hi:   [0,0,2,0, 2,0,0,0, 0,0,2,0, 2,0,0,0],
+        conga_lo_m: [0,0,0,2, 0,0,0,0, 0,0,0,2, 0,0,0,0],
+        ching:      [0,0,0,0, 2,0,0,0, 0,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 0,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,0,0, 0,0,0,0, 0,0,2,0, 0,0,2,0],
+        gong:       [0,0,0,0, 0,0,0,0, 0,0,0,0, 3,0,0,0]
+      }),
+      // F3-10: Shadow (ชาโดว์ 60s)
+      fac_f3_10: makeGroove({
+        conga_lo:   [3,0,0,2, 0,0,2,0, 3,0,0,2, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        bongo_hi:   [2,0,2,0, 2,0,2,0, 2,0,2,0, 2,0,3,1],
+        cowbell:    [2,0,0,0, 0,0,2,0, 2,0,0,0, 0,0,0,0]
+      }),
+      // F3-11: Luk Krung (ลูกกรุง)
+      fac_f3_11: makeGroove({
+        conga_lo:   [2,0,0,0, 0,0,2,0, 2,0,0,0, 0,0,1,0],
+        conga_hi:   [0,0,1,0, 2,0,0,0, 0,0,1,0, 2,0,0,0],
+        bongo_hi:   [2,0,0,1, 0,0,2,0, 2,0,0,1, 0,0,2,0],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 2,0,0,0]
+      }),
+      // F3-12: Phuea Chiwit (เพื่อชีวิต)
+      fac_f3_12: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,3,0, 3,0,0,0, 0,0,2,0],
+        conga_hi:   [0,0,2,0, 3,0,0,0, 0,0,2,0, 3,0,2,2],
+        bongo_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,2,0],
+        cowbell:    [3,0,0,0, 2,0,0,0, 3,0,0,0, 2,0,2,0]
+      }),
+
+      // --- BANK F4: DANCE / GROOVE / UTILITY / LIVE FILLS ---
+      // F4-01: House / EDM Top-Loop
+      fac_f4_01: makeGroove({
+        conga_lo:   [0,0,0,2, 0,0,2,0, 0,0,0,2, 0,0,3,0],
+        conga_hi:   [0,0,2,0, 0,0,0,2, 0,0,2,0, 0,2,0,2],
+        bongo_hi:   [1,0,2,1, 0,1,2,0, 1,0,2,1, 0,1,3,1],
+        cowbell:    [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,2,0]
+      }),
+      // F4-02: Afrobeat
+      fac_f4_02: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 0,0,2,0, 0,0,3,0],
+        conga_hi_m: [0,0,2,0, 2,0,0,0, 0,0,0,2, 2,0,0,0],
+        bongo_hi:   [2,0,0,2, 0,2,0,0, 2,0,0,2, 0,2,0,2],
+        cowbell:    [3,0,0,2, 0,0,2,0, 0,2,0,0, 2,0,2,0]
+      }),
+      // F4-03: Hip-Hop Pocket
+      fac_f4_03: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,0,2, 0,0,3,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        bongo_hi_m: [1,0,2,0, 1,0,2,0, 1,0,2,0, 1,0,2,1],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,2,0]
+      }),
+      // F4-04: Trap / Modern R&B Top
+      fac_f4_04: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,0,0, 0,0,2,0, 0,0,0,0],
+        bongo_hi:   [0,0,2,0, 0,1,0,2, 0,0,2,0, 0,1,2,1],
+        bongo_lo:   [0,0,0,0, 0,0,2,0, 0,0,0,0, 0,0,0,2],
+        cowbell:    [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,1]
+      }),
+      // F4-05: Tribal Stage Percussion
+      fac_f4_05: makeGroove({
+        conga_lo:   [3,0,2,0, 3,0,0,2, 3,0,2,0, 3,0,2,2],
+        conga_hi:   [0,2,0,2, 0,2,3,0, 0,2,0,2, 0,2,3,2],
+        bongo_hi:   [2,0,2,1, 2,0,2,1, 2,0,2,1, 2,1,3,2],
+        bongo_lo:   [0,0,0,2, 0,0,2,0, 0,0,0,2, 0,0,2,0]
+      }),
+      // F4-06: 3-2 Son Clave Bell
+      fac_f4_06: makeGroove({
+        cowbell:    [3,0,0,3, 0,0,3,0, 0,0,3,0, 3,0,0,0],
+        bongo_hi_m: [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]
+      }),
+      // F4-07: 2-3 Son Clave Bell
+      fac_f4_07: makeGroove({
+        cowbell:    [0,0,3,0, 3,0,0,0, 3,0,0,3, 0,0,3,0],
+        bongo_hi_m: [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]
+      }),
+      // F4-08: Cowbell 4-Beat
+      fac_f4_08: makeGroove({
+        cowbell:    [3,0,0,0, 2,0,0,0, 3,0,0,0, 2,0,0,0]
+      }),
+      // F4-09: Cowbell 8-Beat
+      fac_f4_09: makeGroove({
+        cowbell:    [3,0,1,0, 2,0,1,0, 3,0,1,0, 2,0,1,0]
+      }),
+      // F4-10: Standard Conga Tumbao (Universal Stage Groove)
+      fac_f4_10: makeGroove({
+        conga_hi_m: [1,0,0,0, 3,0,0,0, 1,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,2],
+        conga_lo:   [0,0,0,0, 0,0,3,0, 0,0,0,0, 0,0,3,0]
+      }),
+      // F4-11: Bongo Roll
+      fac_f4_11: makeGroove({
+        bongo_hi:   [3,1,2,1, 3,1,2,1, 3,1,2,1, 3,2,3,2],
+        bongo_lo:   [0,0,0,2, 0,0,2,0, 0,0,0,2, 0,0,3,2],
+        conga_lo:   [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0]
+      }),
+      // F4-12: Conga Solo
+      fac_f4_12: makeGroove({
+        conga_lo:   [3,0,0,2, 0,0,3,0, 0,2,0,0, 3,0,2,0],
+        conga_hi:   [0,2,3,0, 0,2,0,3, 2,0,3,2, 0,2,3,3],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 0,0,0,0]
+      })
+    });
+
     const factoryGroovePresets = JSON.parse(JSON.stringify(groovePresets));
 
     const state = {
@@ -6250,7 +6731,7 @@ OFF</button>
       percSwingBase: '16',
       percBars: 1,
       editingSeqBar: 0,
-      activePresetKey: 'samcha',
+      activePresetKey: 'fac_f1_01',
       bpm: 120,
       baseAnchorBpm: 120,
       expressionMode: 'none',
@@ -6359,7 +6840,7 @@ OFF</button>
       sfxRoute: 'L',
       sfxEditMode: false,
       sfxBank: 'A',
-      percBank: 'A',
+      percBank: 'F1',
       sfxSelectedPad: 0,
       sfxFullLevel: true,
       limiterThreshL: -3.0,
@@ -12493,20 +12974,28 @@ OFF</button>
       });
     });
 
+    const PERC_ALL_BANKS = ['F1', 'F2', 'F3', 'F4', 'U1', 'U2', 'U3', 'U4'];
+    const LEGACY_PERC_BANK_MAP = { A: 'U1', B: 'U2', C: 'U3', D: 'U4' };
+
+    function normalizePercBankKey(bankKey) {
+      if (LEGACY_PERC_BANK_MAP[bankKey]) return LEGACY_PERC_BANK_MAP[bankKey];
+      return PERC_ALL_BANKS.includes(bankKey) ? bankKey : 'F1';
+    }
+
     function setPercBank(bankKey) {
-      if (!['A', 'B', 'C', 'D'].includes(bankKey)) bankKey = 'A';
-      state.percBank = bankKey;
+      const resolved = normalizePercBankKey(bankKey);
+      state.percBank = resolved;
       const vp = document.getElementById('view-percussion');
-      if (vp) vp.dataset.percBank = bankKey;
-      ['A', 'B', 'C', 'D'].forEach((b) => {
+      if (vp) vp.dataset.percBank = resolved;
+      PERC_ALL_BANKS.forEach((b) => {
         const elBtn = document.getElementById(`percBank${b}Btn`);
         if (elBtn) {
-          elBtn.classList.toggle('active', b === bankKey);
-          elBtn.setAttribute('aria-selected', String(b === bankKey));
+          elBtn.classList.toggle('active', b === resolved);
+          elBtn.setAttribute('aria-selected', String(b === resolved));
         }
       });
     }
-    ['A', 'B', 'C', 'D'].forEach((bankKey) => {
+    PERC_ALL_BANKS.forEach((bankKey) => {
       const btn = document.getElementById(`percBank${bankKey}Btn`);
       if (btn) btn.addEventListener('click', () => { setPercBank(bankKey); persistConsolePreferences(); });
     });
@@ -12556,10 +13045,13 @@ OFF</button>
     function applyPercPadLayout(layout) {
       if (!Array.isArray(layout) || !layout.length) return;
       const btns = percPresetButtons();
+      // Legacy 4-bank (48-pad) layout -> automatically migrate to the 48 User slots (U1–U4) on the right
+      const isLegacy48 = layout.length <= 48 && layout.every((it) => !it || !it.preset || !String(it.preset).startsWith('fac_'));
+      const offset = isLegacy48 ? 48 : 0;
       layout.forEach((it, i) => {
-        const b = btns[i]; if (!b || !it || !it.preset) return;
+        const b = btns[offset + i]; if (!b || !it || !it.preset) return;
         b.dataset.preset = it.preset;
-        b.dataset.percBank = it.bank || 'A';
+        b.dataset.percBank = normalizePercBankKey(it.bank || (isLegacy48 ? 'A' : 'F1'));
         b.dataset.padColor = it.color || 'steel';
         b.dataset.defaultLabel = it.defaultLabel || it.label || b.textContent.trim();
         b.textContent = it.label || b.textContent;
@@ -14306,8 +14798,7 @@ OFF</button>
       }
 
       document.querySelectorAll('#view-percussion .perc-preset-grid button[data-preset]').forEach((btn) => {
-        const presetKey = btn.dataset.preset;
-        if (!presetKey || presetKey === 'clear') return;
+        if (!btn.dataset.preset || btn.dataset.preset === 'clear') return;
         let holdTimer = null;
         let startX = 0;
         let startY = 0;
@@ -14315,13 +14806,15 @@ OFF</button>
 
         btn.addEventListener('pointerdown', (e) => {
           if (state.stageLocked) return;
+          const liveKey = btn.dataset.preset;
+          if (!liveKey || liveKey === 'clear') return;
           didHold = false;
           startX = e.clientX;
           startY = e.clientY;
           clearTimeout(holdTimer);
           holdTimer = setTimeout(() => {
             didHold = true;
-            openPercEditorForPreset(presetKey, btn);
+            openPercEditorForPreset(liveKey, btn);
           }, 480);
         });
         btn.addEventListener('pointermove', (e) => {
@@ -14387,6 +14880,7 @@ OFF</button>
         });
       }
 
+      window.applyAllPercPadMetaUI = applyAllPercPadMetaUI;
       applyAllPercPadMetaUI();
     })();
     document.querySelectorAll('[data-bpm-delta]').forEach((b) => b.addEventListener('click', () => requestBpmChange((state.pendingBpm || state.bpm) + Number(b.dataset.bpmDelta))));
@@ -15342,7 +15836,9 @@ OFF</button>
         if (typeof prefs.limiterCeilingR === 'number') state.limiterCeilingR = Math.max(-12, Math.min(0, prefs.limiterCeilingR));
         if (typeof syncLimiterSlidersUI === 'function') syncLimiterSlidersUI();
         if (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].includes(prefs.sfxBank)) state.sfxBank = prefs.sfxBank;
-      if (['A', 'B', 'C', 'D'].includes(prefs.percBank)) setPercBank(prefs.percBank);
+      if (PERC_ALL_BANKS.includes(prefs.percBank) || LEGACY_PERC_BANK_MAP[prefs.percBank]) {
+        setPercBank(prefs.percBank);
+      }
       if (typeof prefs.keepScreenAwake === 'boolean') {
         state.keepScreenAwake = prefs.keepScreenAwake;
         if (typeof updateKeepAwakeButtonUI === 'function') updateKeepAwakeButtonUI();
@@ -15443,9 +15939,16 @@ OFF</button>
       // Restore any reordered percussion pad layout (SWAP PAD) — must run BEFORE
       // applying custom preset labels so swapped textContent gets overwritten with the
       // correct per-preset custom name.
+      let migratedFromLegacy4Banks = false;
       try {
         const savedPercPadOrder = await loadSettingFromDB('perc_pad_order_v1');
-        if (Array.isArray(savedPercPadOrder) && savedPercPadOrder.length) applyPercPadLayout(savedPercPadOrder);
+        if (Array.isArray(savedPercPadOrder) && savedPercPadOrder.length) {
+          if (savedPercPadOrder.length <= 48 && savedPercPadOrder.every((it) => !it || !it.preset || !String(it.preset).startsWith('fac_'))) {
+            migratedFromLegacy4Banks = true;
+          }
+          applyPercPadLayout(savedPercPadOrder);
+          if (migratedFromLegacy4Banks) await persistPercPadLayout();
+        }
       } catch (_) {}
       const savedPresetLabels = await loadSettingFromDB('perc_preset_labels_v1');
       if (savedPresetLabels && typeof savedPresetLabels === 'object') {
@@ -15455,7 +15958,36 @@ OFF</button>
           if (k && customPresetLabels[k]) b.textContent = customPresetLabels[k];
         });
       }
-      const activeKey = state.activePresetKey || 'samcha';
+      if (typeof window.applyAllPercPadMetaUI === 'function') window.applyAllPercPadMetaUI();
+
+      // One-time automatic migration for existing users updating to 8 Percussion Banks (Factory F1–F4 + User U1–U4)
+      try {
+        const alreadyMigrated8 = localStorage.getItem('soulciety_perc_8bank_migrated_v1') === '1';
+        if (!alreadyMigrated8) {
+          const hasLegacyBankPref = Boolean(prefs && LEGACY_PERC_BANK_MAP[prefs.percBank]);
+          const hasLegacyUserData = Boolean(
+            migratedFromLegacy4Banks ||
+            hasLegacyBankPref ||
+            (savedPresets && Object.keys(savedPresets).length > 0) ||
+            (savedPresetLabels && Object.keys(savedPresetLabels).length > 0) ||
+            (localStorage.getItem('soulciety_perc_pad_meta_v1') && localStorage.getItem('soulciety_perc_pad_meta_v1') !== '{}')
+          );
+          if (hasLegacyUserData) {
+            if (!state.percBank || !['U1', 'U2', 'U3', 'U4'].includes(state.percBank)) {
+              setPercBank(LEGACY_PERC_BANK_MAP[prefs?.percBank] || 'U1');
+            }
+            persistConsolePreferences();
+            setTimeout(() => {
+              if (typeof notify === 'function') {
+                notify('อัปเดต 8 Bank: ย้ายจังหวะเดิมของคุณไปฝั่ง USER (U1–U4) อัตโนมัติแล้ว · ฝั่ง FACTORY (F1–F4) มีจังหวะมาตรฐาน 48 แบบ', 6500);
+              }
+            }, 900);
+          }
+          localStorage.setItem('soulciety_perc_8bank_migrated_v1', '1');
+        }
+      } catch (_) {}
+
+      const activeKey = state.activePresetKey || 'fac_f1_01';
       document.querySelectorAll('[data-preset]').forEach((b) => {
         if (b.dataset.preset !== 'clear') b.classList.toggle('btn-on', b.dataset.preset === activeKey);
       });
