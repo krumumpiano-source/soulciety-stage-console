@@ -99,14 +99,15 @@ const ASSETS_TO_CACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
+      // Cache ONLY the app shell on install so the FIRST launch is fast. Previously we
+      // pre-cached every audio/sample file here, which made first-time load very slow.
+      // Audio is now cached on-demand by the fetch handler (cache-first) the first time
+      // it is played.
       await Promise.all(
-        ASSETS_TO_CACHE.map((url) => {
-          const isShell = SHELL_ASSETS.includes(url);
-          return cache.add(isShell ? new Request(url, { cache: 'reload' }) : url);
-        })
+        SHELL_ASSETS.map((url) => cache.add(new Request(url, { cache: 'reload' })))
       );
-      // Take over as soon as the new version is cached so the app (which guards
-      // against reloading mid-performance) picks up the fresh build automatically.
+      // Take over as soon as the shell is cached so the app (which guards against
+      // reloading mid-performance) picks up the fresh build automatically.
       try { self.skipWaiting(); } catch (_) {}
     })
   );
