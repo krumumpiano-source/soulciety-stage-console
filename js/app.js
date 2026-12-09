@@ -8196,7 +8196,7 @@
       }
       const payload = {
         schema: 'soulciety-stage-console-backup-v1',
-        credits: 'SoulCiety',
+        credits: 'STAGE CONSOLE',
         exportedAt: new Date().toISOString(),
         songsMetadata: allSongs.map((s) => ({
           id: s.id, title: s.title, fileName: s.fileName || '',
@@ -8340,8 +8340,8 @@
         version: '1.0',
         exportedFrom: 'soulciety',
         exportedAt: new Date().toISOString(),
-        kit: { id: 'soulciety', name: 'SoulCiety Percussion' },
-        velocityPreset: { id: 'from_soulciety', name: 'From SoulCiety (Stage)', builtin: false, description: 'ส่งจาก SoulCiety ผ่าน Stage Package', grid },
+        kit: { id: 'soulciety', name: 'STAGE CONSOLE Percussion' },
+        velocityPreset: { id: 'from_soulciety', name: 'From STAGE CONSOLE (Stage)', builtin: false, description: 'ส่งจาก STAGE CONSOLE ผ่าน Stage Package', grid },
         masterDrumVol: master,
         routes: {}
       };
