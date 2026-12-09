@@ -6198,6 +6198,26 @@ input[type="range"].v-fader-input::-webkit-slider-thumb {
 .rb-mix-console .mixer-group .section-label { margin: 0; }
 .rb-mix-console #scEqBusSel { min-width: 72px; font-weight: 700; }
 /* Compact height so the EQ + active-band sliders + fader/deck fit on one screen */
+/* ===== FULL-WIDTH MIXER (only while the mixer view is open) =====
+   Hide the left DATA pane + let the mixer console span the whole landscape screen
+   so all 4 channel faders + FX + MASTER are visible without scrolling. */
+body.sc-mixer-full .split-console { grid-template-columns: minmax(0, 1fr); }
+body.sc-mixer-full .pane-data { display: none; }
+body.sc-mixer-full #rightPane { width: 100%; }
+/* In full-width mode, put the EQ graph on the left and the active-band sliders on the
+   right in the SAME row, so the console block is short enough for the fader deck below. */
+body.sc-mixer-full .rb-mix-console .stage-eq-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-areas: "head head" "workspace panel";
+  gap: 6px;
+}
+body.sc-mixer-full .rb-mix-console .s1-dual-head { grid-area: head; }
+body.sc-mixer-full .rb-mix-console .stage-eq-workspace { grid-area: workspace; display: flex; flex-direction: column; }
+body.sc-mixer-full .rb-mix-console .sc-eq-single-panel { grid-area: panel; margin-top: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; }
+@media (max-width: 760px) {
+  body.sc-mixer-full .rb-mix-console .stage-eq-panel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "workspace" "panel"; }
+}
 .rb-mix-console .stage-eq-curve-box { min-height: 96px; max-height: 128px; }
 .rb-mix-console .sc-eq-single-panel { padding: 3px 6px; gap: 2px; margin-top: 2px; }
 .rb-mix-console .sc-eq-single-row { gap: 5px; }

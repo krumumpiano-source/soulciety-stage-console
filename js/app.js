@@ -7236,6 +7236,7 @@
         document.getElementById('view-setup').classList.toggle('active', target === 'setup');
         document.getElementById('view-mixer').classList.toggle('active', target === 'mixer');
         document.getElementById('rightPane').dataset.modeTheme = target;
+        syncConsoleFullWidth();
         // Rhythm Box full-screen embed is superseded by the in-pane Studio One mixer console.
         const rbEmbed = document.getElementById('rbMixerEmbed');
         if (rbEmbed) rbEmbed.hidden = true;
@@ -7264,6 +7265,14 @@
       });
     });
 
+    // Full-width MIXER (only while the mixer is open): hide the left DATA pane and let the
+    // mixer console span the whole landscape screen so all channel faders are visible.
+    function syncConsoleFullWidth() {
+      const rp = document.getElementById('rightPane');
+      document.body.classList.toggle('sc-mixer-full', !!(rp && rp.dataset.modeTheme === 'mixer'));
+    }
+    syncConsoleFullWidth();
+
     // Rhythm Box console embed — ปุ่มกลับจากคอนโซลกลับเข้าหน้า SoulCiety
     const rbBackBtn = document.getElementById('rbMixerBackBtn');
     if (rbBackBtn) {
@@ -7276,6 +7285,7 @@
         document.getElementById('view-setup').classList.remove('active');
         document.getElementById('view-mixer').classList.remove('active');
         document.getElementById('rightPane').dataset.modeTheme = 'metronome';
+        syncConsoleFullWidth();
         const t = document.getElementById('rightViewTitle');
         if (t) t.textContent = 'METRONOME';
         document.querySelectorAll('[data-right-tab]').forEach((b) => {
