@@ -2958,7 +2958,10 @@
       max-height: none;
       overflow-x: auto;
       overflow-y: auto;
-      touch-action: none;
+      /* pan-y lets the user drag vertically (e.g. on the instrument name column) to
+         scroll when there are more instruments than fit. Step cells keep touch-action:none
+         so their velocity-swipes still work. */
+      touch-action: pan-y;
       background: #0c0e12;
       border: 1px solid var(--line-strong);
       border-radius: var(--radius);
@@ -3026,6 +3029,18 @@
     #percEditorModalBackdrop .ez-inst-slider-wrap { min-width: 120px; }
     #percEditorModalBackdrop .pad-row-16 { margin-bottom: 1px; }
     #percEditorModalBackdrop .pad-grid-scroll { min-height: 150px; padding: 3px; }
+    /* Keep GRID / RATE / SWING / HUMAN all on ONE toolbar line by compacting sizes */
+    #percEditorModalBackdrop .perc-groove-bar,
+    #percEditorModalBackdrop .perc-groove-group,
+    #percEditorModalBackdrop .perc-swing-wrap { flex-wrap: nowrap !important; }
+    #percEditorModalBackdrop .perc-groove-bar { gap: 5px; }
+    #percEditorModalBackdrop .perc-groove-group { gap: 4px; }
+    #percEditorModalBackdrop .perc-swing-wrap { gap: 4px !important; }
+    #percEditorModalBackdrop .perc-groove-bar select { min-height: 20px !important; padding: 1px 6px !important; font-size: 0.62rem !important; }
+    #percEditorModalBackdrop .perc-groove-bar .btn-sm,
+    #percEditorModalBackdrop [data-swing-preset] { min-height: 20px !important; padding: 1px 5px !important; font-size: 0.6rem !important; }
+    #percEditorModalBackdrop #percSwingSlider { width: 64px !important; height: 20px !important; }
+    #percEditorModalBackdrop #percEditorHumanSlider { width: 52px !important; height: 20px !important; }
     /* EZdrummer Grid Rows & Cells */
     #percEditorModalBackdrop .pad-row-16 {
       gap: 2px;
