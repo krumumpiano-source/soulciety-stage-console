@@ -5426,17 +5426,31 @@ input[type="range"].v-fader-input::-webkit-slider-thumb {
   color: #120d06;
 }
 .stage-eq-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  display: flex;
+  flex-direction: column;
   gap: 6px;
   margin-top: 6px;
   align-items: stretch;
 }
-@media (max-width: 880px) {
-  .stage-eq-workspace {
-    grid-template-columns: 1fr;
-  }
-}
+/* ===== MIXER EQ REDESIGN (full-width RTA + active-band panel below) ===== */
+#rightPane[data-mode-theme="mixer"] .clock-sec { display: none !important; } /* hide BPM/tempo on MIXER */
+.rb-mix-console .stage-eq-workspace { grid-template-columns: 1fr; }
+.rb-mix-console .stage-eq-bands { display: none !important; } /* hide 4-band slider cards */
+.rb-mix-console #btnScRta { display: none !important; }        /* RTA is always on */
+.rb-mix-console .stage-cut-group { display: none !important; } /* hide HPF/LPF header groups */
+.rb-mix-console .s1-dual-title-wrap { margin-right: auto; }
+.rb-mix-console .stage-eq-curve-box { height: auto; min-height: 170px; flex: 1 1 auto; }
+.rb-mix-console .stage-eq-panel { display: flex; flex-direction: column; }
+/* Active-band control panel below the RTA canvas */
+.sc-eq-single-panel { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; background: var(--well); border: 1px solid var(--line); border-radius: var(--radius); margin-top: 4px; }
+.sc-eq-single-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sc-eq-single-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+.sc-eq-single-head strong { font-family: var(--font-mono); font-size: 0.82rem; letter-spacing: 0.05em; }
+.sc-eq-spacer { flex: 1 1 auto; }
+.sc-eq-single-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sc-eq-single-label { width: 42px; flex-shrink: 0; font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-sec); }
+.sc-eq-single-row input[type="range"] { flex: 1 1 auto; min-width: 0; }
+.sc-eq-single-row b { min-width: 66px; text-align: right; font-family: var(--font-mono); font-size: 0.72rem; color: var(--accent-hi); white-space: nowrap; }
 .stage-eq-left {
   display: flex;
   flex-direction: column;

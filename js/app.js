@@ -12942,6 +12942,7 @@
     const rev = $('scBusRev'); if (rev) rev.value = String(state.busRev[curBus] || 0);
     const rv = $('scBusRevVal'); if (rv) rv.textContent = pct(state.busRev[curBus] || 0);
     loadEqUI();
+    try { scEqSyncSinglePanel(); } catch (_) {} // keep the active-band panel in sync on bus change/init
   }
 
   // RTA follows the selected bus (ported from Rhythm Box setRtaSource); defaults to master out.
@@ -13444,6 +13445,7 @@
   let rtaData = new Float32Array(RTA_BINS);
   let _eqCanvasDragBand = -1;
   let _eqCanvasHoverBand = -1;
+  let _eqActiveBand = 0; // 0-3 EQ band, 4 = HPF, 5 = LPF — drives the single control panel below the RTA
   const eqFreqToX = (f) => (Math.log10(Math.max(20, Math.min(20000, f)) / 20) / 3) * canvas.width;
   const eqDbToY = (db) => { const c = Math.max(-16, Math.min(16, db)); return canvas.height / 2 - (c / 16) * (canvas.height / 2 - 8); };
   function eqCanvasCoords(ev) {
@@ -13453,20 +13455,29 @@
       y: ((ev.clientY - rect.top) / Math.max(1, rect.height)) * canvas.height
     };
   }
+  // Adjustable points on the RTA canvas: 0-3 = EQ bands, 4 = HPF, 5 = LPF.
+  function scEqNode(idx) {
+    const s = scBusEq[curBus] || {};
+    if (idx >= 0 && idx < 4) return { kind: 'band', idx, b: (s.bands && s.bands[idx]) };
+    if (idx === 4) return { kind: 'cut', which: 'hpf', key: 'hpfFreq', slope: 'hpfSlope', en: 'hpfEnabled', def: 80, min: 20, max: 500 };
+    if (idx === 5) return { kind: 'cut', which: 'lpf', key: 'lpfFreq', slope: 'lpfSlope', en: 'lpfEnabled', def: 18000, min: 1000, max: 20000 };
+    return null;
+  }
   function eqHitTestBand(x, y) {
     const s = scBusEq[curBus];
-    if (!s || !Array.isArray(s.bands)) return -1;
-    let bestIdx = -1;
-    let bestDist = 18;
-    s.bands.forEach((b, idx) => {
+    if (!s) return -1;
+    let bestIdx = -1, bestDist = 18;
+    const consider = (idx, x0, y0) => { const d = Math.hypot(x - x0, y - y0); if (d < bestDist) { bestDist = d; bestIdx = idx; } };
+    if (Array.isArray(s.bands)) s.bands.forEach((b, i) => {
       if (!b) return;
       const bx = eqFreqToX(Number(b.freq) || 1000);
       const isNoGain = !!NO_GAIN_EQ_TYPES[b.type];
       const nodeDb = isNoGain ? (b.type === 'notch' ? -8 : -3) : (b.gain || 0);
-      const by = eqDbToY(nodeDb);
-      const d = Math.hypot(x - bx, y - by);
-      if (d < bestDist) { bestDist = d; bestIdx = idx; }
+      consider(i, bx, eqDbToY(nodeDb));
     });
+    // HPF / LPF draggable points on the zero line
+    consider(4, eqFreqToX(Number(s.hpfFreq) || 80), eqDbToY(0));
+    consider(5, eqFreqToX(Number(s.lpfFreq) || 18000), eqDbToY(0));
     return bestIdx;
   }
   function drawEqCurve() {
@@ -13527,6 +13538,29 @@
         ctx.fillStyle = off ? '#1b2028' : col;
         ctx.fill(); ctx.strokeStyle = off ? col : '#0b0d10'; ctx.lineWidth = isActive ? 2 : 1.5; ctx.stroke();
       });
+      // HPF / LPF draggable points (on the zero line)
+      const cutCols = { hpf: '#5aa6ff', lpf: '#c792ea' };
+      [4, 5].forEach((idx) => {
+        const n = scEqNode(idx); if (!n) return;
+        const f = Number(s[n.key]) || n.def;
+        const bx = eqFreqToX(f), by = eqDbToY(0);
+        const isActive = idx === _eqActiveBand || idx === _eqCanvasDragBand || idx === _eqCanvasHoverBand;
+        if (isActive) { ctx.beginPath(); ctx.arc(bx, by, 9, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill(); }
+        ctx.beginPath(); ctx.arc(bx, by, isActive ? 5.5 : 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = cutCols[n.which]; ctx.fill(); ctx.strokeStyle = '#0b0d10'; ctx.lineWidth = isActive ? 2 : 1.5; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(n.which.toUpperCase(), Math.max(8, Math.min(w - 8, bx)), by - 9); ctx.textAlign = 'left';
+      });
+      // white selection ring around the currently active point
+      if (_eqActiveBand >= 0) {
+        const n = scEqNode(_eqActiveBand);
+        if (n) {
+          let ax, ay;
+          if (n.kind === 'band' && n.b) { const ig = !!NO_GAIN_EQ_TYPES[n.b.type]; const adb = ig ? (n.b.type === 'notch' ? -8 : -3) : (n.b.gain || 0); ax = eqFreqToX(Number(n.b.freq) || 1000); ay = eqDbToY(adb); }
+          else if (n.kind === 'cut') { ax = eqFreqToX(Number(s[n.key]) || n.def); ay = eqDbToY(0); }
+          if (ax != null) { ctx.beginPath(); ctx.arc(ax, ay, 8, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.6; ctx.stroke(); }
+        }
+      }
       const hudIdx = _eqCanvasDragBand >= 0 ? _eqCanvasDragBand : _eqCanvasHoverBand;
       if (hudIdx >= 0 && s.bands[hudIdx]) {
         const hb = s.bands[hudIdx];
@@ -13547,16 +13581,102 @@
     }
   }
 
-  // Interactive EQ canvas: drag band nodes (Freq/Gain), wheel (Q), dblclick (reset gain)
+  // ---- Single active-band panel (below the RTA canvas) ----
+  function scEqSyncSinglePanel() {
+    const panel = $('scEqSinglePanel'); if (!panel) return;
+    const n = scEqNode(_eqActiveBand); const s = scBusEq[curBus];
+    if (!n || !s) { panel.hidden = true; return; }
+    panel.hidden = false;
+    const colors = ['#e86b43', '#e5a926', '#3fc1a5', '#5aa6ff'];
+    const cutCols = { hpf: '#5aa6ff', lpf: '#c792ea' };
+    const col = n.kind === 'band' ? (colors[n.idx] || '#f5a623') : cutCols[n.which];
+    const dot = $('scEqActiveDot'); if (dot) dot.style.background = col;
+    const name = $('scEqActiveName'); if (name) name.textContent = n.kind === 'band' ? (['LOW', 'LO-MID', 'HI-MID', 'HIGH'][n.idx]) : n.which.toUpperCase();
+    const typeSel = $('scEqActiveType'), slopeSel = $('scEqActiveSlope');
+    if (typeSel) typeSel.style.display = n.kind === 'band' ? '' : 'none';
+    if (slopeSel) slopeSel.style.display = n.kind === 'cut' ? '' : 'none';
+    const gainRow = panel.querySelector('[data-sc-row="gain"]');
+    const qRow = panel.querySelector('[data-sc-row="q"]');
+    if (gainRow) gainRow.style.display = (n.kind === 'band' && !NO_GAIN_EQ_TYPES[(n.b && n.b.type) || 'peaking']) ? '' : 'none';
+    if (qRow) qRow.style.display = (n.kind === 'band') ? '' : 'none';
+    const pwr = $('scEqActivePwr'); if (pwr) {
+      const on = n.kind === 'band' ? (n.b && n.b.enabled !== false) : !!s[n.en];
+      const sOn = !!(s.on && on);
+      pwr.setAttribute('aria-pressed', String(sOn)); pwr.textContent = sOn ? 'ON' : 'OFF'; pwr.classList.toggle('btn-eq-on', sOn);
+    }
+    if (typeSel && n.kind === 'band' && n.b) typeSel.value = n.b.type || 'peaking';
+    if (slopeSel && n.kind === 'cut') slopeSel.value = String(normalizeCutSlope(s[n.slope]));
+    const gainEl = $('scEqActiveGain'), gainVal = $('scEqActiveGainVal');
+    const freqEl = $('scEqActiveFreq'), freqVal = $('scEqActiveFreqVal');
+    const qEl = $('scEqActiveQ'), qVal = $('scEqActiveQVal');
+    if (n.kind === 'band' && n.b) {
+      if (gainEl) gainEl.value = String(n.b.gain || 0);
+      if (gainVal) gainVal.textContent = ((n.b.gain || 0) > 0 ? '+' : '') + (n.b.gain || 0).toFixed(1) + ' dB';
+      if (freqEl) freqEl.value = String(freqToLogSlider(n.b.freq || 1000));
+      if (freqVal) freqVal.textContent = fmtFreq(n.b.freq || 1000);
+      if (qEl) qEl.value = String(n.b.Q || 1);
+      if (qVal) qVal.textContent = Number(n.b.Q || 1).toFixed(1);
+    } else if (n.kind === 'cut') {
+      const f = Number(s[n.key]) || n.def;
+      if (freqEl) freqEl.value = String(freqToLogSlider(f));
+      if (freqVal) freqVal.textContent = fmtFreq(f);
+      if (gainVal) gainVal.textContent = '—'; if (qVal) qVal.textContent = '—';
+    }
+  }
+  function bindScEqSinglePanel() {
+    const gainEl = $('scEqActiveGain'), freqEl = $('scEqActiveFreq'), qEl = $('scEqActiveQ');
+    const gainVal = $('scEqActiveGainVal'), freqVal = $('scEqActiveFreqVal'), qVal = $('scEqActiveQVal');
+    const typeSel = $('scEqActiveType'), slopeSel = $('scEqActiveSlope'), pwr = $('scEqActivePwr'), reset = $('scEqActiveReset');
+    const apply = () => {
+      const n = scEqNode(_eqActiveBand); if (!n) return;
+      const s = scBusEq[curBus]; if (!s) return;
+      if (n.kind === 'band' && n.b) {
+        if (typeSel) n.b.type = typeSel.value;
+        if (gainEl) { n.b.gain = Number(gainEl.value); if (gainVal) gainVal.textContent = (n.b.gain > 0 ? '+' : '') + n.b.gain.toFixed(1) + ' dB'; }
+      } else if (n.kind === 'cut') { if (slopeSel) s[n.slope] = normalizeCutSlope(slopeSel.value); }
+      if (freqEl) { const v = logSliderToFreq(Number(freqEl.value)); if (n.kind === 'band' && n.b) n.b.freq = v; else if (n.kind === 'cut') s[n.key] = Math.max(n.min, Math.min(n.max, v)); if (freqVal) freqVal.textContent = fmtFreq(n.kind === 'band' ? (n.b ? n.b.freq : 1000) : (s[n.key] || n.def)); }
+      if (qEl && n.kind === 'band' && n.b) { n.b.Q = Number(qEl.value); if (qVal) qVal.textContent = Number(n.b.Q).toFixed(1); }
+      eqCommit();
+    };
+    gainEl?.addEventListener('input', apply); freqEl?.addEventListener('input', apply); qEl?.addEventListener('input', apply);
+    typeSel?.addEventListener('change', apply); slopeSel?.addEventListener('change', apply);
+    pwr?.addEventListener('click', () => {
+      const n = scEqNode(_eqActiveBand); if (!n) return; const s = scBusEq[curBus]; if (!s) return;
+      if (n.kind === 'band') { if (n.b) n.b.enabled = !(n.b.enabled === false); } else { s[n.en] = !s[n.en]; }
+      scEqSyncSinglePanel(); eqCommit();
+    });
+    reset?.addEventListener('click', () => {
+      const n = scEqNode(_eqActiveBand); if (!n) return; const s = scBusEq[curBus]; if (!s) return;
+      if (n.kind === 'band' && n.b) { n.b.gain = 0; n.b.freq = BAND_DEFAULTS[n.idx].freq; n.b.Q = BAND_DEFAULTS[n.idx].q; n.b.enabled = true; }
+      else if (n.kind === 'cut') { s[n.key] = n.def; s[n.slope] = 12; s[n.en] = true; }
+      scEqSyncSinglePanel(); eqCommit();
+    });
+    attachInlineEqEdit(gainVal, () => { const n = scEqNode(_eqActiveBand); const b = n && n.kind === 'band' ? n.b : null; return b ? Number(b.gain ?? 0).toFixed(1) : null; }, (raw) => {
+      const n = scEqNode(_eqActiveBand); const b = n && n.kind === 'band' ? n.b : null; if (!b) return;
+      const v = parseFloat(String(raw).replace(/db/i, '')); if (!Number.isFinite(v)) return; b.gain = Math.max(-15, Math.min(15, Math.round(v * 10) / 10)); eqCommit();
+    });
+    attachInlineEqEdit(freqVal, () => { const n = scEqNode(_eqActiveBand); if (!n) return null; return n.kind === 'band' ? (n.b ? Math.round(n.b.freq || 1000) : 1000) : Math.round((scBusEq[curBus] || {})[n.key] || n.def); }, (raw) => {
+      const n = scEqNode(_eqActiveBand); if (!n) return; const hz = parseTypedFreqHz(raw); if (!Number.isFinite(hz)) return;
+      const s = scBusEq[curBus]; if (!s) return; if (n.kind === 'band' && n.b) { n.b.freq = Math.max(20, Math.min(20000, Math.round(hz))); n.b.enabled = true; s.on = true; } else { s[n.key] = Math.max(n.min, Math.min(n.max, Math.round(hz))); s[n.en] = true; s.on = true; } eqCommit();
+    });
+    attachInlineEqEdit(qVal, () => { const n = scEqNode(_eqActiveBand); const b = n && n.kind === 'band' ? n.b : null; return b ? Number(b.Q || 1).toFixed(1) : null; }, (raw) => {
+      const n = scEqNode(_eqActiveBand); const b = n && n.kind === 'band' ? n.b : null; if (!b) return;
+      const v = parseFloat(raw); if (!Number.isFinite(v)) return; b.Q = Math.max(0.3, Math.min(10, Math.round(v * 10) / 10)); eqCommit();
+    });
+  }
+  bindScEqSinglePanel();
+
+  // Interactive EQ canvas: tap/drag points (EQ bands, HPF, LPF) — wheel = Q, dblclick = reset
+  function scEqSelectActive(idx) { _eqActiveBand = idx; scEqSyncSinglePanel(); drawEqCurve(); }
   canvas.addEventListener('pointerdown', (ev) => {
     const { x, y } = eqCanvasCoords(ev);
     const hit = eqHitTestBand(x, y);
     if (hit < 0) return;
-    const s = scBusEq[curBus]; if (!s || !s.bands[hit]) return;
-    _eqCanvasDragBand = hit;
-    _eqCanvasHoverBand = hit;
-    s.bands[hit].enabled = true;
-    s.on = true;
+    const s = scBusEq[curBus]; if (!s) return;
+    const n = scEqNode(hit); if (!n) return;
+    _eqActiveBand = hit; _eqCanvasDragBand = hit; _eqCanvasHoverBand = hit;
+    if (n.kind === 'band') { if (n.b) { n.b.enabled = true; s.on = true; } } else { s[n.en] = true; s.on = true; }
+    scEqSyncSinglePanel();
     canvas.setPointerCapture?.(ev.pointerId);
     drawEqCurve();
   });
@@ -13564,21 +13684,20 @@
     const { x, y } = eqCanvasCoords(ev);
     const s = scBusEq[curBus];
     if (_eqCanvasDragBand >= 0) {
-      if (!s || !s.bands[_eqCanvasDragBand]) return;
-      const b = s.bands[_eqCanvasDragBand];
+      if (!s) return;
+      const n = scEqNode(_eqCanvasDragBand);
       const w = canvas.width, h = canvas.height;
       const normX = Math.max(0, Math.min(1, x / w));
-      b.freq = logSliderToFreq(normX * 1000);
-      if (!NO_GAIN_EQ_TYPES[b.type]) {
-        const rawDb = ((h / 2 - y) / (h / 2 - 8)) * 16;
-        b.gain = Math.max(-15, Math.min(15, Math.round(rawDb * 2) / 2));
+      if (n && n.kind === 'band' && n.b) {
+        n.b.freq = logSliderToFreq(normX * 1000);
+        if (!NO_GAIN_EQ_TYPES[n.b.type]) {
+          const rawDb = ((h / 2 - y) / (h / 2 - 8)) * 16;
+          n.b.gain = Math.max(-15, Math.min(15, Math.round(rawDb * 2) / 2));
+        }
+      } else if (n && n.kind === 'cut') {
+        s[n.key] = Math.max(n.min, Math.min(n.max, logSliderToFreq(normX * 1000)));
       }
-      const fv = $('scEqFreqVal' + _eqCanvasDragBand); if (fv) fv.textContent = fmtFreq(b.freq);
-      const fsl = $('scEqFreq' + _eqCanvasDragBand); if (fsl) fsl.value = String(freqToLogSlider(b.freq));
-      if (!NO_GAIN_EQ_TYPES[b.type]) {
-        const gv = $('scEqGainVal' + _eqCanvasDragBand); if (gv) gv.textContent = b.gain.toFixed(1) + ' dB';
-        const gsl = $('scEqGain' + _eqCanvasDragBand); if (gsl) gsl.value = String(b.gain);
-      }
+      scEqSyncSinglePanel();
       eqCommit();
     } else {
       const hit = eqHitTestBand(x, y);
@@ -13607,23 +13726,22 @@
   canvas.addEventListener('wheel', (ev) => {
     const { x, y } = eqCanvasCoords(ev);
     const idx = _eqCanvasDragBand >= 0 ? _eqCanvasDragBand : eqHitTestBand(x, y);
-    if (idx < 0) return;
+    if (idx < 0 || idx >= 4) return; // wheel (Q) only applies to the 4 peaking/shelf bands
     const s = scBusEq[curBus]; if (!s || !s.bands[idx]) return;
     ev.preventDefault();
     const delta = ev.deltaY < 0 ? 0.2 : -0.2;
     const curQ = Number(s.bands[idx].Q) || 1.0;
     s.bands[idx].Q = Math.max(0.3, Math.min(10, Math.round((curQ + delta) * 10) / 10));
-    const qv = $('scEqQVal' + idx); if (qv) qv.textContent = fmtQ(s.bands[idx].Q);
-    const qsl = $('scEqQ' + idx); if (qsl) qsl.value = String(s.bands[idx].Q);
+    scEqSyncSinglePanel();
     eqCommit();
   }, { passive: false });
   canvas.addEventListener('dblclick', (ev) => {
     const { x, y } = eqCanvasCoords(ev);
     const hit = eqHitTestBand(x, y);
-    if (hit < 0) return;
+    if (hit < 0 || hit >= 4) return;
     const s = scBusEq[curBus]; if (!s || !s.bands[hit]) return;
     s.bands[hit].gain = 0;
-    loadEqUI();
+    scEqSyncSinglePanel();
     eqCommit();
   });
 

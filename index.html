@@ -1144,6 +1144,46 @@ OFF</button>
           </div>
         </div>
       </div>
+
+      <!-- ACTIVE BAND CONTROL PANEL: shows sliders + type-in values for the tapped/dragged EQ/HPF/LPF point -->
+      <div class="sc-eq-single-panel" id="scEqSinglePanel">
+        <div class="sc-eq-single-head">
+          <span class="sc-eq-single-dot" id="scEqActiveDot"></span>
+          <strong id="scEqActiveName">LOW</strong>
+          <select id="scEqActiveType" class="sb-type-sel" aria-label="Active band filter type">
+            <option value="lowshelf">Shelf</option>
+            <option value="peaking">Bell</option>
+            <option value="highpass">Hi-Cut</option>
+            <option value="lowpass">Lo-Cut</option>
+            <option value="notch">Notch</option>
+          </select>
+          <select id="scEqActiveSlope" class="sb-type-sel" style="display:none;" aria-label="Active cut slope">
+            <option value="12">12dB</option>
+            <option value="18">18dB</option>
+            <option value="24">24dB</option>
+            <option value="36">36dB</option>
+            <option value="48">48dB</option>
+          </select>
+          <span class="sc-eq-spacer"></span>
+          <button type="button" id="scEqActivePwr" class="btn-sm btn-eq-on" aria-pressed="false">EQ: OFF</button>
+          <button type="button" id="scEqActiveReset" class="btn-sm" title="รีเซ็ตจุดที่เลือกกลับค่าเริ่มต้น">RESET</button>
+        </div>
+        <div class="sc-eq-single-row" data-sc-row="gain">
+          <label class="sc-eq-single-label">GAIN</label>
+          <input type="range" id="scEqActiveGain" min="-15" max="15" step="0.5" value="0" data-center="true" aria-label="Active gain" />
+          <b id="scEqActiveGainVal" class="eq-val-editable">0.0 dB</b>
+        </div>
+        <div class="sc-eq-single-row">
+          <label class="sc-eq-single-label">FREQ</label>
+          <input type="range" id="scEqActiveFreq" min="0" max="1000" step="1" value="400" aria-label="Active frequency" />
+          <b id="scEqActiveFreqVal" class="eq-val-editable">400 Hz</b>
+        </div>
+        <div class="sc-eq-single-row" data-sc-row="q">
+          <label class="sc-eq-single-label">Q</label>
+          <input type="range" id="scEqActiveQ" min="0.3" max="10" step="0.1" value="1.4" aria-label="Active Q" />
+          <b id="scEqActiveQVal" class="eq-val-editable">1.4</b>
+        </div>
+      </div>
     </section>
   </div>
 
