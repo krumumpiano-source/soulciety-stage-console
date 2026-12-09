@@ -6235,6 +6235,17 @@ input[type="range"].v-fader-input::-webkit-slider-thumb {
   color: #eafff3;
 }
 .vel-preset-sec { flex: 0 0 auto !important; }
+/* Compact the percussion velocity-preset + bank sections so the beat grid
+   (perc-preset-grid) gets more height and the rhythm buttons are bigger. */
+#view-percussion.subview.active { gap: 4px; }
+#view-percussion .vel-preset-sec { gap: 3px; padding: 3px 4px; }
+#view-percussion .vel-preset-sec .section-head { gap: 5px; }
+#view-percussion .vel-preset-sec .vel-preset-bar { gap: 4px; min-width: 0 !important; }
+#view-percussion .vel-preset-bar select { min-height: 26px; min-width: 130px; max-width: 190px; }
+#view-percussion .vel-preset-sec .btn-sm { min-height: 24px; padding-top: 1px; padding-bottom: 1px; }
+#view-percussion .section + .section { padding-top: 5px; }
+#view-percussion .perc-bank-wrap { gap: 4px; }
+#view-percussion .perc-preset-grid { gap: 5px; padding: 5px; }
 .vel-preset-bar {
   display: flex;
   align-items: center;
