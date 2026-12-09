@@ -6278,11 +6278,14 @@
     function flushUiQueues() {
       if (!audioCtx) return;
       const now = audioCtx.currentTime;
-      while (uiQueue.length && uiQueue[0].time <= now + 0.015) {
+      // Fire the beat light / step highlight at the ACTUAL scheduled note time (tiny 4ms
+      // lead for frame render). The old +15ms lookahead made the light lead the click by
+      // ~15ms, so the visual felt out of sync with the sound you actually hear.
+      while (uiQueue.length && uiQueue[0].time <= now + 0.004) {
         const item = uiQueue.shift();
         renderBeatIndicator(item.beatIndex, item.subStepIndex, item.isBeat1);
       }
-      while (seqUiQueue.length && seqUiQueue[0].time <= now + 0.015) {
+      while (seqUiQueue.length && seqUiQueue[0].time <= now + 0.004) {
         const item = seqUiQueue.shift();
         highlightSequencerStep(item.stepIdx);
       }
