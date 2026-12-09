@@ -6204,23 +6204,11 @@ input[type="range"].v-fader-input::-webkit-slider-thumb {
 body.sc-mixer-full .split-console { grid-template-columns: minmax(0, 1fr); }
 body.sc-mixer-full .pane-data { display: none; }
 body.sc-mixer-full #rightPane { width: 100%; }
-/* In full-width mode, put the EQ graph on the left and the active-band sliders on the
-   right in the SAME row, so the console block is short enough for the fader deck below. */
-body.sc-mixer-full .rb-mix-console .stage-eq-panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  grid-template-areas: "head head" "workspace panel";
-  gap: 6px;
-}
-body.sc-mixer-full .rb-mix-console .s1-dual-head { grid-area: head; }
-body.sc-mixer-full .rb-mix-console .stage-eq-workspace { grid-area: workspace; display: flex; flex-direction: column; }
-body.sc-mixer-full .rb-mix-console .sc-eq-single-panel { grid-area: panel; margin-top: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; }
-@media (max-width: 760px) {
-  body.sc-mixer-full .rb-mix-console .stage-eq-panel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "workspace" "panel"; }
-}
-.rb-mix-console .stage-eq-curve-box { min-height: 96px; max-height: 128px; }
-.rb-mix-console .sc-eq-single-panel { padding: 3px 6px; gap: 2px; margin-top: 2px; }
-.rb-mix-console .sc-eq-single-row { gap: 5px; }
+/* Full-width MIXER: keep the EQ/RTA graph full-width AND tall so it's easy to work
+   with; the active-band GAIN/FREQ/Q sliders sit below it; channel faders below that. */
+.rb-mix-console .stage-eq-curve-box { height: auto; min-height: 184px; max-height: none; flex: 1 1 auto; }
+.rb-mix-console .sc-eq-single-panel { padding: 4px 7px; gap: 3px; margin-top: 4px; }
+.rb-mix-console .sc-eq-single-row { gap: 6px; }
 .rb-mix-console .sc-eq-single-row input[type="range"] { height: 16px; }
 .rb-mix-console .sc-eq-single-head { gap: 6px; }
 .rb-mix-console .sc-eq-single-head strong { font-size: 0.72rem; }
@@ -6237,7 +6225,7 @@ body.sc-mixer-full .rb-mix-console .sc-eq-single-panel { grid-area: panel; margi
 .rb-mix-console .s1-channels-scroll { flex: 1 1 auto; min-width: 0; }
 /* Vertical compaction: fit the whole mixer on screen without vertical scrolling */
 .rb-mix-console .stage-eq-panel { padding: 5px 8px !important; }
-.rb-mix-console .stage-eq-curve-box { height: 96px; }
+.rb-mix-console .stage-eq-curve-box { height: auto; }
 .rb-mix-console .stage-layer-bar { margin-top: 0; margin-bottom: 0; }
 .rb-mix-console .fader-strip,
 .rb-mix-console .s1-fx-strip,
