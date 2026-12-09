@@ -6206,7 +6206,12 @@ body.sc-mixer-full .pane-data { display: none; }
 body.sc-mixer-full #rightPane { width: 100%; }
 /* Full-width MIXER: keep the EQ/RTA graph full-width AND tall so it's easy to work
    with; the active-band GAIN/FREQ/Q sliders sit below it; channel faders below that. */
-.rb-mix-console .stage-eq-curve-box { height: auto; min-height: 184px; max-height: none; flex: 1 1 auto; }
+/* Cut the console toolbar + per-bus PAN/REV quickbar (in the mixer only) so the
+   EQ/RTA graph has more height. NOTE: hides AUTO HANDOFF, Master Reset, bus PAN and
+   Reverb Send — reverb/mix still available on the FX return strip. */
+.rb-mix-console .s1-toolbar { display: none; }
+.rb-mix-console .stage-ch-quickbar { display: none; }
+.rb-mix-console .stage-eq-curve-box { height: auto; min-height: 224px; max-height: none; flex: 1 1 auto; }
 .rb-mix-console .sc-eq-single-panel { padding: 4px 7px; gap: 3px; margin-top: 4px; }
 .rb-mix-console .sc-eq-single-row { gap: 6px; }
 .rb-mix-console .sc-eq-single-row input[type="range"] { height: 16px; }
