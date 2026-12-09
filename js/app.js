@@ -4194,11 +4194,31 @@
       return getQuarterNoteDurationSec() * frac;
     }
     const PERC_GRID_MODES = {
+      // 4/4 (metronome-default beat count)
       '16_4': { stepsPerBar: 16, stepsPerBeat: 4, subLabels: ['', 'e', '&', 'a'], label: '4/4 · 1/16' },
+      '8_2':  { stepsPerBar: 8,  stepsPerBeat: 2, subLabels: ['', '&'],           label: '4/4 · 1/8' },
+      '4_1':  { stepsPerBar: 4,  stepsPerBeat: 1, subLabels: [''],                label: '4/4 · 1/4' },
       '12_3': { stepsPerBar: 12, stepsPerBeat: 3, subLabels: ['', '&', 'a'],      label: '4/4 · 1/8T (12/8)' },
+      // 3/4
       '12_4': { stepsPerBar: 12, stepsPerBeat: 4, subLabels: ['', 'e', '&', 'a'], label: '3/4 · 1/16' },
-      '6_3':  { stepsPerBar: 6,  stepsPerBeat: 3, subLabels: ['', '2', '3'],      label: '6/8 · 1/8', compound68: true },
-      '8_2':  { stepsPerBar: 8,  stepsPerBeat: 2, subLabels: ['', '&'],           label: '4/4 · 1/8' }
+      '6_2':  { stepsPerBar: 6,  stepsPerBeat: 2, subLabels: ['', '&'],           label: '3/4 · 1/8' },
+      '3_1':  { stepsPerBar: 3,  stepsPerBeat: 1, subLabels: [''],                label: '3/4 · 1/4' },
+      // 2/4
+      '8_4':  { stepsPerBar: 8,  stepsPerBeat: 4, subLabels: ['', 'e', '&', 'a'], label: '2/4 · 1/16' },
+      '4_2':  { stepsPerBar: 4,  stepsPerBeat: 2, subLabels: ['', '&'],           label: '2/4 · 1/8' },
+      '2_1':  { stepsPerBar: 2,  stepsPerBeat: 1, subLabels: [''],                label: '2/4 · 1/4' },
+      // 5/4
+      '20_4': { stepsPerBar: 20, stepsPerBeat: 4, subLabels: ['', 'e', '&', 'a'], label: '5/4 · 1/16' },
+      '10_2': { stepsPerBar: 10, stepsPerBeat: 2, subLabels: ['', '&'],           label: '5/4 · 1/8' },
+      '5_1':  { stepsPerBar: 5,  stepsPerBeat: 1, subLabels: [''],                label: '5/4 · 1/4' },
+      // 6/4
+      '24_4': { stepsPerBar: 24, stepsPerBeat: 4, subLabels: ['', 'e', '&', 'a'], label: '6/4 · 1/16' },
+      '12_2': { stepsPerBar: 12, stepsPerBeat: 2, subLabels: ['', '&'],           label: '6/4 · 1/8' },
+      // Compound / odd meters (counted in eighths)
+      '6_3':  { stepsPerBar: 6,  stepsPerBeat: 3, subLabels: ['', '2', '3'],      label: '6/8 · 1/8',  compound68: true },
+      '12_6': { stepsPerBar: 12, stepsPerBeat: 2, subLabels: ['', 'e', '&', 'a'], label: '6/8 · 1/16', compound68: true },
+      '9_3':  { stepsPerBar: 9,  stepsPerBeat: 3, subLabels: ['', '2', '3'],      label: '9/8 · 1/8',  compound68: true },
+      '14_2': { stepsPerBar: 14, stepsPerBeat: 2, subLabels: ['', '&'],           label: '7/8 · 1/16' }
     };
 
     function getActivePercGrid() {
