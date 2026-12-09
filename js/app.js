@@ -2229,6 +2229,8 @@
       percPlaying: false,
       activeStepLength: 16,
       percGridMode: '16_4',
+      percTimeSig: '4_4',
+      percQuantize: 'sixteenth',
       percRate: 1.0,
       percSwing: 50,
       percSwingBase: '16',
@@ -2498,6 +2500,8 @@
         autoMutePercOnData: state.autoMutePercOnData,
         activeStepLength: state.activeStepLength,
         percGridMode: state.percGridMode,
+        percTimeSig: state.percTimeSig,
+        percQuantize: state.percQuantize,
         percRate: state.percRate,
         percSwing: state.percSwing,
         percSwingBase: state.percSwingBase,
@@ -4193,36 +4197,60 @@
       const frac = pat.durations[subStepIdx % pat.durations.length] || (1 / pat.durations.length);
       return getQuarterNoteDurationSec() * frac;
     }
-    const PERC_GRID_MODES = {
-      // 4/4 (metronome-default beat count)
-      '16_4': { stepsPerBar: 16, stepsPerBeat: 4, subLabels: ['', 'e', '&', 'a'], label: '4/4 · 1/16' },
-      '8_2':  { stepsPerBar: 8,  stepsPerBeat: 2, subLabels: ['', '&'],           label: '4/4 · 1/8' },
-      '4_1':  { stepsPerBar: 4,  stepsPerBeat: 1, subLabels: [''],                label: '4/4 · 1/4' },
-      '12_3': { stepsPerBar: 12, stepsPerBeat: 3, subLabels: ['', '&', 'a'],      label: '4/4 · 1/8T (12/8)' },
-      // 3/4
-      '12_4': { stepsPerBar: 12, stepsPerBeat: 4, subLabels: ['', 'e', '&', 'a'], label: '3/4 · 1/16' },
-      '6_2':  { stepsPerBar: 6,  stepsPerBeat: 2, subLabels: ['', '&'],           label: '3/4 · 1/8' },
-      '3_1':  { stepsPerBar: 3,  stepsPerBeat: 1, subLabels: [''],                label: '3/4 · 1/4' },
-      // 2/4
-      '8_4':  { stepsPerBar: 8,  stepsPerBeat: 4, subLabels: ['', 'e', '&', 'a'], label: '2/4 · 1/16' },
-      '4_2':  { stepsPerBar: 4,  stepsPerBeat: 2, subLabels: ['', '&'],           label: '2/4 · 1/8' },
-      '2_1':  { stepsPerBar: 2,  stepsPerBeat: 1, subLabels: [''],                label: '2/4 · 1/4' },
-      // 5/4
-      '20_4': { stepsPerBar: 20, stepsPerBeat: 4, subLabels: ['', 'e', '&', 'a'], label: '5/4 · 1/16' },
-      '10_2': { stepsPerBar: 10, stepsPerBeat: 2, subLabels: ['', '&'],           label: '5/4 · 1/8' },
-      '5_1':  { stepsPerBar: 5,  stepsPerBeat: 1, subLabels: [''],                label: '5/4 · 1/4' },
-      // 6/4
-      '24_4': { stepsPerBar: 24, stepsPerBeat: 4, subLabels: ['', 'e', '&', 'a'], label: '6/4 · 1/16' },
-      '12_2': { stepsPerBar: 12, stepsPerBeat: 2, subLabels: ['', '&'],           label: '6/4 · 1/8' },
-      // Compound / odd meters (counted in eighths)
-      '6_3':  { stepsPerBar: 6,  stepsPerBeat: 3, subLabels: ['', '2', '3'],      label: '6/8 · 1/8',  compound68: true },
-      '12_6': { stepsPerBar: 12, stepsPerBeat: 2, subLabels: ['', 'e', '&', 'a'], label: '6/8 · 1/16', compound68: true },
-      '9_3':  { stepsPerBar: 9,  stepsPerBeat: 3, subLabels: ['', '2', '3'],      label: '9/8 · 1/8',  compound68: true },
-      '14_2': { stepsPerBar: 14, stepsPerBeat: 2, subLabels: ['', '&'],           label: '7/8 · 1/16' }
+    // ===== Time Signature × Quantize grid model (DAW-style, two independent pickers) =====
+    const PERC_TS = {
+      '2_4':  { sixteenths: 8,  beats: 2, label: '2/4'  },
+      '3_4':  { sixteenths: 12, beats: 3, label: '3/4'  },
+      '4_4':  { sixteenths: 16, beats: 4, label: '4/4'  },
+      '5_4':  { sixteenths: 20, beats: 5, label: '5/4'  },
+      '6_4':  { sixteenths: 24, beats: 6, label: '6/4'  },
+      '6_8':  { sixteenths: 12, beats: 2, label: '6/8'  },
+      '7_8':  { sixteenths: 14, beats: 7, label: '7/8'  },
+      '9_8':  { sixteenths: 18, beats: 3, label: '9/8'  },
+      '12_8': { sixteenths: 24, beats: 4, label: '12/8' }
     };
-
+    // Standard DAW quantization list (note value per grid step)
+    const PERC_QUANT = [
+      { key: 'whole',        sixteenths: 16,    label: '1/1'   },
+      { key: 'half',         sixteenths: 8,     label: '1/2'   },
+      { key: 'quarter',      sixteenths: 4,     label: '1/4'   },
+      { key: 'qt',           sixteenths: 16 / 3, label: '1/4T' },
+      { key: 'eighth',       sixteenths: 2,     label: '1/8'   },
+      { key: 'et',           sixteenths: 8 / 3,  label: '1/8T' },
+      { key: 'sixteenth',    sixteenths: 1,     label: '1/16'  },
+      { key: 'st',           sixteenths: 4 / 3,  label: '1/16T' },
+      { key: 'thirtysecond', sixteenths: 0.5,   label: '1/32'  },
+      { key: 'sixtyfourth',  sixteenths: 0.25,  label: '1/64'  }
+    ];
+    // Old combined-mode keys -> (timeSig, quantize) so existing saved patterns still load
+    const LEGACY_GRID_TQ = {
+      '16_4': ['4_4', 'sixteenth'], '8_2': ['4_4', 'eighth'], '4_1': ['4_4', 'quarter'], '12_3': ['4_4', 'et'],
+      '12_4': ['3_4', 'sixteenth'], '6_2': ['3_4', 'eighth'], '3_1': ['3_4', 'quarter'],
+      '8_4': ['2_4', 'sixteenth'], '4_2': ['2_4', 'eighth'], '2_1': ['2_4', 'quarter'],
+      '20_4': ['5_4', 'sixteenth'], '10_2': ['5_4', 'eighth'], '5_1': ['5_4', 'quarter'],
+      '24_4': ['6_4', 'sixteenth'], '12_2': ['6_4', 'eighth'],
+      '6_3': ['6_8', 'eighth'], '12_6': ['6_8', 'sixteenth'], '9_3': ['9_8', 'eighth'], '14_2': ['7_8', 'sixteenth']
+    };
+    function makeSubLabels(spb) {
+      const out = [''];
+      const cycle = ['e', '&', 'a'];
+      for (let i = 1; i < Math.max(1, spb); i++) out.push(cycle[(i - 1) % 3]);
+      return out;
+    }
+    function buildGridConfig(tsKey, quantKey) {
+      const ts = PERC_TS[tsKey] || PERC_TS['4_4'];
+      const q = PERC_QUANT.find((x) => x.key === quantKey) || PERC_QUANT.find((x) => x.key === 'sixteenth');
+      const stepsPerBar = Math.max(1, Math.round(ts.sixteenths / q.sixteenths));
+      const stepsPerBeat = Math.max(1, Math.round(stepsPerBar / ts.beats));
+      return { stepsPerBar, stepsPerBeat, subLabels: makeSubLabels(stepsPerBeat), label: `${ts.label} · ${q.label}`, compound68: !!PERC_TS[tsKey] && tsKey.endsWith('_8') };
+    }
+    function gridFromLegacy(mode) {
+      const tq = LEGACY_GRID_TQ[mode] || ['4_4', 'sixteenth'];
+      return buildGridConfig(tq[0], tq[1]);
+    }
     function getActivePercGrid() {
-      return PERC_GRID_MODES[state.percGridMode] || PERC_GRID_MODES['16_4'];
+      if (state.percTimeSig && PERC_TS[state.percTimeSig]) return buildGridConfig(state.percTimeSig, state.percQuantize);
+      return gridFromLegacy(state.percGridMode);
     }
 
     function getPercTotalSteps() {
@@ -9526,10 +9554,13 @@
       await saveSettingToDB('perc_preset_gains_v1', presetMixerGains);
     }
 
-    const DEFAULT_PERC_META = { percGridMode: '16_4', percRate: 1, percSwing: 50, percSwingBase: '16', percBars: 1 };
+    const DEFAULT_PERC_META = { percTimeSig: '4_4', percQuantize: 'sixteenth', percGridMode: '16_4', percRate: 1, percSwing: 50, percSwingBase: '16', percBars: 1 };
     function applyPercMeta(m) {
       const mm = Object.assign({}, DEFAULT_PERC_META, m || {});
-      state.percGridMode = PERC_GRID_MODES[mm.percGridMode] ? mm.percGridMode : '16_4';
+      const __migTQ = LEGACY_GRID_TQ[mm.percGridMode] || ['4_4', 'sixteenth'];
+      state.percTimeSig = mm.percTimeSig && PERC_TS[mm.percTimeSig] ? mm.percTimeSig : __migTQ[0];
+      state.percQuantize = PERC_QUANT.some((x) => x.key === mm.percQuantize) ? mm.percQuantize : __migTQ[1];
+      state.percGridMode = '16_4'; // kept for legacy fallback only
       state.percRate = typeof mm.percRate === 'number' ? mm.percRate : 1;
       const rawSw = typeof mm.percSwing === 'number' ? mm.percSwing : 50;
       state.percSwing = rawSw < 50 ? Math.round(50 + (rawSw / 75) * 25) : Math.max(50, Math.min(75, rawSw));
@@ -9552,6 +9583,8 @@
     async function savePercPresetMetaToDB(key) {
       if (!key || key === 'clear') return;
       presetGrooveMeta[key] = {
+        percTimeSig: state.percTimeSig,
+        percQuantize: state.percQuantize,
         percGridMode: state.percGridMode,
         percRate: state.percRate,
         percSwing: state.percSwing,
@@ -11520,7 +11553,10 @@
     const percSwingVal = document.getElementById('percSwingVal');
 
     function syncPercGrooveControlsUI() {
-      if (percGridModeSelect) percGridModeSelect.value = state.percGridMode || '16_4';
+      const tsSel = document.getElementById('percTimeSigSelect');
+      const qSel = document.getElementById('percQuantizeSelect');
+      if (tsSel) tsSel.value = state.percTimeSig || '4_4';
+      if (qSel) qSel.value = state.percQuantize || 'sixteenth';
       if (percRateSelect) percRateSelect.value = String(state.percRate || 1);
       const swDisplay = Math.max(50, Math.min(75, Math.round(state.percSwing || 50)));
       if (percSwingSlider) percSwingSlider.value = String(swDisplay);
@@ -11537,15 +11573,23 @@
       state.activeStepLength = getPercTotalSteps();
     }
 
-    if (percGridModeSelect) {
-      percGridModeSelect.addEventListener('change', (e) => {
-        state.percGridMode = PERC_GRID_MODES[e.target.value] ? e.target.value : '16_4';
-        state.activeStepLength = getPercTotalSteps();
-        state.seqStepIndex = 0;
-        renderSequencerGrid();
-        persistConsolePreferences();
-      });
-    }
+    const percTimeSigSelect = document.getElementById('percTimeSigSelect');
+    const percQuantizeSelect = document.getElementById('percQuantizeSelect');
+    const applyGridChange = () => {
+      state.activeStepLength = getPercTotalSteps();
+      state.seqStepIndex = 0;
+      renderSequencerGrid();
+      syncPercGrooveControlsUI();
+      persistConsolePreferences();
+    };
+    percTimeSigSelect?.addEventListener('change', (e) => {
+      state.percTimeSig = PERC_TS[e.target.value] ? e.target.value : '4_4';
+      applyGridChange();
+    });
+    percQuantizeSelect?.addEventListener('change', (e) => {
+      if (PERC_QUANT.some((x) => x.key === e.target.value)) state.percQuantize = e.target.value;
+      applyGridChange();
+    });
 
     if (percRateSelect) {
       percRateSelect.addEventListener('change', (e) => {
@@ -11641,7 +11685,9 @@
         if (typeof prefs.percGainR === 'number') state.percGainR = prefs.percGainR;
         if (typeof prefs.autoMuteClickOnData === 'boolean') state.autoMuteClickOnData = prefs.autoMuteClickOnData;
         if (typeof prefs.autoMutePercOnData === 'boolean') state.autoMutePercOnData = prefs.autoMutePercOnData;
-        if (typeof prefs.percGridMode === 'string' && PERC_GRID_MODES[prefs.percGridMode]) state.percGridMode = prefs.percGridMode;
+        if (typeof prefs.percTimeSig === 'string' && PERC_TS[prefs.percTimeSig]) state.percTimeSig = prefs.percTimeSig;
+        if (typeof prefs.percQuantize === 'string' && PERC_QUANT.some((x) => x.key === prefs.percQuantize)) state.percQuantize = prefs.percQuantize;
+        if (typeof prefs.percGridMode === 'string') { const tq = LEGACY_GRID_TQ[prefs.percGridMode]; if (tq && !PERC_TS[state.percTimeSig]) { state.percTimeSig = tq[0]; state.percQuantize = tq[1]; } }
         if (typeof prefs.percRate === 'number' && prefs.percRate >= 0.5 && prefs.percRate <= 2) state.percRate = prefs.percRate;
         if (typeof prefs.percSwing === 'number') {
         state.percSwing = prefs.percSwing < 50 ? Math.round(50 + (prefs.percSwing / 75) * 25) : Math.max(50, Math.min(75, prefs.percSwing));

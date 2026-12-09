@@ -1703,27 +1703,30 @@ OFF</button>
 
       <div class="perc-groove-bar">
         <div class="perc-groove-group">
-          <span class="section-label">GRID</span>
-          <select id="percGridModeSelect" class="guard" aria-label="Percussion Grid Resolution" style="min-height:28px;padding:3px 22px 3px 7px;font-size:0.72rem;color:var(--mode-accent-hi);">
-            <option value="16_4" selected>4/4 · 1/16</option>
-            <option value="8_2">4/4 · 1/8</option>
-            <option value="4_1">4/4 · 1/4</option>
-            <option value="12_3">4/4 · 1/8T (12/8)</option>
-            <option value="12_4">3/4 · 1/16</option>
-            <option value="6_2">3/4 · 1/8</option>
-            <option value="3_1">3/4 · 1/4</option>
-            <option value="8_4">2/4 · 1/16</option>
-            <option value="4_2">2/4 · 1/8</option>
-            <option value="2_1">2/4 · 1/4</option>
-            <option value="20_4">5/4 · 1/16</option>
-            <option value="10_2">5/4 · 1/8</option>
-            <option value="5_1">5/4 · 1/4</option>
-            <option value="24_4">6/4 · 1/16</option>
-            <option value="12_2">6/4 · 1/8</option>
-            <option value="6_3">6/8 · 1/8</option>
-            <option value="12_6">6/8 · 1/16</option>
-            <option value="9_3">9/8 · 1/8</option>
-            <option value="14_2">7/8 · 1/16</option>
+          <span class="section-label">SIG</span>
+          <select id="percTimeSigSelect" class="guard" aria-label="Percussion Time Signature" style="min-height:28px;padding:3px 22px 3px 7px;font-size:0.72rem;color:var(--mode-accent-hi);">
+            <option value="2_4">2/4</option>
+            <option value="3_4">3/4</option>
+            <option value="4_4" selected>4/4</option>
+            <option value="5_4">5/4</option>
+            <option value="6_4">6/4</option>
+            <option value="6_8">6/8</option>
+            <option value="7_8">7/8</option>
+            <option value="9_8">9/8</option>
+            <option value="12_8">12/8</option>
+          </select>
+          <span class="section-label">QNT</span>
+          <select id="percQuantizeSelect" class="guard" aria-label="Percussion Quantize" style="min-height:28px;padding:3px 22px 3px 7px;font-size:0.72rem;color:var(--mode-accent-hi);">
+            <option value="whole">1/1</option>
+            <option value="half">1/2</option>
+            <option value="quarter">1/4</option>
+            <option value="qt">1/4T</option>
+            <option value="eighth">1/8</option>
+            <option value="et">1/8T</option>
+            <option value="sixteenth" selected>1/16</option>
+            <option value="st">1/16T</option>
+            <option value="thirtysecond">1/32</option>
+            <option value="sixtyfourth">1/64</option>
           </select>
           <span class="section-label" style="margin-left:4px;">RATE</span>
           <select id="percRateSelect" class="guard" aria-label="Percussion Time Scale" style="min-height:28px;padding:3px 22px 3px 7px;font-size:0.72rem;">
