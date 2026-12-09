@@ -12610,6 +12610,13 @@
         updateDriveBadges();
         if (navigator.onLine) {
           await syncDriveCatalog(true);
+          // Auto-clean: when the folder link changed, delete cached songs that no
+          // longer belong to the newly-synced folder (keeps the device from being
+          // cluttered with old downloads). Only files not in the new folder are removed.
+          if (folderChanged) {
+            const nRemoved = await cleanDriveOrphans();
+            if (nRemoved > 0) notify(`สลับโฟลเดอร์แล้ว: ลบไฟล์เก่าที่ไม่ตรงกับโฟลเดอร์ใหม่ (${nRemoved} ไฟล์) ✓`, 5200);
+          }
         } else {
           notify('บันทึกลิ้งก์โฟลเดอร์แล้ว — ระบบจะซิงก์ให้เมื่อเชื่อมต่ออินเทอร์เน็ต ✓', 5000);
           renderDriveLibraryList();
@@ -12650,9 +12657,12 @@
         runDriveBackgroundCache(true);
       });
 
-      cleanOrphansBtn?.addEventListener('click', async () => {
+      // Delete every cached song that is NOT in the currently-synced drive folder.
+      // Shared by the manual "ล้างไฟล์เก่า" button AND the automatic cleanup that
+      // runs when the user swaps the Google Drive folder link.
+      const cleanDriveOrphans = async () => {
         const targets = [...driveState.orphanDriveIds];
-        if (!targets.length) return;
+        if (!targets.length) return 0;
         for (const sid of targets) {
           try { await deleteSongFromDB(sid); } catch (_) {}
         }
@@ -12661,7 +12671,11 @@
         await refreshDriveCachedIdSet();
         refreshOfflineSongCountButton();
         renderDriveLibraryList();
-        notify(`ล้างไฟล์แคชเก่าที่ไม่ตรงกับโฟลเดอร์ปัจจุบันแล้ว (${targets.length} ไฟล์) ✓`, 4500);
+        return targets.length;
+      };
+      cleanOrphansBtn?.addEventListener('click', async () => {
+        const n = await cleanDriveOrphans();
+        if (n > 0) notify(`ล้างไฟล์แคชเก่าที่ไม่ตรงกับโฟลเดอร์ปัจจุบันแล้ว (${n} ไฟล์) ✓`, 4500);
       });
 
       const cacheBtn = document.getElementById('driveCacheAllBtn');
