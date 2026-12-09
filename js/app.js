@@ -1,0 +1,13723 @@
+
+    const APP_NAME = 'STAGE CONSOLE';
+    const APP_VERSION = '1.0.0';
+
+    // ===== UPDATE / INSTALL NUDGE CONTROL =====
+    // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
+    const DISABLE_UPDATE_AND_INSTALL_NUDGES = false;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const badge = document.getElementById('appVersionBadge');
+      if (badge) badge.textContent = `v${APP_VERSION}`;
+      const label = document.getElementById('appVersionLabel');
+      if (label) label.textContent = `${APP_NAME} · v${APP_VERSION}`;
+
+      document.querySelectorAll('.setup-subtab').forEach((tabBtn) => {
+        tabBtn.addEventListener('click', () => {
+          const target = tabBtn.dataset.setupTab;
+          document.querySelectorAll('.setup-subtab').forEach((b) => {
+            const active = b.dataset.setupTab === target;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-selected', String(active));
+          });
+          document.querySelectorAll('.setup-pane').forEach((pane) => {
+            pane.classList.toggle('active', pane.dataset.setupPane === target);
+          });
+          if (target === 'mpc' && typeof syncSetupMpcPadSelect === 'function') {
+            syncSetupMpcPadSelect();
+          }
+        });
+      });
+    });
+
+    // 🎛 Quick Mixer — เปิดหน้า SETUP → มิกเซอร์ ตรง ๆ
+    document.addEventListener('DOMContentLoaded', () => {
+      const btn = document.getElementById('btnQuickMixer');
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        const setupView = document.getElementById('view-setup');
+        if (!setupView || !setupView.classList.contains('active')) {
+          document.querySelector('[data-right-tab="setup"]')?.click();
+        }
+        setTimeout(() => {
+          document.querySelector('.setup-subtab[data-setup-tab="mixer"]')?.click();
+          const t = document.getElementById('rightViewTitle');
+          if (t) t.textContent = 'SETUP · MIXER';
+        }, 40);
+      });
+    });
+
+    // Non-blocking replacements for notify()/prompt() so the audio scheduler never freezes on stage
+    function notify(msg, ms = 3600) {
+      const host = document.getElementById('toastHost');
+      if (!host) return;
+      const el = document.createElement('div');
+      el.className = 'toast-msg';
+      el.textContent = String(msg);
+      host.appendChild(el);
+      setTimeout(() => el.remove(), ms);
+    }
+
+    let isPromptOpen = false;
+
+    // ===== Per-bus 4-band EQ (StageRhythm-style), applies to SC's real audio graph =====
+    let scCtx = null;
+    const EB_DEFAULTS = [
+      { type: 'lowshelf',  freq: 80,   Q: 0.7, gain: 0 },
+      { type: 'peaking',   freq: 350,  Q: 1.0, gain: 0 },
+      { type: 'peaking',   freq: 2500, Q: 1.0, gain: 0 },
+      { type: 'highshelf', freq: 8000, Q: 0.7, gain: 0 }
+    ];
+    const scBusEq = {};
+    const scBusEqNodes = {};
+    let scEqTarget = 'perc';
+    // Multi-stage Butterworth cut slopes (12/18/24/36/48 dB/oct) — ported from Rhythm Box
+    const CUT_SLOPE_STAGES = {
+      12: [{ q: 0.7071, mult: 1.0 }],
+      18: [{ q: 0.7071, mult: 1.0 }, { q: 0.50, mult: 0.72 }],
+      24: [{ q: 0.5412, mult: 1.0 }, { q: 1.3065, mult: 1.0 }],
+      36: [{ q: 0.5176, mult: 1.0 }, { q: 0.7071, mult: 1.0 }, { q: 1.9319, mult: 1.0 }],
+      48: [{ q: 0.5098, mult: 1.0 }, { q: 0.6013, mult: 1.0 }, { q: 0.9000, mult: 1.0 }, { q: 2.5629, mult: 1.0 }]
+    };
+    function normalizeCutSlope(val) { const n = Number(val); return CUT_SLOPE_STAGES[n] ? n : 12; }
+    function scEqCreateBus(key, gL, gR, endL, endR) {
+      if (!scCtx) return;
+      scBusEq[key] = {
+        on: false,
+        hpfEnabled: false, hpfFreq: 80, hpfSlope: 12,
+        lpfEnabled: false, lpfFreq: 18000, lpfSlope: 12,
+        bands: JSON.parse(JSON.stringify(EB_DEFAULTS))
+      };
+      const mkCut = () => [0, 1, 2, 3].map(() => { const f = scCtx.createBiquadFilter(); f.type = 'peaking'; f.frequency.value = 1000; f.Q.value = 0.707; f.gain.value = 0; return f; });
+      const mkEq = () => EB_DEFAULTS.map((d) => { const f = scCtx.createBiquadFilter(); f.type = d.type; f.frequency.value = d.freq; f.Q.value = d.Q; f.gain.value = 0; return f; });
+      const mk = (g, end) => {
+        try { g.disconnect(); } catch (_) {}
+        const hpf = mkCut();
+        const eq = mkEq();
+        const lpf = mkCut();
+        let cur = g;
+        [...hpf, ...eq, ...lpf].forEach((n) => { cur.connect(n); cur = n; });
+        cur.connect(end);
+        return { hpf, eq, lpf };
+      };
+      scBusEqNodes[key] = { L: mk(gL, endL), R: mk(gR, endR) };
+    }
+    function scApplyBusEq(key) {
+      const s = scBusEq[key]; const ns = scBusEqNodes[key];
+      if (!scCtx || !s || !ns) return;
+      const now = scCtx.currentTime;
+      const bypassed = !s.on;
+      // 4-band parametric EQ
+      EB_DEFAULTS.forEach((d, i) => {
+        const b = s.bands[i] || d;
+        const effOn = !bypassed && b.enabled !== false;
+        const g = effOn ? b.gain : 0;
+        const effType = effOn ? b.type : 'peaking';
+        ['L', 'R'].forEach((side) => {
+          const n = ns[side].eq[i];
+          n.type = effType;
+          n.gain.setTargetAtTime(g, now, 0.01);
+          n.frequency.setTargetAtTime(b.freq, now, 0.01);
+          n.Q.setTargetAtTime(b.Q, now, 0.01);
+        });
+      });
+      // Multi-stage Butterworth HPF (Low-Cut)
+      const hpfSpec = (!bypassed && s.hpfEnabled) ? (CUT_SLOPE_STAGES[normalizeCutSlope(s.hpfSlope)] || []) : [];
+      const hpfFreq = Math.max(20, Math.min(500, Number(s.hpfFreq) || 80));
+      // Multi-stage Butterworth LPF (High-Cut)
+      const lpfSpec = (!bypassed && s.lpfEnabled) ? (CUT_SLOPE_STAGES[normalizeCutSlope(s.lpfSlope)] || []) : [];
+      const lpfFreq = Math.max(1000, Math.min(20000, Number(s.lpfFreq) || 18000));
+      ['L', 'R'].forEach((side) => {
+        ns[side].hpf.forEach((node, i) => {
+          const spec = hpfSpec[i];
+          if (!spec) { if (node.type !== 'peaking') node.type = 'peaking'; node.gain.setTargetAtTime(0, now, 0.015); return; }
+          if (node.type !== 'highpass') node.type = 'highpass';
+          node.frequency.setTargetAtTime(Math.max(18, Math.min(20000, hpfFreq * spec.mult)), now, 0.015);
+          node.Q.setTargetAtTime(spec.q, now, 0.015);
+        });
+        ns[side].lpf.forEach((node, i) => {
+          const spec = lpfSpec[i];
+          if (!spec) { if (node.type !== 'peaking') node.type = 'peaking'; node.gain.setTargetAtTime(0, now, 0.015); return; }
+          if (node.type !== 'lowpass') node.type = 'lowpass';
+          const invMult = spec.mult ? (1 / spec.mult) : 1.0;
+          node.frequency.setTargetAtTime(Math.max(800, Math.min(21000, lpfFreq * invMult)), now, 0.015);
+          node.Q.setTargetAtTime(spec.q, now, 0.015);
+        });
+      });
+    }
+    function scApplyAllBusEq() { Object.keys(scBusEq).forEach((k) => scApplyBusEq(k)); }
+    function serializeScBusEq() {
+      const o = {};
+      Object.keys(scBusEq).forEach((k) => {
+        const s = scBusEq[k];
+        if (!s || !Array.isArray(s.bands)) return;
+        o[k] = {
+          on: !!s.on,
+          hpfEnabled: !!s.hpfEnabled, hpfFreq: s.hpfFreq || 80, hpfSlope: normalizeCutSlope(s.hpfSlope),
+          lpfEnabled: !!s.lpfEnabled, lpfFreq: s.lpfFreq || 18000, lpfSlope: normalizeCutSlope(s.lpfSlope),
+          bands: s.bands.map((b) => ({ type: b.type, freq: b.freq, q: b.Q, gain: b.gain, enabled: b.enabled !== false }))
+        };
+      });
+      return o;
+    }
+    function restoreScBusEq(o) {
+      if (!o || typeof o !== 'object') return;
+      Object.keys(o).forEach((k) => {
+        if (!scBusEq[k] || !scBusEq[k].bands) return;
+        const src = o[k];
+        if (!src || !Array.isArray(src.bands)) return;
+        scBusEq[k].on = !!src.on;
+        if (typeof src.hpfEnabled === 'boolean') scBusEq[k].hpfEnabled = src.hpfEnabled;
+        if (typeof src.hpfFreq === 'number') scBusEq[k].hpfFreq = src.hpfFreq;
+        if (typeof src.hpfSlope === 'number') scBusEq[k].hpfSlope = normalizeCutSlope(src.hpfSlope);
+        if (typeof src.lpfEnabled === 'boolean') scBusEq[k].lpfEnabled = src.lpfEnabled;
+        if (typeof src.lpfFreq === 'number') scBusEq[k].lpfFreq = src.lpfFreq;
+        if (typeof src.lpfSlope === 'number') scBusEq[k].lpfSlope = normalizeCutSlope(src.lpfSlope);
+        src.bands.forEach((srcBand, i) => {
+          const b = scBusEq[k].bands[i]; if (!b || !srcBand) return;
+          if (['lowshelf','peaking','highshelf','lowpass','highpass','notch'].includes(srcBand.type)) b.type = srcBand.type;
+          if (typeof srcBand.freq === 'number') b.freq = srcBand.freq;
+          if (typeof srcBand.q === 'number') b.Q = srcBand.q;
+          if (typeof srcBand.gain === 'number') b.gain = srcBand.gain;
+          if (typeof srcBand.enabled === 'boolean') b.enabled = srcBand.enabled;
+        });
+      });
+      Object.keys(scBusEq).forEach((k) => scApplyBusEq(k));
+    }
+
+    // ===== Per-bus REVERB send (StageRhythm-style insert FX) =====
+    let scRevWet = null;
+    let scRevConvolver = null;
+    let scRevSend = null;
+    const scRevBusIn = {};
+    function scEnsureRevState() {
+      if (!state.busRev) state.busRev = { data: 0, metro: 0, perc: 0, sfx: 0 };
+      if (state.revAmount == null) state.revAmount = 0.5;
+      if (state.revOn == null) state.revOn = false;
+    }
+    function scSetRevWet() {
+      if (!scRevWet || !scCtx) return;
+      const amount = state.revOn ? (state.revAmount || 0) : 0;
+      scRevWet.gain.setTargetAtTime(amount, scCtx.currentTime, 0.02);
+    }
+    function scApplyRevAll() {
+      scEnsureRevState();
+      Object.keys(scRevBusIn).forEach((k) => { const s = scRevBusIn[k]; if (s) s.gain.setTargetAtTime(state.busRev[k] || 0, scCtx.currentTime, 0.01); });
+      scSetRevWet();
+    }
+    function askText(title, def = '') {
+      if (isPromptOpen) return Promise.resolve(null);
+      isPromptOpen = true;
+      return new Promise((resolve) => {
+        const bd = document.getElementById('promptBackdrop');
+        const inp = document.getElementById('promptInput');
+        const ok = document.getElementById('promptOkBtn');
+        const cancel = document.getElementById('promptCancelBtn');
+        document.getElementById('promptTitle').textContent = title;
+        inp.value = def;
+        bd.classList.add('open');
+        setTimeout(() => { inp.focus(); inp.select(); }, 30);
+        const done = (val) => {
+          isPromptOpen = false;
+          bd.classList.remove('open');
+          ok.onclick = null; cancel.onclick = null; inp.onkeydown = null;
+          resolve(val);
+        };
+        ok.onclick = () => done(inp.value);
+        cancel.onclick = () => done(null);
+        inp.onkeydown = (e) => {
+          if (e.key === 'Enter') done(inp.value);
+          else if (e.key === 'Escape') done(null);
+        };
+      });
+    }
+
+    window.addEventListener('unhandledrejection', (ev) => {
+      const r = ev.reason;
+      const name = r && r.name;
+      if (name === 'NotAllowedError' || name === 'AbortError') return;
+      notify('ERROR: ' + ((r && r.message) || r || 'unknown'));
+    });
+
+    let wakeLockSentinel = null;
+    let wakeLockPending = false;
+
+    async function requestScreenWakeLock() {
+      try {
+        if ('wakeLock' in navigator && !wakeLockSentinel && !wakeLockPending) {
+          wakeLockPending = true;
+          try {
+            const s = await navigator.wakeLock.request('screen');
+            wakeLockSentinel = s;
+            s.addEventListener('release', () => { if (wakeLockSentinel === s) wakeLockSentinel = null; });
+          } finally {
+            wakeLockPending = false;
+          }
+        }
+      } catch (_) {}
+    }
+
+    function releaseScreenWakeLock(force = false) {
+      if (!force && typeof state !== 'undefined' && state.keepScreenAwake) return;
+      const s = wakeLockSentinel;
+      wakeLockSentinel = null;
+      try { if (s) s.release(); } catch (_) {}
+    }
+
+    let swRegistrationRef = null;
+    let swReloadScheduled = false;
+    let latestVersionManifest = null;
+    let lastUpdateCheckTs = 0;
+    let lastNotifiedUpdateVersion = null;
+    let dismissedUpdateBannerVersion = null;
+
+    function showUpdateNoticeBanner(remote) {
+      const banner = document.getElementById('updateNoticeBanner');
+      if (!banner || !remote || !remote.version) return;
+      if (dismissedUpdateBannerVersion === remote.version) return;
+      const titleEl = document.getElementById('updateBannerTitle');
+      const summaryEl = document.getElementById('updateBannerSummary');
+      if (titleEl) titleEl.textContent = `มีเวอร์ชันใหม่ v${remote.version} (ปัจจุบัน v${APP_VERSION})`;
+      if (summaryEl) summaryEl.textContent = remote.summary ? `— ${remote.summary}` : '';
+      banner.classList.add('show');
+    }
+
+    function hideUpdateNoticeBanner() {
+      const banner = document.getElementById('updateNoticeBanner');
+      if (banner) banner.classList.remove('show');
+    }
+
+    const LOCAL_FALLBACK_MANIFEST = {
+      name: APP_NAME,
+      version: APP_VERSION,
+      releaseDate: '2026-12-07',
+      summary: 'แก้ไขแพทเทิร์นจังหวะไทยทั้ง 12 แบบใน Bank F3 ให้ลงจังหวะ ฉิ่ง-ฉับ-ฉาบ และคองก้าแม่นยำตามมาตรฐานดนตรีไทย',
+      changelog: [
+        {
+          version: '2.17.26',
+          date: '2026-12-07',
+          added: [],
+          fixed: [
+            'ปรับปรุงแพทเทิร์นจังหวะไทยทั้งหมดใน Bank F3 (สามช่า, รำวง, ลูกทุ่ง, หมอลำ, ลำซิ่ง, กันตรึม, ตะลุง, กลองยาว, หน้าทับ, ชาโดว์, ลูกกรุง, เพื่อชีวิต) ให้ฉิ่ง-ฉับลงจังหวะ 1-2-3-4 ตรงจังหวะ ฉาบยกจังหวะ & ชัดเจน และจังหวะคองก้าเป็นธรรมชาติไม่เพี้ยน'
+          ]
+        },
+        {
+          version: '2.17.25',
+          date: '2026-12-07',
+          added: [
+            'เพิ่มแถบแจ้งเตือนอัปเดตเวอร์ชันใหม่ (#updateNoticeBanner) ด้านบนหน้าจออัตโนมัติเมื่อมีเวอร์ชันใหม่ พร้อมปุ่ม "⬇ อัปเดตตอนนี้", "รายละเอียด" และ "ไว้ทีหลัง" โดยไม่ขัดจังหวะขณะเล่นสดบนเวที',
+            'เพิ่มการตรวจสอบอัปเดตอัตโนมัติเมื่อเปิดแอป, เมื่อต่อ Wi-Fi/อินเทอร์เน็ตใหม่, เมื่อสลับกลับมาเปิดแอป (ทุก 2 นาที), ทุก 5 นาทีขณะเปิดค้างไว้ และเมื่อ Service Worker พบไฟล์ใหม่'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.24',
+          date: '2026-12-07',
+          added: [
+            'เพิ่ม Percussion Bank เป็น 8 Bank แบ่งเป็นฝั่งซ้าย FACTORY (F1–F4) 48 จังหวะมาตรฐานครอบคลุมทุกแนวเพลง (Pop/Rock/Funk, Latin/Ballroom, ไทย/ลูกทุ่ง/อีสาน, Dance/Utility) และฝั่งขวา USER (U1–U4) 48 ช่องสำหรับผู้ใช้งาน',
+            'ย้ายจังหวะเดิมของผู้ใช้งาน (พร้อมชื่อ สี ความดัง และตำแหน่งแพดเดิม) ไปยังฝั่ง USER (U1–U4) โดยอัตโนมัติเมื่ออัปเดต',
+            'จัดเครื่องดนตรีไทย (ฉิ่ง ฉับ ฉาบ ฆ้อง) ให้อยู่เฉพาะในจังหวะไทย (Bank F3) เท่านั้น'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.23',
+          date: '2026-12-07',
+          added: [
+            'เพิ่มฟีเจอร์จิ้มค้างที่ตัวเลขความเร็ว (ทั้งช่อง BPM ปัจจุบัน และ NEXT ล่วงหน้า) แล้วเลื่อนขึ้น-ลงเพื่อเพิ่ม/ลดความเร็วได้ทันที โดยปุ่ม − / + ข้างตัวเลขยังคงใช้งานได้ตามปกติ',
+            'แตะสั้น ๆ ที่ตัวเลขยังคงเปิดป๊อปอัปแป้นตัวเลข (BPM Keypad) ลอยเฉพาะฝั่งเมโทรนอมด้านขวา'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.22',
+          date: '2026-12-07',
+          added: [
+            'ตัดสไลด์ปรับความเร็วแนวตั้งออก และจัดสัดส่วนพื้นที่ระหว่างฝั่งเล่นดาต้า (ซ้าย) กับเมโทรนอม (ขวา) ให้สมดุลเท่ากัน 50/50',
+            'เพิ่มปุ่ม − / + ข้างช่องแสดงผลความเร็วทั้งปัจจุบัน (BPM) และล่วงหน้า (NEXT) เพื่อเพิ่ม/ลดความเร็วทีละ 1 BPM ได้ทันที (รองรับกดค้างเลื่อนต่อเนื่อง)',
+            'ปรับป๊อปอัปแป้นตัวเลขตั้งค่าความเร็ว (BPM Keypad) ให้ลอยคลุมเฉพาะฝั่งเมโทรนอมด้านขวา ไม่บังฝั่งเล่นดาต้าด้านซ้าย'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.21',
+          date: '2026-12-03',
+          added: [
+            'เพิ่มสไลเดอร์ RELEASE ใน Pad Editor ให้ตั้งระยะเฟดออกตอนปล่อยนิ้วของแพดโหมด HOLD ได้เป็นรายแพด (0.02–2.0s, ค่าเริ่มต้น 0.45s) และบันทึกข้ามรีโหลด'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.20',
+          date: '2026-12-03',
+          added: [],
+          fixed: [
+            'แก้แพดแบบ HOLD (กดค้าง) ตอนปล่อยนิ้วจะเฟดออกอย่างเนียน ๆ (~450 ms) แทนการตัดขาดกะทันหัน'
+          ]
+        },
+        {
+          version: '2.17.19',
+          date: '2026-12-03',
+          added: [
+            'หัวแพดและป้ายที่มุมบนบอกโหมดเล่นด้วยสีชัดเจน: เขียวฟ้า ▶ SHOT (แตะเล่นจบ), เขียว ↻ LOOP (วนลูป), ส้ม ● HOLD (กดค้าง) — ดูจากแถบหัวแพดหรือป้ายสีได้ทันที',
+            'เส้นขอบล่างของแพดยังคงใช้สีหมวดหมู่ที่ผู้ใช้ตั้งไว้ (amber/teal/purple ฯลฯ) โดยไม่หายไป'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.18',
+          date: '2026-12-03',
+          added: [
+            'เปลี่ยนหน่วยแสดงผลของมิเตอร์ระดับเสียงสด (VU Meter) ทุกส่วน (DATA/METRO/PERC/SFX) จาก dB เป็น dBFS ให้ตรงกับค่าที่วัดจริงและเข้าใจง่าย'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.17',
+          date: '2026-12-03',
+          added: [
+            'เปลี่ยนชื่อปุ่มเลือก Bank ของแพด MPC/PAD เป็น 1A–1D (ฝั่งลำโพง/DATA) และ 2A–2D (ฝั่งเมโทรนอม/CLICK) ดูชัดว่า Bank ไหนเล่นออกลำโพงหรือเมโทรนอม',
+            'ย้ายปุ่ม ■ STOP ALL มาอยู่แถวเดียวกันกับปุ่มเลือก Bank และจัดขนาดสมดุล เพื่อเพิ่มพื้นที่ขยายปุ่มแพด'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.16',
+          date: '2026-12-03',
+          added: [
+            'เพิ่มปุ่ม 💾 SAVE TRIM + L/R ในส่วน DATA OUTPUT — บันทึกค่าตัดหัว-ท้ายและความดังซ้าย/ขวาไว้กับเพลงนั้นทันที (พร้อมยืนยันผล) เปิดเพลงเดิมครั้งหน้าจะดึงค่าที่บันทึกไว้กลับมาโดยอัตโนมัติ'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.15',
+          date: '2026-12-03',
+          added: [
+            'เพิ่มมิเตอร์ระดับเสียงสด (VU Meter) บนสไลด์โวลลุ่มทุกส่วน (DATA/METRO/PERC/SFX) ในมิกเซอร์ — แถบเขียว→เหลือง→แดงแบบเรียลไทม์ พร้อมอ่านค่า dBFS'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.14',
+          date: '2026-12-03',
+          added: [
+            'แยกปุ่มเลือก Bank ของแพด MPC/SFX เป็น 2 ฝั่ง — ซ้าย = ลำโพง (DATA) Bank A–D, ขวา = เมโทรนอม (CLICK) Bank E–H (รองรับ 64 ช่อง, ฝั่งละ 4 Bank)',
+            'เพิ่มเมนูลิมิตเตอร์แยกข้างซ้าย/ขวา (CEILING เพดานเอาต์พุต + THRESHOLD ระดับเริ่มกด) ในแท็บมิกเซอร์ของการตั้งค่า — กันเสียงล้น/คลิป และเซฟหู ปรับได้แบบเรียลไทม์และบันทึกข้ามรีโหลด'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.13',
+          date: '2026-12-03',
+          added: [
+            'แพด Stage Effect SFX 17 ตัว (Wind Chimes, Cymbal Roll, Bravo, Applause, Funny Rimshot, Comedy Drum, Sad-Trumpet, Scratch, Gong, Drop Sound, Horror, Rain, Nights, Thunder, Wind Blowing, Motorcycle, Gun) — ออกเฉพาะช่อง DATA/ลำโพงผู้ชม (LED สี teal)',
+            'ไฟล์ที่ยาวเกิน 5 วินาทีตั้งเป็นโหมดกดค้าง HOLD — ปล่อยมือจะเฟดลงเนียน ๆ ไม่ตัด',
+            'เพิ่ม Bank F ของแพด MPC/SFX (ตอนนี้รองรับ 48 ช่อง, Bank A–F)',
+            'เพิ่มช่องสัญญาณออกแบบใหม่ DATA เพลง ใน Pad Editor สำหรับแพดที่ต้องดังเฉพาะช่องดนตรี/ลำโพงผู้ชม',
+            'ย้ายแพดเสียงพูดสื่อสารในวง 17 ตัวจาก Bank C/D/E ไปอยู่ Bank D/E/F เพื่อเปิดที่ Bank A–C ให้เอฟเฟกต์ โดยไม่ทับซ้อนกัน'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.12',
+          date: '2026-12-03',
+          added: [
+            'แพดเสียงพูด/สื่อสารในวง 17 ตัว (Bank C 8 · Bank D 8 · Bank E 1) — ชื่อไทย, กดครั้งเดียวเล่นจบ, ล้อกออกช่องเดียวกับเมโทรนอมเท่านั้น (ไม่ดังออกลำโพงผู้ชม)',
+            'เพิ่ม Bank E ของแพด MPC/SFX (รองรับแพดเกิน 32 ช่อง)',
+            'เพิ่มช่องสัญญาณออกแบบใหม่ CLK เมโทรนอม ใน Pad Editor สำหรับแพดที่ต้องดังเฉพาะช่องคลิก' 
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.11',
+          date: '2026-12-03',
+          added: [
+            'โหมด SWAP PAD สำหรับแพด MPC/SFX (32 ช่อง, Bank A–D) และแพดเพอคัสชั่น (48 ช่อง, Bank A–D): แตะ 2 ช่องเพื่อสลับเนื้อหา/เสียง/สี/ชื่อข้าม Bank ได้ และลำดับที่สลับไว้คงอยู่หลัง reload'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.10',
+          date: '2026-12-03',
+          added: [
+            'เพลงในคิวตั้งค่าคีย์ (KEY) และความเร็ว (BPM เป้าหมาย) แยกต่อเพลงได้ล่วงหน้าก่อนกดเล่น — มี dropdown KEY และ BPM ในแต่ละแถวของคิว และค่านี้ใช้เมื่อกด ▶ / CUE / Auto-Chain / Handoff'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.9',
+          date: '2026-12-03',
+          added: [],
+          fixed: [
+            'iPad: ตอนพิมพ์ค้นหาเพลงแป้นพิมพ์ลอยบังผลการค้นหา — เดี๋ยวนี้ผลการค้นหาเลื่อนขึ้นอยู่เหนือคีย์บอร์ดอัตโนมัติทั้งช่องค้นหา Google Drive และหน้าต่างคลังเพลงออฟไลน์'
+          ]
+        },
+        {
+          version: '2.17.8',
+          date: '2026-12-03',
+          added: [
+            'แถบสไลด์ทุกตัวมีขีดระดับบอกขั้น (tick marks) และจุดค่ากลาง/unity (100%) เป็นเส้นสีเหลืองสว่างชัดเจน — เห็นได้ทันทีว่าเลื่อนสไลด์ไปตรงไหนคือระดับไหน'
+          ],
+          fixed: []
+        },
+        {
+          version: '2.17.7',
+          date: '2026-12-03',
+          added: [],
+          fixed: [
+            'แก้ autocorrelation ที่เดาผิดเป็นครึ่งความเร็วจริง (เช่น คลิก 108 ได้ค่าผิดเป็น 54) — เปลี่ยนเป็นเลือกคาบจังหวะมูลฐาน + ปรับละเอียดแบบ parabolic',
+            'ผลตรวจคลิกมีอำนาจเหนือค่า BPM เก่าที่ค้างจากระบบชื่อไฟล์เดิม — ตอนโหลดเพลงจะอัปเดตเป็นค่าจริงจากคลิกและบันทึกกลับลงฐานข้อมูล (แก้กรณีขึ้น 120 ทั้งที่คลิกจริง 106)'
+          ]
+        },
+        {
+          version: '2.17.6',
+          date: '2026-12-02',
+          added: [],
+          fixed: [
+            'บันทึกค่า Percussion Humanize, MPC Note Repeat (เปิด/ปิด) และอัตรา Note Repeat ลงฐานข้อมูลและไฟล์สำรอง JSON — เดิมเก็บเฉพาะใน localStorage'
+          ]
+        },
+        {
+          version: '2.17.5',
+          date: '2026-12-02',
+          added: [],
+          fixed: [
+            'แก้ ERROR «Can\'t find variable: prevHighlightedSeqCells» ตอนเปิด/เล่น Sequencer (ประกาศตัวแปร highlight ช่อง Step)',
+            'กดปุ่มนับ 1-2-3-4 ขณะ Percussion เล่นแล้วถูกตัดเงียบ ~1 จังหวะ — เดี๋ยวนี้เล่นต่อเนื่องตลอดการนับ'
+          ]
+        },
+        {
+          version: '2.17.4',
+          date: '2026-12-02',
+          added: [
+            'วัด BPM จากเสียงคลิกเมโทรนอมในไฟล์เพลงจริง (onset + autocorrelation + IOI) รองรับไฟล์ mono — ไม่เชื่อ BPM จากชื่อไฟล์เด็ดขาด'
+          ],
+          fixed: [
+            'CRITICAL: MPC SFX เงียบทั้ง 2 ข้างเมื่อตั้ง Click Channel = ฝั่ง L (ค่า route ไม่ตรงเงื่อนไข — แก้และรีเซ็ตค่าที่ค้างใน DB)',
+            'กด STOP แล้วเสียงคลิก / Voice Count ยังดังค้างใน Lookahead 180ms — หยุดทันที',
+            'ป้องกัน XSS จากชื่อแพดใน Pad Editor dropdown',
+            'Voice Count-In จังหวะเกิน 4/4 (6/8, 7/8, 12/8) นับเต็มห้องได้แล้ว',
+            'MPC: ปุ่ม TEST ใช้ได้กับแพด HOLD และ Reset แพดหยุด Loop ก่อนล้างค่า',
+            'แพดที่ Route เฉพาะติดตามสไลด์ SFX Master แบบเรียลไทม์',
+            'แก้ race โหลดสลับเพลงเร็ว / WSOLA worker ค้าง / Debounce เขียนทับเพลงผิด',
+            'การอัปเดตแอปปลอดภัยขึ้น: รอ Service Worker ตัวใหม่ activate ก่อน reload'
+          ]
+        }
+      ]
+    };
+
+    function compareSemVer(a, b) {
+      const pa = String(a || '0.0.0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+      const pb = String(b || '0.0.0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+      for (let i = 0; i < 3; i++) {
+        if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0) ? 1 : -1;
+      }
+      return 0;
+    }
+
+    async function fetchLatestVersionManifest() {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 4000) : null;
+      try {
+        const res = await fetch(`./version.json?t=${Date.now()}`, {
+          cache: 'no-store',
+          ...(ctrl ? { signal: ctrl.signal } : {})
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data || !data.version) throw new Error('Invalid version.json');
+        latestVersionManifest = data;
+        return data;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    function escapeUpdateHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function openUpdateModal(manifest, hasUpdate) {
+      const data = manifest || latestVersionManifest || LOCAL_FALLBACK_MANIFEST;
+      const bd = document.getElementById('updateModalBackdrop');
+      const titleEl = document.getElementById('updateModalTitle');
+      const badgeEl = document.getElementById('updateModalVerBadge');
+      const sumEl = document.getElementById('updateModalSummary');
+      const listEl = document.getElementById('updateChangelogList');
+      const applyBtn = document.getElementById('applyAppUpdateBtn');
+      const forceBtn = document.getElementById('updateModalForceReloadBtn');
+      const laterBtn = document.getElementById('updateModalLaterBtn');
+      if (!bd || !listEl) return;
+
+      if (hasUpdate) {
+        if (titleEl) titleEl.textContent = '🎉 มีเวอร์ชันใหม่พร้อมอัปเดต';
+        if (badgeEl) badgeEl.textContent = `v${APP_VERSION} → v${data.version}`;
+        if (sumEl) sumEl.textContent = data.summary || `พร้อมอัปเดตเป็นเวอร์ชัน v${data.version}`;
+        if (applyBtn) {
+          applyBtn.style.display = 'inline-flex';
+          applyBtn.textContent = `⬇ อัปเดตเป็น v${data.version} เลย`;
+        }
+        if (forceBtn) forceBtn.style.display = 'none';
+        if (laterBtn) laterBtn.textContent = 'ไว้ทีหลัง';
+      } else {
+        if (titleEl) titleEl.textContent = '📋 รายละเอียดเวอร์ชัน & ประวัติการอัปเดต';
+        if (badgeEl) badgeEl.textContent = `v${APP_VERSION} (ล่าสุด)`;
+        if (sumEl) sumEl.textContent = `✓ คุณกำลังใช้งาน ${APP_NAME} เวอร์ชันล่าสุดแล้ว`;
+        if (applyBtn) applyBtn.style.display = 'none';
+        if (forceBtn) forceBtn.style.display = 'inline-flex';
+        if (laterBtn) laterBtn.textContent = 'ปิดหน้าต่าง';
+      }
+
+      const entries = Array.isArray(data.changelog) && data.changelog.length ? data.changelog : LOCAL_FALLBACK_MANIFEST.changelog;
+      listEl.innerHTML = entries.map((item, idx) => {
+        const addedHtml = Array.isArray(item.added) && item.added.length
+          ? `<div class="release-group-title added">✨ มีอะไรใหม่ (Added)</div><ul class="release-bullets">${item.added.map((t) => `<li>${escapeUpdateHtml(t)}</li>`).join('')}</ul>`
+          : '';
+        const fixedHtml = Array.isArray(item.fixed) && item.fixed.length
+          ? `<div class="release-group-title fixed">🛠 ปรับปรุงและแก้ไข (Fixed)</div><ul class="release-bullets">${item.fixed.map((t) => `<li>${escapeUpdateHtml(t)}</li>`).join('')}</ul>`
+          : '';
+        const isCurrent = compareSemVer(item.version, APP_VERSION) === 0;
+        const isNewer = compareSemVer(item.version, APP_VERSION) > 0;
+        const tagHtml = isNewer
+          ? '<span class="tag linked" style="font-size:0.64rem;">NEW</span>'
+          : (isCurrent ? '<span class="tag data" style="font-size:0.64rem;">CURRENT</span>' : '');
+        return `
+          <div class="release-card ${idx === 0 ? 'latest' : ''}">
+            <div class="release-card-head">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="release-ver">v${escapeUpdateHtml(item.version)}</span>
+                ${tagHtml}
+              </div>
+              <span class="release-date">${escapeUpdateHtml(item.date || '')}</span>
+            </div>
+            ${addedHtml}
+            ${fixedHtml}
+          </div>`;
+      }).join('');
+
+      bd.classList.add('open');
+    }
+
+    function closeUpdateModal() {
+      const bd = document.getElementById('updateModalBackdrop');
+      if (bd) bd.classList.remove('open');
+    }
+
+    async function applyAppUpdateNow() {
+      if (!navigator.onLine) {
+        if (typeof notify === 'function') notify('ขณะนี้ออฟไลน์อยู่ — เชื่อมต่ออินเทอร์เน็ตเพื่ออัปเดตแอป');
+        return;
+      }
+      if (typeof notify === 'function') notify('กำลังดาวน์โหลดและติดตั้งเวอร์ชันล่าสุด...');
+      try {
+        if (swRegistrationRef) {
+          const reg = swRegistrationRef;
+          await reg.update();
+          let willActivate = false;
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            willActivate = true;
+          } else if (reg.installing) {
+            await new Promise((resolve) => {
+              const timer = setTimeout(resolve, 6000);
+              const poll = setInterval(() => {
+                if (reg.waiting) {
+                  clearInterval(poll); clearTimeout(timer);
+                  reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                  willActivate = true;
+                  resolve();
+                }
+              }, 100);
+            });
+          }
+          // Wait for the newly-activated SW to take control so we reload straight into the fresh
+          // shell. We no longer wipe CacheStorage manually here — the new SW's activate cleans it
+          // (so a brief loss of internet on a mixer Wi-Fi no longer risks a blank shell after update).
+          if (willActivate) {
+            await new Promise((resolve) => {
+              const timer = setTimeout(resolve, 4000);
+              navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(timer); resolve(); }, { once: true });
+            });
+          }
+        }
+        const url = new URL(window.location.href);
+        url.searchParams.set('v', String(Date.now()));
+        window.location.replace(url.toString());
+      } catch (_) {
+        window.location.reload();
+      }
+    }
+
+    async function forceCheckAppUpdate(manualTrigger = false) {
+      if (DISABLE_UPDATE_AND_INSTALL_NUDGES) return;
+      const statusEl = document.getElementById('updateStatusText');
+      const pillEl = document.getElementById('updateAvailablePill');
+      const btnEl = document.getElementById('checkAppUpdateBtn');
+
+      if (!navigator.onLine) {
+        if (statusEl) statusEl.textContent = 'ออฟไลน์ — ไม่สามารถตรวจสอบอัปเดตได้';
+        if (manualTrigger && typeof notify === 'function') {
+          notify('ขณะนี้ออฟไลน์อยู่ — เชื่อมต่ออินเทอร์เน็ตเพื่อตรวจสอบอัปเดต');
+        }
+        return;
+      }
+
+      lastUpdateCheckTs = Date.now();
+      if (manualTrigger) {
+        if (statusEl) statusEl.textContent = 'กำลังตรวจสอบเวอร์ชันล่าสุด...';
+        if (btnEl) btnEl.disabled = true;
+      }
+
+      try {
+        if (swRegistrationRef) swRegistrationRef.update().catch(() => {});
+        const remote = await fetchLatestVersionManifest();
+        const isNewer = compareSemVer(remote.version, APP_VERSION) > 0;
+
+        if (isNewer) {
+          if (pillEl) {
+            pillEl.textContent = `🔔 อัปเดต v${remote.version}`;
+            pillEl.classList.add('show');
+          }
+          if (statusEl) {
+            statusEl.textContent = `🔔 พบเวอร์ชันใหม่ v${remote.version} (ปัจจุบัน v${APP_VERSION})`;
+            statusEl.style.color = '#fbbf24';
+          }
+          showUpdateNoticeBanner(remote);
+          if (manualTrigger) {
+            openUpdateModal(remote, true);
+          } else if (lastNotifiedUpdateVersion !== remote.version) {
+            lastNotifiedUpdateVersion = remote.version;
+            const isLivePlaying = typeof state !== 'undefined' && (state.isRunning || state.isDataPlaying || state.percPlaying);
+            if (!isLivePlaying && typeof notify === 'function') {
+              notify(`🔔 มีอัปเดตใหม่ v${remote.version} — กด "⬇ อัปเดตตอนนี้" ที่แถบแจ้งเตือนด้านบนได้เลย`, 6000);
+            }
+          }
+        } else {
+          if (pillEl) pillEl.classList.remove('show');
+          hideUpdateNoticeBanner();
+          if (statusEl) {
+            statusEl.textContent = `✓ คุณใช้เวอร์ชันล่าสุดแล้ว (v${APP_VERSION})`;
+            statusEl.style.color = '#4ade80';
+          }
+          if (manualTrigger && typeof notify === 'function') {
+            notify(`✓ คุณใช้เวอร์ชันล่าสุดแล้ว (v${APP_VERSION})`);
+          }
+        }
+      } catch (_) {
+        if (statusEl) statusEl.textContent = 'ตรวจสอบอัปเดตไม่สำเร็จ ลองใหม่อีกครั้ง';
+        if (manualTrigger && typeof notify === 'function') {
+          notify('ไม่สามารถตรวจสอบเวอร์ชันล่าสุดได้ในขณะนี้');
+        }
+      } finally {
+        if (btnEl) btnEl.disabled = false;
+      }
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', async () => {
+        try {
+          const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+          swRegistrationRef = reg;
+          const badge = document.getElementById('offlineReadyBadge');
+          const markReady = () => {
+            if (badge) {
+              badge.classList.add('data');
+              badge.textContent = 'OFFLINE READY ✓';
+            }
+          };
+          if (navigator.serviceWorker.controller || reg.active) markReady();
+          navigator.serviceWorker.ready.then(markReady);
+          // Do NOT reload while live audio is playing/recording.
+          const isBusy = () => {
+            if (typeof state === 'undefined') return false;
+            return !!(state.isDataPlaying || state.isRunning || state.percPlaying);
+          };
+          // True only if this page was already controlled by an older SW before the update.
+          // Prevents a spurious reload on a brand-new first visit.
+          const wasControlled = !!navigator.serviceWorker.controller;
+          // When a newly-installed SW takes over a page that's controlled by an older one,
+          // reload once to actually run the fresh build (auto-update).
+          let autoRefreshedOnUpdate = false;
+          navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (!wasControlled || autoRefreshedOnUpdate) return;
+            autoRefreshedOnUpdate = true;
+            if (isBusy()) {
+              const t = setInterval(() => {
+                if (!isBusy()) { clearInterval(t); window.location.reload(); }
+              }, 1000);
+              return;
+            }
+            window.location.reload();
+          });
+          // Detect newly installed Service Worker; if idle, auto-apply, else show update banner.
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                if (isBusy()) forceCheckAppUpdate(false);
+                // idle => sw.js already called skipWaiting(); controllerchange above will reload
+              }
+            });
+          });
+          if (reg.waiting && navigator.serviceWorker.controller) {
+            setTimeout(() => forceCheckAppUpdate(false), 1200);
+          }
+        } catch (_) {}
+        if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const btn = document.getElementById('checkAppUpdateBtn');
+      if (btn) btn.addEventListener('click', () => forceCheckAppUpdate(true));
+
+      const viewNotesBtn = document.getElementById('viewReleaseNotesBtn');
+      if (viewNotesBtn) {
+        viewNotesBtn.addEventListener('click', async () => {
+          let data = latestVersionManifest;
+          if (!data && navigator.onLine) {
+            try { data = await fetchLatestVersionManifest(); } catch (_) {}
+          }
+          const hasUpdate = Boolean(data && compareSemVer(data.version, APP_VERSION) > 0);
+          openUpdateModal(data || LOCAL_FALLBACK_MANIFEST, hasUpdate);
+        });
+      }
+
+      const pillEl = document.getElementById('updateAvailablePill');
+      if (pillEl) {
+        pillEl.addEventListener('click', () => {
+          const hasUpdate = Boolean(latestVersionManifest && compareSemVer(latestVersionManifest.version, APP_VERSION) > 0);
+          openUpdateModal(latestVersionManifest || LOCAL_FALLBACK_MANIFEST, hasUpdate);
+        });
+      }
+
+      const applyBtn = document.getElementById('applyAppUpdateBtn');
+      if (applyBtn) applyBtn.addEventListener('click', applyAppUpdateNow);
+
+      const forceBtn = document.getElementById('updateModalForceReloadBtn');
+      if (forceBtn) forceBtn.addEventListener('click', applyAppUpdateNow);
+
+      const closeBtn = document.getElementById('updateModalCloseBtn');
+      if (closeBtn) closeBtn.addEventListener('click', closeUpdateModal);
+
+      const laterBtn = document.getElementById('updateModalLaterBtn');
+      if (laterBtn) laterBtn.addEventListener('click', closeUpdateModal);
+
+      const modalBd = document.getElementById('updateModalBackdrop');
+      if (modalBd) {
+        modalBd.addEventListener('click', (e) => {
+          if (e.target === modalBd) closeUpdateModal();
+        });
+      }
+
+      // Bind Update Notification Banner buttons
+      const bannerApplyBtn = document.getElementById('updateBannerApplyBtn');
+      if (bannerApplyBtn) {
+        bannerApplyBtn.addEventListener('click', () => {
+          bannerApplyBtn.disabled = true;
+          bannerApplyBtn.textContent = 'กำลังอัปเดต...';
+          applyAppUpdateNow();
+        });
+      }
+      const bannerNotesBtn = document.getElementById('updateBannerNotesBtn');
+      if (bannerNotesBtn) {
+        bannerNotesBtn.addEventListener('click', () => {
+          const hasUpdate = Boolean(latestVersionManifest && compareSemVer(latestVersionManifest.version, APP_VERSION) > 0);
+          openUpdateModal(latestVersionManifest || LOCAL_FALLBACK_MANIFEST, hasUpdate);
+        });
+      }
+      const bannerDismissBtn = document.getElementById('updateBannerDismissBtn');
+      if (bannerDismissBtn) {
+        bannerDismissBtn.addEventListener('click', () => {
+          if (latestVersionManifest?.version) dismissedUpdateBannerVersion = latestVersionManifest.version;
+          hideUpdateNoticeBanner();
+        });
+      }
+
+      // Automatic background check 2s after launch
+      setTimeout(() => {
+        if (navigator.onLine) forceCheckAppUpdate(false);
+      }, 2000);
+
+      // Periodic silent check every 5 minutes while online and visible
+      setInterval(() => {
+        if (document.visibilityState === 'visible' && navigator.onLine && (Date.now() - lastUpdateCheckTs > 4.5 * 60 * 1000)) {
+          forceCheckAppUpdate(false);
+        }
+      }, 5 * 60 * 1000);
+    });
+
+    // Re-check automatically when device reconnects to Wi-Fi / Internet
+    window.addEventListener('online', () => {
+      setTimeout(() => {
+        if (navigator.onLine) forceCheckAppUpdate(false);
+      }, 1500);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        if (state.keepScreenAwake || state.isRunning || state.isDataPlaying) requestScreenWakeLock();
+        if (audioCtx && audioCtx.state !== 'running' && (state.isRunning || state.isDataPlaying)) {
+          audioCtx.resume().catch(() => {});
+        }
+        if (bgKeepAliveEl && bgKeepAliveEl.paused) bgKeepAliveEl.play().catch(() => {});
+        if (navigator.onLine && swRegistrationRef) swRegistrationRef.update().catch(() => {});
+        if (navigator.onLine && (Date.now() - lastUpdateCheckTs > 2 * 60 * 1000)) {
+          forceCheckAppUpdate(false);
+        }
+      } else {
+        persistConsolePreferencesNow().catch(() => {});
+      }
+    });
+
+    const DB_NAME = 'SoulCietyStageConsoleDB';
+    const DB_VERSION = 2;
+    let idbInstance = null;
+    let idbOpenPromise = null;
+
+    function openStageDatabase() {
+      if (idbInstance) return Promise.resolve(idbInstance);
+      if (idbOpenPromise) return idbOpenPromise;
+      idbOpenPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('songs')) db.createObjectStore('songs', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
+          if (!db.objectStoreNames.contains('setlist')) db.createObjectStore('setlist', { keyPath: 'queueId' });
+        };
+        req.onblocked = () => {
+          idbOpenPromise = null;
+          reject(new Error('IndexedDB open blocked by another tab'));
+        };
+        req.onsuccess = () => {
+          const db = req.result;
+          db.onclose = () => {
+            if (idbInstance === db) idbInstance = null;
+          };
+          db.onversionchange = () => {
+            try { db.close(); } catch (_) {}
+            if (idbInstance === db) idbInstance = null;
+          };
+          idbInstance = db;
+          idbOpenPromise = null;
+          resolve(db);
+        };
+        req.onerror = () => {
+          idbOpenPromise = null;
+          reject(req.error);
+        };
+      });
+      return idbOpenPromise;
+    }
+
+    async function saveSongRecordToDB(record) {
+      const db = await openStageDatabase();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('songs', 'readwrite');
+        tx.objectStore('songs').put(record);
+        tx.oncomplete = res;
+        tx.onerror = () => rej(tx.error || new Error('IDB saveSong error'));
+        tx.onabort = () => rej(tx.error || new Error('IDB saveSong aborted'));
+      });
+    }
+
+    async function getAllSongsFromDB() {
+      const db = await openStageDatabase();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('songs', 'readonly');
+        const req = tx.objectStore('songs').getAll();
+        req.onsuccess = () => res(req.result || []);
+        req.onerror = () => rej(req.error);
+        tx.onabort = () => rej(tx.error || new Error('IDB getAllSongs aborted'));
+      });
+    }
+
+    async function getAllSongsMetaFromDB() {
+      const db = await openStageDatabase();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('songs', 'readonly');
+        const out = [];
+        const req = tx.objectStore('songs').openCursor();
+        req.onsuccess = (e) => {
+          const c = e.target.result;
+          if (!c) return res(out);
+          const s = c.value;
+          if (s) {
+            out.push({
+              id: s.id,
+              driveFileId: s.driveFileId || null,
+              driveFolderId: s.driveFolderId || null,
+              source: s.source || (String(s.id || '').startsWith('gdrive_') ? 'gdrive' : 'local'),
+              fileSizeBytes: Number(s.fileSizeBytes) || (s.audioData ? s.audioData.byteLength : 0),
+              syncedAt: s.syncedAt || null,
+              title: s.title || '',
+              fileName: s.fileName || '',
+              songBpm: s.songBpm ?? 120,
+              downbeatOffsetSec: s.downbeatOffsetSec ?? 0,
+              pitchSemitones: s.pitchSemitones ?? 0,
+              dataGainL: s.dataGainL ?? 1.0,
+              dataGainR: s.dataGainR ?? 1.0,
+              trimStartSec: s.trimStartSec ?? null,
+              trimEndSec: s.trimEndSec ?? null,
+              hasAudio: Boolean(s.audioData)
+            });
+          }
+          c.continue();
+        };
+        req.onerror = () => rej(req.error);
+        tx.onabort = () => rej(tx.error || new Error('IDB getAllSongsMeta aborted'));
+      });
+    }
+
+    async function getSongByIdFromDB(songId) {
+      const db = await openStageDatabase();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('songs', 'readonly');
+        const req = tx.objectStore('songs').get(songId);
+        req.onsuccess = () => res(req.result || null);
+        req.onerror = () => rej(req.error);
+        tx.onabort = () => rej(tx.error || new Error('IDB getSong aborted'));
+      });
+    }
+
+    async function deleteSongFromDB(songId) {
+      const db = await openStageDatabase();
+      return new Promise((res, rej) => {
+        const tx = db.transaction(['songs', 'setlist'], 'readwrite');
+        tx.objectStore('songs').delete(songId);
+        const cur = tx.objectStore('setlist').openCursor();
+        cur.onsuccess = (e) => {
+          const c = e.target.result;
+          if (c) { if (c.value.songId === songId) c.delete(); c.continue(); }
+        };
+        tx.oncomplete = res;
+        tx.onerror = () => rej(tx.error || new Error('IDB deleteSong error'));
+        tx.onabort = () => rej(tx.error || new Error('IDB deleteSong aborted'));
+      });
+    }
+
+    async function addSetlistItemToDB(item) {
+      const db = await openStageDatabase();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('setlist', 'readwrite');
+        tx.objectStore('setlist').put(item);
+        tx.oncomplete = res;
+        tx.onerror = () => rej(tx.error || new Error('IDB addSetlist error'));
+        tx.onabort = () => rej(tx.error || new Error('IDB addSetlist aborted'));
+      });
+    }
+
+    async function clearAndReplaceSetlistInDB(items) {
+      const db = await openStageDatabase();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('setlist', 'readwrite');
+        const st = tx.objectStore('setlist');
+        st.clear();
+        items.forEach((item, idx) => {
+          st.put({
+            queueId: item.queueId || `q_${Date.now()}_${idx}`,
+            songId: item.songId, title: item.title,
+            songBpm: item.songBpm ?? 120, pitchSemitones: item.pitchSemitones ?? 0,
+            speedBpm: (typeof item.speedBpm === 'number' && item.speedBpm > 0) ? item.speedBpm : null,
+            dataGainL: item.dataGainL ?? 1.0, dataGainR: item.dataGainR ?? 1.0, order: idx
+          });
+        });
+        tx.oncomplete = res;
+        tx.onerror = () => rej(tx.error || new Error('IDB replaceSetlist error'));
+        tx.onabort = () => rej(tx.error || new Error('IDB replaceSetlist aborted'));
+      });
+    }
+
+    async function getAllSetlistItemsFromDB() {
+      const db = await openStageDatabase();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('setlist', 'readonly');
+        const req = tx.objectStore('setlist').getAll();
+        req.onsuccess = () => res((req.result || []).sort((a, b) => a.order - b.order));
+        req.onerror = () => rej(req.error);
+        tx.onabort = () => rej(tx.error || new Error('IDB getSetlist aborted'));
+      });
+    }
+
+    async function removeSetlistItemFromDB(queueId) {
+      const db = await openStageDatabase();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('setlist', 'readwrite');
+        tx.objectStore('setlist').delete(queueId);
+        tx.oncomplete = res;
+        tx.onerror = () => rej(tx.error || new Error('IDB removeSetlist error'));
+        tx.onabort = () => rej(tx.error || new Error('IDB removeSetlist aborted'));
+      });
+    }
+
+    async function saveSettingToDB(key, value) {
+      const db = await openStageDatabase();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('settings', 'readwrite');
+        tx.objectStore('settings').put({ key, value });
+        tx.oncomplete = res;
+        tx.onerror = () => rej(tx.error || new Error('IDB saveSetting error'));
+        tx.onabort = () => rej(tx.error || new Error('IDB saveSetting aborted'));
+      });
+    }
+
+    async function loadSettingFromDB(key) {
+      const db = await openStageDatabase();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('settings', 'readonly');
+        const req = tx.objectStore('settings').get(key);
+        req.onsuccess = () => res(req.result ? req.result.value : null);
+        req.onerror = () => rej(req.error);
+        tx.onabort = () => rej(tx.error || new Error('IDB loadSetting aborted'));
+      });
+    }
+
+    const MAX_SEQ_STEPS = 32;
+
+    const percussionInstruments = [
+      { id: 'conga_hi',   name: 'CONGA HI',      gain: 1.00, urls: { 1: './audio/conca-1-low.wav',      2: './audio/conca-1-mid.wav',      3: './audio/conca-1-hi.wav' },      buffers: { 1: null, 2: null, 3: null }, steps: [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,2] },
+      { id: 'conga_hi_m', name: 'CONGA HI MUTE', gain: 0.90, urls: { 1: './audio/conca-1-mute-low.wav', 2: './audio/conca-1-mute-mid.wav', 3: './audio/conca-1-mute-hi.wav' }, buffers: { 1: null, 2: null, 3: null }, steps: [2,0,0,0, 2,0,0,0, 2,0,0,0, 2,0,0,0] },
+      { id: 'conga_lo',   name: 'CONGA LO',      gain: 1.05, urls: { 1: './audio/conca-2-low.wav',      2: './audio/conca-2-mid.wav',      3: './audio/conca-2-hi.wav' },      buffers: { 1: null, 2: null, 3: null }, steps: [0,0,0,0, 0,0,3,0, 0,0,0,0, 3,0,2,0] },
+      { id: 'conga_lo_m', name: 'CONGA LO MUTE', gain: 0.90, urls: { 1: './audio/conca-2-mute-low.wav', 2: './audio/conca-2-mute-mid.wav', 3: './audio/conca-2-mute-hi.wav' }, buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) },
+      { id: 'bongo_hi',   name: 'BONGO HI',      gain: 0.88, urls: { 1: './audio/bongo-1-low.wav',      2: './audio/bongo-1-mid.wav',      3: './audio/bongo-1-hi.wav' },      buffers: { 1: null, 2: null, 3: null }, steps: [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,3,0] },
+      { id: 'bongo_hi_m', name: 'BONGO HI MUTE', gain: 0.85, urls: { 1: './audio/bongo-1-mute-low.wav', 2: './audio/bongo-1-mute-mid.wav', 3: './audio/bongo-1-mute-hi.wav' }, buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) },
+      { id: 'bongo_lo',   name: 'BONGO LO',      gain: 0.92, urls: { 1: './audio/bongo-2-low.wav',      2: './audio/bongo-2-mid.wav',      3: './audio/bongo-2-hi.wav' },      buffers: { 1: null, 2: null, 3: null }, steps: [0,0,0,0, 0,0,2,0, 0,0,0,0, 0,0,2,1] },
+      { id: 'bongo_lo_m', name: 'BONGO LO MUTE', gain: 0.85, urls: { 1: './audio/bongo-2-mute-low.wav', 2: './audio/bongo-2-mute-mid.wav', 3: './audio/bongo-2-mute-hi.wav' }, buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) },
+      { id: 'cowbell',    name: 'COWBELL',       gain: 0.78, urls: { 1: './audio/cowbell-l.wav',        2: './audio/cowbell-mid.wav',      3: './audio/cowbell-hi.wav' },      buffers: { 1: null, 2: null, 3: null }, steps: [3,0,0,0, 2,0,1,0, 3,0,0,0, 2,0,2,0] },
+      { id: 'ching',      name: 'CHING (OPEN)',  gain: 0.80, urls: { 1: './audio/ching.wav',            2: './audio/ching.wav',            3: './audio/ching.wav' },           buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) },
+      { id: 'chub',       name: 'CHUB (CLOSE)',  gain: 0.84, urls: { 1: './audio/chub.wav',             2: './audio/chub.wav',             3: './audio/chub.wav' },            buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) },
+      { id: 'chab',       name: 'CHAB (CYMBAL)', gain: 0.72, urls: { 1: './audio/chab.wav',             2: './audio/chab.wav',             3: './audio/chab.wav' },            buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) },
+      { id: 'gong',       name: 'GONG',          gain: 0.85, urls: { 1: './audio/gong.wav',             2: './audio/gong.wav',             3: './audio/gong.wav' },            buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) }
+    ];
+
+    // ===== PERCUSSION FIXED GRID VELOCITY FORMULA PRESETS (ported from Rhythm Box) =====
+    const VELOCITY_PRESET_OFF_ID = 'off';
+    const VELOCITY_GRID_STEPS = 16;
+    const VELOCITY_STEP_LABELS = ['1', 'e', '&', 'a', '2', 'e', '&', 'a', '3', 'e', '&', 'a', '4', 'e', '&', 'a'];
+    const VELOCITY_BALANCE_ANCHOR_ID = 'ballad_soft';
+    const VEL_LS_PRESETS_KEY = 'soulciety_perc_vel_presets_v1';
+    const VEL_LS_ACTIVE_KEY = 'soulciety_perc_vel_active_v1';
+    const VEL_LS_AUTOBAL_KEY = 'soulciety_perc_vel_autobal_v1';
+
+    function velFlat16(v) { return Array(16).fill(v); }
+
+    // Built-in 13-lane × 16-step velocity formulas (lane names mapped to SoulCiety percussion ids)
+    const BUILTIN_VELOCITY_PRESETS = [
+      {
+        id: 'pop_live', name: 'Pop / Live Balanced', builtin: true,
+        description: 'บาลานซ์สดสไตล์ Pop/Live เน้นช่องตก-ยกนุ่มไม่บาดหู',
+        grid: {
+          conga_hi:   [ 84, 58, 74, 58, 80, 58, 76, 58, 84, 58, 74, 58, 80, 58, 76, 60],
+          conga_hi_m: [ 76, 52, 66, 52, 74, 52, 68, 52, 76, 52, 66, 52, 74, 52, 68, 54],
+          conga_lo:   [ 86, 60, 76, 60, 82, 60, 78, 60, 86, 60, 76, 60, 82, 60, 78, 62],
+          conga_lo_m: [ 76, 52, 66, 52, 74, 52, 68, 52, 76, 52, 66, 52, 74, 52, 68, 54],
+          bongo_hi:   [ 82, 56, 72, 56, 78, 56, 74, 56, 82, 56, 72, 56, 78, 56, 74, 58],
+          bongo_hi_m: [ 74, 50, 64, 50, 72, 50, 66, 50, 74, 50, 64, 50, 72, 50, 66, 52],
+          bongo_lo:   [ 84, 58, 74, 58, 80, 58, 76, 58, 84, 58, 74, 58, 80, 58, 76, 60],
+          bongo_lo_m: [ 74, 50, 64, 50, 72, 50, 66, 50, 74, 50, 64, 50, 72, 50, 66, 52],
+          cowbell:    [ 78, 56, 68, 56, 74, 56, 68, 56, 78, 56, 68, 56, 74, 56, 70, 58],
+          ching:      [ 78, 56, 68, 56, 76, 56, 68, 56, 78, 56, 68, 56, 76, 56, 70, 58],
+          chub:       [ 82, 60, 72, 60, 80, 60, 72, 60, 82, 60, 72, 60, 80, 60, 74, 62],
+          chab:       [ 74, 54, 68, 54, 72, 54, 68, 54, 74, 54, 68, 54, 72, 54, 70, 56],
+          gong:       [ 88, 70, 76, 70, 80, 70, 76, 70, 84, 70, 76, 70, 80, 70, 78, 72]
+        }
+      },
+      {
+        id: 'rock_punchy', name: 'Rock / Punchy', builtin: true,
+        description: 'หนักแน่นพุ่งหน้าเวทีเข้าเลเยอร์ Hard เต็มแรง',
+        grid: {
+          conga_hi:   [ 94, 72, 84, 72, 90, 72, 84, 72, 94, 72, 84, 72, 90, 72, 86, 74],
+          conga_hi_m: [ 86, 64, 76, 64, 82, 64, 76, 64, 86, 64, 76, 64, 82, 64, 78, 66],
+          conga_lo:   [ 96, 74, 86, 74, 92, 74, 86, 74, 96, 74, 86, 74, 92, 74, 88, 76],
+          conga_lo_m: [ 86, 64, 76, 64, 82, 64, 76, 64, 86, 64, 76, 64, 82, 64, 78, 66],
+          bongo_hi:   [ 92, 70, 82, 70, 88, 70, 82, 70, 92, 70, 82, 70, 88, 70, 84, 72],
+          bongo_hi_m: [ 84, 62, 74, 62, 80, 62, 74, 62, 84, 62, 74, 62, 80, 62, 76, 64],
+          bongo_lo:   [ 94, 72, 84, 72, 90, 72, 84, 72, 94, 72, 84, 72, 90, 72, 86, 74],
+          bongo_lo_m: [ 84, 62, 74, 62, 80, 62, 74, 62, 84, 62, 74, 62, 80, 62, 76, 64],
+          cowbell:    [ 92, 70, 82, 70, 88, 70, 82, 70, 92, 70, 82, 70, 88, 70, 84, 72],
+          ching:      [ 88, 66, 78, 66, 86, 66, 78, 66, 88, 66, 78, 66, 86, 66, 80, 68],
+          chub:       [ 92, 70, 82, 70, 90, 70, 82, 70, 92, 70, 82, 70, 90, 70, 84, 72],
+          chab:       [ 84, 64, 76, 64, 82, 64, 76, 64, 84, 64, 76, 64, 82, 64, 78, 66],
+          gong:       [ 98, 80, 86, 80, 90, 80, 86, 80, 94, 80, 86, 80, 90, 80, 88, 82]
+        }
+      },
+      {
+        id: 'funk_groove', name: 'Funk / Groove', builtin: true,
+        description: 'กรูฟแน่นคม Ghost Note ชัด Hi-Hat 16th หนัก-เบาสลับมือ',
+        grid: {
+          conga_hi:   [ 88, 56, 78, 58, 82, 56, 80, 58, 88, 56, 78, 58, 82, 56, 80, 60],
+          conga_hi_m: [ 80, 50, 70, 52, 74, 50, 72, 52, 80, 50, 70, 52, 74, 50, 72, 54],
+          conga_lo:   [ 90, 58, 80, 60, 84, 58, 82, 60, 90, 58, 80, 60, 84, 58, 82, 62],
+          conga_lo_m: [ 80, 50, 70, 52, 74, 50, 72, 52, 80, 50, 70, 52, 74, 50, 72, 54],
+          bongo_hi:   [ 86, 54, 76, 56, 80, 54, 78, 56, 86, 54, 76, 56, 80, 54, 78, 58],
+          bongo_hi_m: [ 78, 48, 68, 50, 72, 48, 70, 50, 78, 48, 68, 50, 72, 48, 70, 52],
+          bongo_lo:   [ 88, 56, 78, 58, 82, 56, 80, 58, 88, 56, 78, 58, 82, 56, 80, 60],
+          bongo_lo_m: [ 78, 48, 68, 50, 72, 48, 70, 50, 78, 48, 68, 50, 72, 48, 70, 52],
+          cowbell:    [ 84, 54, 74, 54, 78, 54, 74, 54, 84, 54, 74, 54, 78, 54, 76, 56],
+          ching:      [ 80, 54, 70, 54, 76, 54, 70, 54, 80, 54, 70, 54, 76, 54, 72, 56],
+          chub:       [ 84, 58, 74, 58, 80, 58, 74, 58, 84, 58, 74, 58, 80, 58, 76, 60],
+          chab:       [ 76, 50, 68, 50, 72, 50, 68, 50, 76, 50, 68, 50, 72, 50, 70, 52],
+          gong:       [ 88, 68, 76, 68, 80, 68, 76, 68, 84, 68, 76, 68, 80, 68, 78, 70]
+        }
+      },
+      {
+        id: 'ballad_soft', name: 'Ballad / Soft Acoustic', builtin: true,
+        description: 'นุ่มละมุนเพลงช้า/อะคูสติก เลเยอร์ Soft-Med อุ่นหู ไม่กระแทก',
+        grid: {
+          conga_hi:   [ 70, 48, 60, 48, 66, 48, 62, 48, 70, 48, 60, 48, 66, 48, 62, 50],
+          conga_hi_m: [ 64, 44, 54, 44, 60, 44, 56, 44, 64, 44, 54, 44, 60, 44, 56, 46],
+          conga_lo:   [ 72, 50, 62, 50, 68, 50, 64, 50, 72, 50, 62, 50, 68, 50, 64, 52],
+          conga_lo_m: [ 64, 44, 54, 44, 60, 44, 56, 44, 64, 44, 54, 44, 60, 44, 56, 46],
+          bongo_hi:   [ 68, 46, 58, 46, 64, 46, 60, 46, 68, 46, 58, 46, 64, 46, 60, 48],
+          bongo_hi_m: [ 62, 42, 52, 42, 58, 42, 54, 42, 62, 42, 52, 42, 58, 42, 54, 44],
+          bongo_lo:   [ 70, 48, 60, 48, 66, 48, 62, 48, 70, 48, 60, 48, 66, 48, 62, 50],
+          bongo_lo_m: [ 62, 42, 52, 42, 58, 42, 54, 42, 62, 42, 52, 42, 58, 42, 54, 44],
+          cowbell:    [ 64, 46, 56, 46, 60, 46, 56, 46, 64, 46, 56, 46, 60, 46, 58, 48],
+          ching:      [ 66, 46, 56, 46, 64, 46, 56, 46, 66, 46, 56, 46, 64, 46, 58, 48],
+          chub:       [ 70, 50, 60, 50, 68, 50, 60, 50, 70, 50, 60, 50, 68, 50, 62, 52],
+          chab:       [ 62, 44, 54, 44, 60, 44, 54, 44, 62, 44, 54, 44, 60, 44, 56, 46],
+          gong:       [ 76, 58, 64, 58, 68, 58, 64, 58, 72, 58, 64, 58, 68, 58, 66, 60]
+        }
+      },
+      {
+        id: 'lukthung_samcha', name: 'ลูกทุ่ง / สามช่า (Upbeat)', builtin: true,
+        description: 'เด้งสนุกสไตล์ไทย เน้นจังหวะยก (&) ของ Congas/Bongos และ Kick-Snare แน่นกระชับ',
+        grid: {
+          conga_hi:   [ 86, 64, 92, 66, 84, 64, 94, 66, 86, 64, 92, 66, 84, 64, 94, 68],
+          conga_hi_m: [ 78, 56, 84, 58, 76, 56, 86, 58, 78, 56, 84, 58, 76, 56, 86, 60],
+          conga_lo:   [ 88, 66, 94, 68, 86, 66, 96, 68, 88, 66, 94, 68, 86, 66, 96, 70],
+          conga_lo_m: [ 78, 56, 84, 58, 76, 56, 86, 58, 78, 56, 84, 58, 76, 56, 86, 60],
+          bongo_hi:   [ 84, 62, 90, 64, 82, 62, 92, 64, 84, 62, 90, 64, 82, 62, 92, 66],
+          bongo_hi_m: [ 76, 54, 82, 56, 74, 54, 84, 56, 76, 54, 82, 56, 74, 54, 84, 58],
+          bongo_lo:   [ 86, 64, 92, 66, 84, 64, 94, 66, 86, 64, 92, 66, 84, 64, 94, 68],
+          bongo_lo_m: [ 76, 54, 82, 56, 74, 54, 84, 56, 76, 54, 82, 56, 74, 54, 84, 58],
+          cowbell:    [ 84, 62, 96, 62, 82, 62, 96, 62, 84, 62, 96, 62, 82, 62, 98, 64],
+          ching:      [ 84, 58, 76, 58, 84, 58, 76, 58, 84, 58, 76, 58, 84, 58, 78, 60],
+          chub:       [ 88, 62, 80, 62, 88, 62, 80, 62, 88, 62, 80, 62, 88, 62, 82, 64],
+          chab:       [ 76, 56, 88, 56, 76, 56, 88, 56, 76, 56, 88, 56, 76, 56, 90, 58],
+          gong:       [ 94, 72, 80, 72, 84, 72, 80, 72, 90, 72, 80, 72, 84, 72, 82, 74]
+        }
+      },
+      {
+        id: 'studio_flat', name: 'Studio Flat (คงที่ทุกช่อง)', builtin: true,
+        description: 'ค่าคงที่บาลานซ์ทุกช่องกริดต่อชิ้นกลอง เหมาะสำหรับคุมความดังให้นิ่งสนิททุกเพลง',
+        grid: {
+          conga_hi:   velFlat16(78),
+          conga_hi_m: velFlat16(72),
+          conga_lo:   velFlat16(80),
+          conga_lo_m: velFlat16(72),
+          bongo_hi:   velFlat16(76),
+          bongo_hi_m: velFlat16(70),
+          bongo_lo:   velFlat16(78),
+          bongo_lo_m: velFlat16(70),
+          cowbell:    velFlat16(74),
+          ching:      velFlat16(74),
+          chub:       velFlat16(78),
+          chab:       velFlat16(72),
+          gong:       velFlat16(84)
+        }
+      }
+    ];
+
+    function clampVelocity(v, fallback = 90) {
+      const num = Number(v);
+      if (!Number.isFinite(num)) return fallback;
+      return Math.max(1, Math.min(127, Math.round(num)));
+    }
+
+    function cloneVelocityGrid(grid = {}) {
+      const safeGrid = (grid && typeof grid === 'object') ? grid : {};
+      const fallback = BUILTIN_VELOCITY_PRESETS[0].grid;
+      const out = {};
+      percussionInstruments.forEach((inst) => {
+        const src = Array.isArray(safeGrid[inst.id]) ? safeGrid[inst.id] : fallback[inst.id];
+        out[inst.id] = Array.from({ length: VELOCITY_GRID_STEPS }, (_, idx) =>
+          clampVelocity(src ? src[idx] : fallback[inst.id][idx], fallback[inst.id][idx])
+        );
+      });
+      return out;
+    }
+
+    function cloneVelocityPreset(preset) {
+      if (!preset) return null;
+      return {
+        id: preset.id,
+        name: preset.name,
+        builtin: Boolean(preset.builtin),
+        description: preset.description || '',
+        grid: cloneVelocityGrid(preset.grid)
+      };
+    }
+
+    function getVelocityTierClass(vel) {
+      const v = clampVelocity(vel, 80);
+      if (v <= 45) return 'vel-tier-ghost';
+      if (v <= 75) return 'vel-tier-soft';
+      if (v <= 105) return 'vel-tier-med';
+      return 'vel-tier-hard';
+    }
+
+    function loadCustomVelocityPresets() {
+      if (typeof localStorage === 'undefined') return [];
+      try {
+        const raw = localStorage.getItem(VEL_LS_PRESETS_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+          .filter((p) => p && typeof p.id === 'string' && p.id !== VELOCITY_PRESET_OFF_ID)
+          .map((p) => ({
+            id: p.id, name: String(p.name || 'Custom Formula'), builtin: false,
+            description: String(p.description || 'สูตรเวโลซิตี้กำหนดเอง'), grid: cloneVelocityGrid(p.grid)
+          }));
+      } catch { return []; }
+    }
+
+    function saveCustomVelocityPresets(presets = []) {
+      if (typeof localStorage === 'undefined') return;
+      try {
+        const clean = presets
+          .filter((p) => p && !p.builtin && p.id && p.id !== VELOCITY_PRESET_OFF_ID)
+          .map((p) => ({
+            id: p.id, name: String(p.name || 'Custom Formula'), builtin: false,
+            description: String(p.description || 'สูตรเวโลซิตี้กำหนดเอง'), grid: cloneVelocityGrid(p.grid)
+          }));
+        localStorage.setItem(VEL_LS_PRESETS_KEY, JSON.stringify(clean));
+      } catch {}
+    }
+
+    function loadActiveVelocityPresetId() {
+      if (typeof localStorage === 'undefined') return VELOCITY_PRESET_OFF_ID;
+      try { return localStorage.getItem(VEL_LS_ACTIVE_KEY) || VELOCITY_PRESET_OFF_ID; }
+      catch { return VELOCITY_PRESET_OFF_ID; }
+    }
+
+    function saveActiveVelocityPresetId(presetId) {
+      if (typeof localStorage === 'undefined') return;
+      try { localStorage.setItem(VEL_LS_ACTIVE_KEY, presetId || VELOCITY_PRESET_OFF_ID); } catch {}
+    }
+
+    function loadAutoBalanceEnabled() {
+      if (typeof localStorage === 'undefined') return true;
+      try { const raw = localStorage.getItem(VEL_LS_AUTOBAL_KEY); return raw === null ? true : raw === '1'; }
+      catch { return true; }
+    }
+
+    function saveAutoBalanceEnabled(enabled) {
+      if (typeof localStorage === 'undefined') return;
+      try { localStorage.setItem(VEL_LS_AUTOBAL_KEY, enabled ? '1' : '0'); } catch {}
+    }
+
+    function getAllVelocityPresets(customPresets = []) {
+      return [
+        ...BUILTIN_VELOCITY_PRESETS.map(cloneVelocityPreset),
+        ...customPresets.map(cloneVelocityPreset)
+      ];
+    }
+
+    function findVelocityPresetById(presetId, customPresets = []) {
+      if (!presetId || presetId === VELOCITY_PRESET_OFF_ID) return null;
+      const builtin = BUILTIN_VELOCITY_PRESETS.find((p) => p.id === presetId);
+      if (builtin) return cloneVelocityPreset(builtin);
+      const custom = customPresets.find((p) => p.id === presetId);
+      return custom ? cloneVelocityPreset(custom) : null;
+    }
+
+    function percStepToGrid16(stepIdx) {
+      const g = getActivePercGrid();
+      const spb = g.stepsPerBar || 16;
+      const local = ((stepIdx % spb) + spb) % spb;
+      if (spb === 16) return local % 16;
+      if (spb === 8) return (local % 8) * 2;
+      if (spb === 12 && g.stepsPerBeat === 3) return local % 12;
+      if (spb === 12) return local % 12;
+      if (spb === 6) { const m = [0, 1, 2, 3, 2, 3]; return m[local % 6]; }
+      return Math.floor((local / spb) * 16) % 16;
+    }
+
+    function resolvePercPresetVelocity(preset, instId, stepIdx) {
+      if (!preset || preset.id === VELOCITY_PRESET_OFF_ID || !preset.grid) return null;
+      const row = preset.grid[instId];
+      if (!Array.isArray(row) || row.length === 0) return null;
+      const idx = percStepToGrid16(stepIdx);
+      return clampVelocity(row[idx], 90);
+    }
+
+    function getRepresentativeLaneVelocity(row) {
+      if (!Array.isArray(row) || row.length === 0) return 80;
+      const sorted = row.map((v) => clampVelocity(v, 80)).sort((a, b) => b - a);
+      const topCount = Math.max(1, Math.ceil(sorted.length / 2));
+      const top = sorted.slice(0, topCount);
+      const sumSq = top.reduce((acc, v) => acc + v * v, 0);
+      return Math.max(1, Math.sqrt(sumSq / top.length));
+    }
+
+    function computeVelocityBalanceTrims(preset) {
+      const trims = {};
+      const anchor = BUILTIN_VELOCITY_PRESETS.find((p) => p.id === VELOCITY_BALANCE_ANCHOR_ID) || BUILTIN_VELOCITY_PRESETS[0];
+      const isActive = Boolean(preset && preset.id !== VELOCITY_PRESET_OFF_ID && preset.grid);
+      percussionInstruments.forEach((inst) => {
+        if (!isActive || preset.id === anchor.id) {
+          trims[inst.id] = { gainMult: 1.0, db: 0 };
+          return;
+        }
+        const refVel = getRepresentativeLaneVelocity(anchor.grid[inst.id]);
+        const curVel = getRepresentativeLaneVelocity(preset.grid[inst.id]);
+        const exp = 1.15;
+        const minMult = 0.4;
+        const row = preset.grid[inst.id] || [curVel];
+        const peakVel = Math.max(...row.map((v) => clampVelocity(v, curVel)));
+        let rawMult = Math.pow(refVel / curVel, exp);
+        const gainMult = Math.round(Math.max(minMult, Math.min(1.6, rawMult)) * 10000) / 10000;
+        const db = Math.round(20 * Math.log10(gainMult) * 10) / 10;
+        trims[inst.id] = { gainMult, db: Object.is(db, -0) ? 0 : db };
+      });
+      return trims;
+    }
+
+    // ===== Velocity formula state (persisted) =====
+    let customVelocityPresets = loadCustomVelocityPresets();
+    let activeVelocityPresetId = loadActiveVelocityPresetId();
+    let liveVelocityPreset = findVelocityPresetById(activeVelocityPresetId, customVelocityPresets);
+    if (!liveVelocityPreset) activeVelocityPresetId = VELOCITY_PRESET_OFF_ID;
+    let velAutoBalanceEnabled = loadAutoBalanceEnabled();
+    let velModalDirty = false;
+    let velocityBalanceTrims = null;
+    let lastAuditionVelByLane = {};
+
+    function recomputeVelocityBalanceTrims() {
+      const active = Boolean(velAutoBalanceEnabled && liveVelocityPreset && liveVelocityPreset.id !== VELOCITY_PRESET_OFF_ID && liveVelocityPreset.grid);
+      velocityBalanceTrims = active ? computeVelocityBalanceTrims(liveVelocityPreset) : null;
+    }
+
+    function getPercVelBalanceMult(instId) {
+      const t = velocityBalanceTrims && velocityBalanceTrims[instId];
+      return t ? t.gainMult : 1;
+    }
+
+    function populateVelocityPresetSelects() {
+      const allPresets = getAllVelocityPresets(customVelocityPresets);
+      const selects = [
+        document.getElementById('percVelocityPreset'),
+        document.getElementById('selVelModalPreset')
+      ];
+      selects.forEach((sel) => {
+        if (!sel) return;
+        sel.innerHTML = '';
+        const optOff = document.createElement('option');
+        optOff.value = VELOCITY_PRESET_OFF_ID;
+        optOff.textContent = 'Vel: Off (ค่าเดิม)';
+        sel.appendChild(optOff);
+        const grpBuilt = document.createElement('optgroup');
+        grpBuilt.label = 'Built-in Formulas';
+        allPresets.filter((p) => p.builtin).forEach((p) => {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = p.name;
+          grpBuilt.appendChild(opt);
+        });
+        sel.appendChild(grpBuilt);
+        const customs = allPresets.filter((p) => !p.builtin);
+        if (customs.length > 0) {
+          const grpCustom = document.createElement('optgroup');
+          grpCustom.label = 'Custom Formulas';
+          customs.forEach((p) => {
+            const opt = document.createElement('option');
+            opt.value = p.id;
+            opt.textContent = '★ ' + p.name;
+            grpCustom.appendChild(opt);
+          });
+          sel.appendChild(grpCustom);
+        }
+        sel.value = activeVelocityPresetId;
+      });
+    }
+
+    function syncPercVelUI() {
+      const btnVel = document.getElementById('btnOpenPercVelocityModal');
+      if (btnVel) btnVel.classList.toggle('is-active', Boolean(liveVelocityPreset));
+      const btnBal = document.getElementById('percVelAutoBalBtn');
+      if (btnBal) {
+        btnBal.textContent = velAutoBalanceEnabled ? 'AUTO-BAL: ON' : 'AUTO-BAL: OFF';
+        btnBal.classList.toggle('btn-eq-on', velAutoBalanceEnabled);
+        btnBal.setAttribute('aria-pressed', String(velAutoBalanceEnabled));
+      }
+    }
+
+    function updateVelocityModalHeaderState() {
+      const badge = document.getElementById('velModalStatusBadge');
+      const desc = document.getElementById('velModalDesc');
+      const btnDelete = document.getElementById('btnVelDelete');
+      const btnSave = document.getElementById('btnVelSave');
+      const btnSaveAs = document.getElementById('btnVelSaveAs');
+      const btnReset = document.getElementById('btnVelReset');
+      const isActive = Boolean(liveVelocityPreset && liveVelocityPreset.id !== VELOCITY_PRESET_OFF_ID);
+      if (badge) {
+        badge.textContent = isActive ? (velModalDirty ? 'ACTIVE · UNSAVED' : 'ACTIVE · STRICT 100%') : 'OFF (ORIGINAL VELOCITY)';
+        badge.classList.toggle('is-active', isActive);
+      }
+      if (desc) {
+        desc.textContent = isActive
+          ? `${liveVelocityPreset.description || 'สูตรเวโลซิตี้กำหนดเอง'} — บังคับใช้กับ Percussion ทั้งหมด 100%`
+          : 'เลือกพรีเซ็ทด้านบนเพื่อบังคับใช้สูตรเวโลซิตี้ตายตัวกับ Percussion ทั้งหมด';
+      }
+      if (btnDelete) btnDelete.disabled = !isActive || Boolean(liveVelocityPreset && liveVelocityPreset.builtin);
+      if (btnSave) btnSave.disabled = !isActive;
+      if (btnSaveAs) btnSaveAs.disabled = !isActive;
+      if (btnReset) btnReset.disabled = !isActive;
+    }
+
+    function auditionPercussionLane(inst, vel) {
+      try {
+        triggerPercussionLayer(inst, 3, (audioCtx ? audioCtx.currentTime : 0) + 0.02, clampVelocity(vel, 90));
+      } catch (_) {}
+    }
+
+    function renderVelocityMatrixTable() {
+      const wrap = document.getElementById('velMatrixWrap');
+      if (!wrap) return;
+      updateVelocityModalHeaderState();
+      if (!liveVelocityPreset || liveVelocityPreset.id === VELOCITY_PRESET_OFF_ID) {
+        wrap.innerHTML = `
+          <div class="vel-matrix-off-note">
+            <p style="margin:0 0 10px;font-weight:700;">ปิดสูตรเวโลซิตี้อยู่ (Off)</p>
+            <p class="dim-txt" style="margin:0 0 12px;">ระบบกำลังเล่นตามค่าเวโลซิตี้เดิมของแต่ละขั้น · เลือกพรีเซ็ทด้านบนเพื่อเปิดใช้งานตารางสูตร 16 ช่อง</p>
+            <button type="button" id="btnVelQuickEnablePop" class="btn-sm btn-teal">เปิดใช้สูตร Pop / Live Balanced</button>
+          </div>`;
+        const quickBtn = document.getElementById('btnVelQuickEnablePop');
+        if (quickBtn) quickBtn.onclick = () => applyActiveVelocityPreset('pop_live', { notify: true });
+        return;
+      }
+
+      const table = document.createElement('table');
+      table.className = 'vel-matrix-table';
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      const thLane = document.createElement('th');
+      thLane.className = 'vel-col-lane';
+      thLane.textContent = 'DRUM PIECE';
+      headRow.appendChild(thLane);
+      VELOCITY_STEP_LABELS.forEach((lbl, idx) => {
+        const th = document.createElement('th');
+        if (idx % 4 === 0) th.className = 'vel-col-beat';
+        th.textContent = lbl;
+        headRow.appendChild(th);
+      });
+      const thRowAct = document.createElement('th');
+      thRowAct.textContent = 'ROW';
+      thRowAct.title = 'Fill entire row with one velocity';
+      headRow.appendChild(thRowAct);
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      const tbody = document.createElement('tbody');
+      percussionInstruments.forEach((inst) => {
+        const tr = document.createElement('tr');
+        const rowVals = liveVelocityPreset.grid[inst.id];
+        const tdLane = document.createElement('td');
+        const laneBox = document.createElement('div');
+        laneBox.className = 'vel-lane-cell';
+        const btnAud = document.createElement('button');
+        btnAud.type = 'button';
+        btnAud.className = 'vel-audition-btn';
+        btnAud.textContent = '▶';
+        btnAud.title = `Audition ${inst.name}`;
+        btnAud.onclick = () => auditionPercussionLane(inst, clampVelocity(lastAuditionVelByLane[inst.id] ?? rowVals[0], 95));
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'vel-lane-name';
+        nameSpan.textContent = inst.name;
+        laneBox.appendChild(btnAud);
+        laneBox.appendChild(nameSpan);
+        tdLane.appendChild(laneBox);
+        tr.appendChild(tdLane);
+
+        for (let s = 0; s < 16; s++) {
+          const td = document.createElement('td');
+          if (s % 4 === 0) td.className = 'vel-cell-beat';
+          const val = clampVelocity(rowVals[s], 90);
+          const inp = document.createElement('input');
+          inp.type = 'number';
+          inp.min = '1';
+          inp.max = '127';
+          inp.step = '1';
+          inp.value = String(val);
+          inp.className = `vel-input ${getVelocityTierClass(val)}`;
+          inp.setAttribute('aria-label', `${inst.name} step ${s + 1}`);
+          inp.onfocus = () => { inp.select(); lastAuditionVelByLane[inst.id] = clampVelocity(inp.value, val); };
+          const applyVal = (v) => {
+            const clamped = clampVelocity(v, val);
+            inp.value = String(clamped);
+            rowVals[s] = clamped;
+            lastAuditionVelByLane[inst.id] = clamped;
+            inp.className = `vel-input ${getVelocityTierClass(clamped)}`;
+            velModalDirty = true;
+            updateVelocityModalHeaderState();
+          };
+          const commitCell = () => {
+            applyVal(inp.value);
+            recomputeVelocityBalanceTrims();
+          };
+          inp.oninput = () => {
+            const rawNum = Number(inp.value);
+            if (Number.isFinite(rawNum) && rawNum >= 1 && rawNum <= 127) applyVal(Math.round(rawNum));
+          };
+          inp.onchange = commitCell;
+          // Vertical drag-to-scrub: จิ้มตัวเลขค้างแล้วลากขึ้น/ลงเพื่อปรับค่าเวโลซิตี้
+          let dragRef = null;
+          inp.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+            try { inp.setPointerCapture(e.pointerId); } catch (_) {}
+            dragRef = { startY: e.clientY, startVal: clampVelocity(inp.value, val), moved: false };
+          });
+          inp.addEventListener('pointermove', (e) => {
+            if (!dragRef) return;
+            const dy = dragRef.startY - e.clientY;
+            if (!dragRef.moved && Math.abs(dy) < 3) return;
+            dragRef.moved = true;
+            if (e.cancelable) e.preventDefault();
+            const next = clampVelocity(dragRef.startVal + Math.round(dy / 3), dragRef.startVal);
+            if (next !== Number(inp.value)) applyVal(next);
+          });
+          inp.addEventListener('pointerup', (e) => {
+            if (!dragRef) return;
+            const wasDrag = dragRef.moved;
+            dragRef = null;
+            try { inp.releasePointerCapture(e.pointerId); } catch (_) {}
+            if (wasDrag) { commitCell(); try { inp.blur(); } catch (_) {} }
+          });
+          inp.addEventListener('pointercancel', () => { dragRef = null; });
+          td.appendChild(inp);
+          tr.appendChild(td);
+        }
+
+        const tdFill = document.createElement('td');
+        const btnFill = document.createElement('button');
+        btnFill.type = 'button';
+        btnFill.className = 'vel-row-fill-btn';
+        btnFill.textContent = '=';
+        btnFill.title = `ตั้งค่าเวโลซิตี้คงที่ทั้ง 16 ช่องสำหรับ ${inst.name}`;
+        btnFill.onclick = async () => {
+          const ans = await askText(`ตั้งค่าทั้งแถว: ${inst.name} (1–127)`, String(rowVals[0]));
+          if (ans == null || ans === '') return;
+          const v = clampVelocity(ans, rowVals[0]);
+          for (let i = 0; i < 16; i++) rowVals[i] = v;
+          velModalDirty = true;
+          recomputeVelocityBalanceTrims();
+          renderVelocityMatrixTable();
+        };
+        tdFill.appendChild(btnFill);
+        tr.appendChild(tdFill);
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrap.innerHTML = '';
+      wrap.appendChild(table);
+    }
+
+    function applyActiveVelocityPreset(presetId, { notify: notifyUser = false } = {}) {
+      const targetId = presetId || VELOCITY_PRESET_OFF_ID;
+      const found = findVelocityPresetById(targetId, customVelocityPresets);
+      activeVelocityPresetId = found ? found.id : VELOCITY_PRESET_OFF_ID;
+      liveVelocityPreset = found ? cloneVelocityPreset(found) : null;
+      velModalDirty = false;
+      saveActiveVelocityPresetId(activeVelocityPresetId);
+      recomputeVelocityBalanceTrims();
+      populateVelocityPresetSelects();
+      syncPercVelUI();
+      const backdrop = document.getElementById('velocityPresetBackdrop');
+      if (backdrop && backdrop.classList.contains('open')) renderVelocityMatrixTable();
+      if (notifyUser) {
+        if (liveVelocityPreset) notify(`ใช้สูตรเวโลซิตี้ "${liveVelocityPreset.name}" กับ Percussion แล้ว`, 2600);
+        else notify('ปิดสูตรเวโลซิตี้ — กลับไปใช้ค่าเดิมของแต่ละขั้น', 2200);
+      }
+    }
+
+    function openVelocityModal() {
+      const backdrop = document.getElementById('velocityPresetBackdrop');
+      if (!backdrop) return;
+      populateVelocityPresetSelects();
+      renderVelocityMatrixTable();
+      backdrop.classList.add('open');
+    }
+
+    function closeVelocityModal() {
+      const backdrop = document.getElementById('velocityPresetBackdrop');
+      if (backdrop) backdrop.classList.remove('open');
+    }
+
+    function initVelocityFormulaUI() {
+      const selTop = document.getElementById('percVelocityPreset');
+      const selModal = document.getElementById('selVelModalPreset');
+      const btnOpen = document.getElementById('btnOpenPercVelocityModal');
+      const btnClose = document.getElementById('btnCloseVelModal');
+      const btnDone = document.getElementById('btnVelModalDone');
+      const btnSave = document.getElementById('btnVelSave');
+      const btnSaveAs = document.getElementById('btnVelSaveAs');
+      const btnReset = document.getElementById('btnVelReset');
+      const btnDelete = document.getElementById('btnVelDelete');
+      const btnAutoBal = document.getElementById('percVelAutoBalBtn');
+      const backdrop = document.getElementById('velocityPresetBackdrop');
+
+      if (selTop) selTop.onchange = (e) => applyActiveVelocityPreset(e.target.value, { notify: true });
+      if (selModal) selModal.onchange = (e) => applyActiveVelocityPreset(e.target.value, { notify: false });
+      if (btnOpen) btnOpen.onclick = () => openVelocityModal();
+      if (btnClose) btnClose.onclick = () => closeVelocityModal();
+      if (btnDone) btnDone.onclick = () => closeVelocityModal();
+      if (backdrop) {
+        backdrop.addEventListener('click', (e) => {
+          if (e.target === backdrop) closeVelocityModal();
+        });
+      }
+      if (btnAutoBal) {
+        btnAutoBal.onclick = () => {
+          velAutoBalanceEnabled = !velAutoBalanceEnabled;
+          saveAutoBalanceEnabled(velAutoBalanceEnabled);
+          recomputeVelocityBalanceTrims();
+          syncPercVelUI();
+        };
+      }
+
+      const saveAsCustom = async () => {
+        if (!liveVelocityPreset) return;
+        const defaultName = liveVelocityPreset.builtin ? `${liveVelocityPreset.name} (Custom)` : `${liveVelocityPreset.name} Copy`;
+        const name = await askText('บันทึกสูตรเวโลซิตี้ใหม่ (Save As)', defaultName);
+        if (!name || !name.trim()) return;
+        const newId = `vel_custom_${Date.now()}`;
+        const saved = {
+          id: newId, name: name.trim(), builtin: false,
+          description: 'สูตรเวโลซิตี้กำหนดเอง', grid: cloneVelocityPreset(liveVelocityPreset).grid
+        };
+        customVelocityPresets.push(saved);
+        saveCustomVelocityPresets(customVelocityPresets);
+        applyActiveVelocityPreset(newId, { notify: false });
+        notify(`บันทึกสูตร "${saved.name}" เรียบร้อยแล้ว`, 2600);
+      };
+
+      if (btnSave) {
+        btnSave.onclick = async () => {
+          if (!liveVelocityPreset) return;
+          if (liveVelocityPreset.builtin) { await saveAsCustom(); return; }
+          const idx = customVelocityPresets.findIndex((p) => p.id === liveVelocityPreset.id);
+          if (idx >= 0) {
+            customVelocityPresets[idx] = cloneVelocityPreset(liveVelocityPreset);
+            saveCustomVelocityPresets(customVelocityPresets);
+            velModalDirty = false;
+            updateVelocityModalHeaderState();
+            notify(`อัปเดตสูตร "${liveVelocityPreset.name}" แล้ว`, 2600);
+          }
+        };
+      }
+      if (btnSaveAs) btnSaveAs.onclick = () => saveAsCustom();
+      if (btnReset) {
+        btnReset.onclick = () => {
+          if (!liveVelocityPreset) return;
+          applyActiveVelocityPreset(activeVelocityPresetId, { notify: false });
+          notify('คืนค่าตารางกลับเป็นค่าที่บันทึกไว้แล้ว', 2200);
+        };
+      }
+      if (btnDelete) {
+        btnDelete.onclick = () => {
+          if (!liveVelocityPreset || liveVelocityPreset.builtin) return;
+          const idx = customVelocityPresets.findIndex((p) => p.id === liveVelocityPreset.id);
+          if (idx >= 0) customVelocityPresets.splice(idx, 1);
+          saveCustomVelocityPresets(customVelocityPresets);
+          applyActiveVelocityPreset(VELOCITY_PRESET_OFF_ID, { notify: false });
+          notify('ลบสูตรเวโลซิตี้แล้ว', 2200);
+        };
+      }
+
+      populateVelocityPresetSelects();
+      recomputeVelocityBalanceTrims();
+      syncPercVelUI();
+    }
+
+    initVelocityFormulaUI();
+
+    function makeGroove(overrides) {
+      const base = {};
+      percussionInstruments.forEach((inst) => {
+        const src = overrides[inst.id];
+        if (Array.isArray(src)) {
+          base[inst.id] = src.length >= 32 ? src.slice(0, 32) : [...src.slice(0, 16), ...src.slice(0, 16)];
+        } else {
+          base[inst.id] = Array(32).fill(0);
+        }
+      });
+      return base;
+    }
+
+    const groovePresets = {
+      // Cha Cha Cha: Conga tumbao + Bongo martillo + Cowbell on 1-2-3-4&
+      samcha: makeGroove({
+        conga_hi:   [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,2],
+        conga_hi_m: [2,0,0,0, 2,0,0,0, 2,0,0,0, 2,0,0,0],
+        conga_lo:   [0,0,0,0, 0,0,3,0, 0,0,0,0, 3,0,2,0],
+        bongo_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,3,0],
+        bongo_lo:   [0,0,0,0, 0,0,2,0, 0,0,0,0, 0,0,2,1],
+        cowbell:    [3,0,0,0, 2,0,1,0, 3,0,0,0, 2,0,2,0]
+      }),
+      // Beguine: Classic Thai ballroom / Latin Beguine pulse
+      beguine: makeGroove({
+        conga_lo:   [3,0,0,2, 0,0,2,0, 0,0,2,0, 3,0,0,0],
+        conga_hi:   [0,0,0,0, 2,0,0,0, 0,0,0,0, 0,0,2,0],
+        conga_hi_m: [0,0,1,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        bongo_hi:   [2,0,0,2, 0,0,2,0, 0,0,2,0, 2,0,1,0],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,2,0],
+        cowbell:    [2,0,0,2, 0,0,2,0, 0,0,2,0, 2,0,0,0]
+      }),
+      // Isan / Mor Lam: Driving syncopated Conga + Ching/Chub + Chab
+      isan: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,3,0, 3,0,0,0, 2,0,3,0],
+        conga_hi:   [0,0,2,0, 2,0,0,2, 0,0,2,0, 0,2,0,2],
+        bongo_hi:   [2,0,2,0, 0,2,2,0, 2,0,2,0, 2,0,3,1],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,0],
+        gong:       [3,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]
+      }),
+      // Na Thap Lang: Traditional Thai rhythmic cycle with Ching-Chub choke & Gong on Beat 4
+      nathap_lang: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 3,0,0,0, 0,0,3,0],
+        conga_hi:   [0,0,2,0, 2,0,0,0, 0,0,2,0, 2,0,0,0],
+        conga_lo_m: [0,0,0,2, 0,0,0,0, 0,0,0,2, 0,0,0,0],
+        ching:      [0,0,0,0, 2,0,0,0, 0,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 0,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,0,0, 0,0,0,0, 0,0,2,0, 0,0,2,0],
+        gong:       [0,0,0,0, 0,0,0,0, 0,0,0,0, 3,0,0,0]
+      }),
+      // Klong Yao: Traditional Thai long-drum parade groove (Bom-Pa-Theng-Pa)
+      klong_yao_rhythm: makeGroove({
+        conga_lo:   [3,0,0,2, 3,0,0,0, 3,0,0,2, 3,0,2,0],
+        conga_hi:   [0,0,2,0, 0,0,3,0, 0,0,2,0, 0,2,3,1],
+        bongo_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,0],
+        gong:       [3,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0]
+      }),
+      // Talung: Southern Thai Talung syncopated bounce
+      talung: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 3,0,0,2, 0,0,3,0],
+        conga_hi:   [0,0,2,0, 0,2,0,2, 0,0,2,0, 0,2,0,0],
+        bongo_hi:   [2,0,0,2, 0,0,2,0, 2,0,0,2, 0,2,0,1],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 0,0,3,0, 0,0,0,0, 0,0,3,0],
+        chab:       [0,0,2,0, 2,0,0,0, 0,0,2,0, 2,0,0,0],
+        gong:       [3,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]
+      }),
+      // Bossa Nova: Soft Conga pulse + 3-2 Bossa Clave on Cowbell/Bongo
+      bossa: makeGroove({
+        conga_lo:   [3,0,0,1, 2,0,0,1, 3,0,0,1, 2,0,0,1],
+        conga_hi_m: [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0],
+        bongo_hi:   [2,0,0,2, 0,0,2,0, 0,0,2,0, 0,2,0,0],
+        bongo_lo:   [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+        cowbell:    [1,0,0,1, 0,0,1,0, 0,0,1,0, 0,1,0,0]
+      }),
+      // Samba: Surdo accent on 2 & 4 + Partido Alto on Cowbell/Bongo
+      samba: makeGroove({
+        conga_lo:   [2,0,0,2, 3,0,0,2, 2,0,0,2, 3,0,0,2],
+        conga_hi:   [0,0,2,0, 0,1,2,0, 0,0,2,0, 0,1,3,0],
+        bongo_hi:   [2,1,1,2, 2,1,1,2, 2,1,1,2, 2,1,1,2],
+        bongo_lo:   [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,2,0],
+        cowbell:    [3,0,0,2, 0,0,2,0, 0,2,0,0, 2,0,2,0]
+      }),
+      // Reggae: Authentic One-Drop on Beat 3 + Skank on 2 & 4
+      reggae: makeGroove({
+        conga_lo:   [0,0,0,0, 0,0,0,0, 3,0,0,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+        bongo_hi:   [1,0,2,0, 1,0,2,0, 1,0,2,0, 1,0,2,0],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 2,0,0,1, 0,0,0,0],
+        cowbell:    [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0]
+      }),
+      clear: makeGroove({})
+    };
+
+    // Register 39 additional user rhythm pad slots across Banks A (10-12), B (01-12), C (01-12), D (01-12)
+    [
+      'perc_a10', 'perc_a11', 'perc_a12',
+      ...Array.from({ length: 12 }, (_, i) => `perc_b${String(i + 1).padStart(2, '0')}`),
+      ...Array.from({ length: 12 }, (_, i) => `perc_c${String(i + 1).padStart(2, '0')}`),
+      ...Array.from({ length: 12 }, (_, i) => `perc_d${String(i + 1).padStart(2, '0')}`)
+    ].forEach((k) => { groovePresets[k] = makeGroove({}); });
+
+
+    // ===== 48 STANDARD FACTORY PERCUSSION GROOVES (Banks F1–F4) =====
+    Object.assign(groovePresets, {
+      // --- BANK F1: POP / ROCK / FUNK / ACOUSTIC ---
+      // F1-01: Pop 8-Beat
+      fac_f1_01: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 2,0,0,0, 0,0,2,0],
+        conga_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,0,0, 0,0,2,0, 0,0,3,0],
+        bongo_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,1,0],
+        cowbell:    [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]
+      }),
+      // F1-02: Pop 16-Beat
+      fac_f1_02: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 0,0,2,0, 0,0,2,0],
+        conga_hi_m: [0,0,1,0, 3,0,0,1, 0,0,1,0, 3,0,0,1],
+        conga_hi:   [0,0,0,2, 0,0,0,0, 0,0,0,2, 0,0,2,0],
+        bongo_hi:   [2,1,2,1, 2,1,2,1, 2,1,2,1, 2,1,3,1],
+        bongo_lo:   [0,0,0,0, 0,0,2,0, 0,0,0,0, 0,0,2,0]
+      }),
+      // F1-03: Slow Ballad
+      fac_f1_03: makeGroove({
+        conga_lo:   [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,1,0],
+        conga_hi_m: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+        conga_hi:   [0,0,0,0, 0,0,1,0, 0,0,0,0, 0,0,2,0],
+        bongo_hi:   [1,0,0,0, 1,0,1,0, 1,0,0,0, 1,0,1,0],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,1]
+      }),
+      // F1-04: Acoustic Unplugged (Cajon-style Conga/Bongo)
+      fac_f1_04: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,0,2, 0,0,2,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,1,0, 0,0,2,0, 0,0,0,1, 0,0,2,0],
+        bongo_hi_m: [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]
+      }),
+      // F1-05: Funk Groove
+      fac_f1_05: makeGroove({
+        conga_lo:   [3,0,0,2, 0,0,0,0, 0,0,3,0, 0,0,0,2],
+        conga_hi_m: [0,0,2,0, 3,0,0,2, 0,0,0,2, 3,0,0,0],
+        conga_hi:   [0,0,0,0, 0,0,2,0, 0,2,0,0, 0,0,3,2],
+        bongo_hi:   [2,0,1,2, 0,1,2,0, 2,0,1,2, 0,1,2,0],
+        cowbell:    [2,0,0,0, 0,0,2,0, 0,0,0,2, 0,0,2,0]
+      }),
+      // F1-06: Disco 4-on-the-Floor
+      fac_f1_06: makeGroove({
+        conga_lo:   [3,0,0,0, 3,0,0,0, 3,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,2],
+        conga_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+        bongo_hi:   [1,0,2,0, 1,0,2,0, 1,0,2,0, 1,0,2,0],
+        cowbell:    [3,0,0,0, 2,0,0,0, 3,0,0,0, 2,0,2,0]
+      }),
+      // F1-07: Rock Cowbell
+      fac_f1_07: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,0,0, 3,0,2,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,0,0, 0,0,2,0, 0,0,0,0, 0,0,2,2],
+        cowbell:    [3,0,0,0, 3,0,0,0, 3,0,0,0, 3,0,2,0]
+      }),
+      // F1-08: Soul / R&B
+      fac_f1_08: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 0,0,2,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,1],
+        conga_hi:   [0,0,1,0, 0,0,0,1, 0,0,0,2, 0,0,2,0],
+        bongo_hi:   [1,0,0,1, 0,0,2,0, 1,0,0,1, 0,0,2,1],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,2,0]
+      }),
+      // F1-09: Motown Groove
+      fac_f1_09: makeGroove({
+        conga_lo:   [3,0,0,0, 2,0,0,0, 3,0,0,0, 2,0,2,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        bongo_hi:   [2,0,2,0, 2,0,2,0, 2,0,2,0, 2,0,2,0],
+        cowbell:    [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0]
+      }),
+      // F1-10: Country Train
+      fac_f1_10: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,0,0, 3,0,0,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        bongo_hi_m: [1,1,2,1, 3,1,2,1, 1,1,2,1, 3,1,2,1],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,2,0]
+      }),
+      // F1-11: Shuffle / Blues
+      fac_f1_11: makeGroove({
+        conga_lo:   [3,0,0,2, 0,0,0,0, 3,0,0,2, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,2, 0,0,0,0, 3,0,0,2],
+        bongo_hi:   [2,0,0,1, 2,0,0,1, 2,0,0,1, 2,0,0,1],
+        cowbell:    [2,0,0,0, 2,0,0,1, 2,0,0,0, 2,0,0,1]
+      }),
+      // F1-12: Jazz / Swing
+      fac_f1_12: makeGroove({
+        conga_lo:   [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+        bongo_hi:   [2,0,0,0, 2,0,0,2, 2,0,0,0, 2,0,0,2],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,1, 0,0,2,0]
+      }),
+
+      // --- BANK F2: LATIN / BALLROOM / CARIBBEAN ---
+      // F2-01: Cha Cha Cha
+      fac_f2_01: makeGroove({
+        conga_hi:   [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,2],
+        conga_hi_m: [2,0,0,0, 2,0,0,0, 2,0,0,0, 2,0,0,0],
+        conga_lo:   [0,0,0,0, 0,0,3,0, 0,0,0,0, 3,0,2,0],
+        bongo_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,3,0],
+        bongo_lo:   [0,0,0,0, 0,0,2,0, 0,0,0,0, 0,0,2,1],
+        cowbell:    [3,0,0,0, 2,0,1,0, 3,0,0,0, 2,0,2,0]
+      }),
+      // F2-02: Beguine
+      fac_f2_02: makeGroove({
+        conga_lo:   [3,0,0,2, 0,0,2,0, 0,0,2,0, 3,0,0,0],
+        conga_hi:   [0,0,0,0, 2,0,0,0, 0,0,0,0, 0,0,2,0],
+        conga_hi_m: [0,0,1,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        bongo_hi:   [2,0,0,2, 0,0,2,0, 0,0,2,0, 2,0,1,0],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,2,0],
+        cowbell:    [2,0,0,2, 0,0,2,0, 0,0,2,0, 2,0,0,0]
+      }),
+      // F2-03: Rumba
+      fac_f2_03: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 0,0,0,0, 2,0,2,0],
+        conga_hi:   [0,0,0,2, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        conga_hi_m: [0,0,1,0, 2,0,0,0, 0,0,1,0, 0,0,0,0],
+        bongo_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,1,0],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 2,0,0,0]
+      }),
+      // F2-04: Bolero
+      fac_f2_04: makeGroove({
+        conga_lo:   [2,0,0,0, 0,0,0,0, 0,0,2,0, 2,0,0,0],
+        conga_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 0,0,1,0],
+        bongo_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,2,1],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,2,0],
+        cowbell:    [1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,0,0]
+      }),
+      // F2-05: Bossa Nova
+      fac_f2_05: makeGroove({
+        conga_lo:   [3,0,0,1, 2,0,0,1, 3,0,0,1, 2,0,0,1],
+        conga_hi_m: [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0],
+        bongo_hi:   [2,0,0,2, 0,0,2,0, 0,0,2,0, 0,2,0,0],
+        bongo_lo:   [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+        cowbell:    [1,0,0,1, 0,0,1,0, 0,0,1,0, 0,1,0,0]
+      }),
+      // F2-06: Samba
+      fac_f2_06: makeGroove({
+        conga_lo:   [2,0,0,2, 3,0,0,2, 2,0,0,2, 3,0,0,2],
+        conga_hi:   [0,0,2,0, 0,1,2,0, 0,0,2,0, 0,1,3,0],
+        bongo_hi:   [2,1,1,2, 2,1,1,2, 2,1,1,2, 2,1,1,2],
+        bongo_lo:   [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,2,0],
+        cowbell:    [3,0,0,2, 0,0,2,0, 0,2,0,0, 2,0,2,0]
+      }),
+      // F2-07: Salsa Tumbao
+      fac_f2_07: makeGroove({
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [1,0,2,0, 0,0,2,0, 1,0,2,0, 0,0,3,2],
+        conga_lo:   [0,0,0,0, 0,0,3,0, 0,0,0,0, 0,0,3,0],
+        bongo_hi:   [2,0,1,0, 2,0,2,0, 2,0,1,0, 2,0,2,0],
+        cowbell:    [3,0,0,2, 2,0,2,0, 3,0,2,0, 2,0,2,0]
+      }),
+      // F2-08: Mambo
+      fac_f2_08: makeGroove({
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,3,2, 0,0,2,0, 0,0,3,2],
+        conga_lo:   [0,0,0,0, 0,0,3,0, 0,0,0,0, 0,0,3,0],
+        cowbell:    [3,0,2,0, 2,0,3,0, 2,0,2,0, 3,0,2,0]
+      }),
+      // F2-09: Merengue
+      fac_f2_09: makeGroove({
+        conga_lo:   [3,0,0,0, 2,0,2,0, 3,0,0,0, 2,0,2,0],
+        conga_hi:   [0,0,2,0, 0,0,3,0, 0,0,2,0, 0,0,3,2],
+        bongo_hi:   [2,0,2,0, 2,0,2,0, 2,0,2,0, 2,0,2,0],
+        cowbell:    [3,0,0,0, 3,0,0,0, 3,0,0,0, 3,0,0,0]
+      }),
+      // F2-10: Cumbia
+      fac_f2_10: makeGroove({
+        conga_lo:   [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,2, 0,0,0,0, 0,0,2,2, 0,0,0,0],
+        conga_hi_m: [2,0,0,0, 0,0,2,0, 2,0,0,0, 0,0,2,0],
+        bongo_hi_m: [2,0,1,2, 2,0,1,2, 2,0,1,2, 2,0,1,2],
+        cowbell:    [2,0,0,0, 0,0,2,0, 2,0,0,0, 0,0,2,0]
+      }),
+      // F2-11: Reggae One-Drop
+      fac_f2_11: makeGroove({
+        conga_lo:   [0,0,0,0, 0,0,0,0, 3,0,0,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+        bongo_hi:   [1,0,2,0, 1,0,2,0, 1,0,2,0, 1,0,2,0],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 2,0,0,1, 0,0,0,0],
+        cowbell:    [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0]
+      }),
+      // F2-12: Reggaeton / Dembow
+      fac_f2_12: makeGroove({
+        conga_lo:   [3,0,0,0, 3,0,0,0, 3,0,0,0, 3,0,0,0],
+        conga_hi_m: [0,0,0,3, 0,0,3,0, 0,0,0,3, 0,0,3,0],
+        bongo_hi:   [0,0,0,2, 0,0,2,0, 0,0,0,2, 0,0,2,1],
+        cowbell:    [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0]
+      }),
+
+      // --- BANK F3: THAI / LUK THUNG / ISAN ---
+      // F3-01: สามช่า (Sam Cha) — ตึ๊ง-ป๊ะ-ตึ๊ง-ตึ๊ง-ป๊ะ + ฉิ่ง-ฉับ + ฉาบยกจังหวะ &
+      fac_f3_01: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,3,0, 2,0,0,0, 0,0,3,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,0,0, 0,0,2,0, 0,0,2,2],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,2,0]
+      }),
+      // F3-02: รำวง (Ramwong) — โท่น-ป๊ะ-โท่น-โท่น | ติง-ป๊ะ-โท่น-โท่น + ฉิ่ง-ฉับมาตรฐาน
+      fac_f3_02: makeGroove({
+        conga_lo:   [3,0,0,0, 2,0,3,0, 0,0,0,0, 3,0,3,0],
+        conga_hi_m: [0,0,2,0, 0,0,0,0, 0,0,3,0, 0,0,0,0],
+        conga_hi:   [0,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,2,0]
+      }),
+      // F3-03: ลูกทุ่ง (Luk Thung) — คองก้าลูกทุ่งมาตรฐาน + ฉิ่ง-ฉับลงจังหวะ 1-2-3-4
+      fac_f3_03: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 3,0,0,0, 0,0,3,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,0,0, 0,0,2,0, 0,0,0,2],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0]
+      }),
+      // F3-04: อีสาน / หมอลำ (Isan / Mor Lam) — ลำเพลิน คองก้าเด้ง + ฉาบยกชัด + โหม่งลง 1
+      fac_f3_04: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,3,0, 3,0,0,0, 0,0,3,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,0,0, 0,0,2,0, 0,2,0,2],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,3,0, 0,0,2,0, 0,0,3,0, 0,0,3,0],
+        gong:       [3,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]
+      }),
+      // F3-05: ลำซิ่ง / รถแห่ (Lam Sing) — กระชับมันส์ ฉาบยกแรง + คองก้าส่ง
+      fac_f3_05: makeGroove({
+        conga_lo:   [3,0,0,0, 2,0,3,0, 3,0,0,0, 2,0,3,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,3,0, 0,0,0,0, 0,0,3,0, 0,0,2,2],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,3,0, 0,0,3,0, 0,0,3,0, 0,0,3,0]
+      }),
+      // F3-06: กันตรึม (Kantrum) — อีสานใต้เด้งจังหวะยก + ฉิ่ง-ฉับ-ฉาบ
+      fac_f3_06: makeGroove({
+        conga_lo:   [3,0,0,2, 0,0,3,0, 3,0,0,2, 0,0,3,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,0,0, 0,0,2,0, 0,0,0,2],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,3,0, 0,0,2,0, 0,0,3,0, 0,0,2,0]
+      }),
+      // F3-07: ตะลุง (Talung) — รำวงใต้ ฉิ่ง-ฉับลงจังหวะตรง + คองก้าเด้งตะลุง
+      fac_f3_07: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,3,0, 2,0,0,2, 0,0,3,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,0,0, 0,0,2,0, 0,0,0,2],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,2,0]
+      }),
+      // F3-08: กลองยาว (Klong Yao) — บอม-ป๊ะ-เท่ง-ป๊ะ แห่กลองยาว + โหม่ง 1,3
+      fac_f3_08: makeGroove({
+        conga_lo:   [3,0,0,0, 3,0,2,0, 3,0,0,0, 3,0,2,0],
+        conga_hi_m: [0,0,2,0, 0,0,0,0, 0,0,2,0, 0,0,0,0],
+        conga_hi:   [0,0,0,2, 0,0,0,2, 0,0,0,2, 0,0,0,3],
+        ching:      [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        chab:       [0,0,3,0, 0,0,2,0, 0,0,3,0, 0,0,3,0],
+        gong:       [3,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0]
+      }),
+      // F3-09: หน้าทับ (Na Thap Song Mai) — ติง(1) - ฉิ่ง(2) - โท่น(3) - ฉับ/โหม่ง(4)
+      fac_f3_09: makeGroove({
+        conga_lo:   [2,0,0,0, 0,0,0,0, 3,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,0,0, 2,0,0,0, 0,0,2,0, 0,0,0,0],
+        conga_hi_m: [0,0,2,0, 0,0,0,0, 0,0,0,0, 0,0,2,0],
+        ching:      [0,0,0,0, 3,0,0,0, 0,0,0,0, 0,0,0,0],
+        chub:       [0,0,0,0, 0,0,0,0, 0,0,0,0, 3,0,0,0],
+        gong:       [0,0,0,0, 0,0,0,0, 0,0,0,0, 3,0,0,0]
+      }),
+      // F3-10: ชาโดว์ (Shadow 60s) — คองก้า + บองโก้ ชาโดว์มาตรฐาน
+      fac_f3_10: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,3,0, 3,0,0,0, 0,0,2,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        bongo_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,2,0]
+      }),
+      // F3-11: ลูกกรุง (Luk Krung) — สโลว์/บีกินลูกกรุงนุ่มนวล
+      fac_f3_11: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 0,0,0,0, 2,0,0,0],
+        conga_hi_m: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+        conga_hi:   [0,0,1,0, 0,0,0,0, 0,0,2,0, 0,0,2,0],
+        bongo_hi:   [2,0,0,0, 1,0,2,0, 1,0,2,0, 1,0,2,0]
+      }),
+      // F3-12: เพื่อชีวิต (Phuea Chiwit) — โฟล์กร็อกคองก้า + คาวเบลล์
+      fac_f3_12: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,3,0, 3,0,0,0, 0,0,2,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,0,0, 0,0,2,0, 0,0,0,2],
+        cowbell:    [3,0,0,0, 2,0,0,0, 3,0,0,0, 2,0,0,0]
+      }),
+
+      // --- BANK F4: DANCE / GROOVE / UTILITY / LIVE FILLS ---
+      // F4-01: House / EDM Top-Loop
+      fac_f4_01: makeGroove({
+        conga_lo:   [0,0,0,2, 0,0,2,0, 0,0,0,2, 0,0,3,0],
+        conga_hi:   [0,0,2,0, 0,0,0,2, 0,0,2,0, 0,2,0,2],
+        bongo_hi:   [1,0,2,1, 0,1,2,0, 1,0,2,1, 0,1,3,1],
+        cowbell:    [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,2,0]
+      }),
+      // F4-02: Afrobeat
+      fac_f4_02: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,2,0, 0,0,2,0, 0,0,3,0],
+        conga_hi_m: [0,0,2,0, 2,0,0,0, 0,0,0,2, 2,0,0,0],
+        bongo_hi:   [2,0,0,2, 0,2,0,0, 2,0,0,2, 0,2,0,2],
+        cowbell:    [3,0,0,2, 0,0,2,0, 0,2,0,0, 2,0,2,0]
+      }),
+      // F4-03: Hip-Hop Pocket
+      fac_f4_03: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,0,2, 0,0,3,0, 0,0,0,0],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 3,0,0,0],
+        bongo_hi_m: [1,0,2,0, 1,0,2,0, 1,0,2,0, 1,0,2,1],
+        bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,2,0]
+      }),
+      // F4-04: Trap / Modern R&B Top
+      fac_f4_04: makeGroove({
+        conga_lo:   [3,0,0,0, 0,0,0,0, 0,0,2,0, 0,0,0,0],
+        bongo_hi:   [0,0,2,0, 0,1,0,2, 0,0,2,0, 0,1,2,1],
+        bongo_lo:   [0,0,0,0, 0,0,2,0, 0,0,0,0, 0,0,0,2],
+        cowbell:    [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,1]
+      }),
+      // F4-05: Tribal Stage Percussion
+      fac_f4_05: makeGroove({
+        conga_lo:   [3,0,2,0, 3,0,0,2, 3,0,2,0, 3,0,2,2],
+        conga_hi:   [0,2,0,2, 0,2,3,0, 0,2,0,2, 0,2,3,2],
+        bongo_hi:   [2,0,2,1, 2,0,2,1, 2,0,2,1, 2,1,3,2],
+        bongo_lo:   [0,0,0,2, 0,0,2,0, 0,0,0,2, 0,0,2,0]
+      }),
+      // F4-06: 3-2 Son Clave Bell
+      fac_f4_06: makeGroove({
+        cowbell:    [3,0,0,3, 0,0,3,0, 0,0,3,0, 3,0,0,0],
+        bongo_hi_m: [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]
+      }),
+      // F4-07: 2-3 Son Clave Bell
+      fac_f4_07: makeGroove({
+        cowbell:    [0,0,3,0, 3,0,0,0, 3,0,0,3, 0,0,3,0],
+        bongo_hi_m: [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]
+      }),
+      // F4-08: Cowbell 4-Beat
+      fac_f4_08: makeGroove({
+        cowbell:    [3,0,0,0, 2,0,0,0, 3,0,0,0, 2,0,0,0]
+      }),
+      // F4-09: Cowbell 8-Beat
+      fac_f4_09: makeGroove({
+        cowbell:    [3,0,1,0, 2,0,1,0, 3,0,1,0, 2,0,1,0]
+      }),
+      // F4-10: Standard Conga Tumbao (Universal Stage Groove)
+      fac_f4_10: makeGroove({
+        conga_hi_m: [1,0,0,0, 3,0,0,0, 1,0,0,0, 3,0,0,0],
+        conga_hi:   [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,2],
+        conga_lo:   [0,0,0,0, 0,0,3,0, 0,0,0,0, 0,0,3,0]
+      }),
+      // F4-11: Bongo Roll
+      fac_f4_11: makeGroove({
+        bongo_hi:   [3,1,2,1, 3,1,2,1, 3,1,2,1, 3,2,3,2],
+        bongo_lo:   [0,0,0,2, 0,0,2,0, 0,0,0,2, 0,0,3,2],
+        conga_lo:   [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0]
+      }),
+      // F4-12: Conga Solo
+      fac_f4_12: makeGroove({
+        conga_lo:   [3,0,0,2, 0,0,3,0, 0,2,0,0, 3,0,2,0],
+        conga_hi:   [0,2,3,0, 0,2,0,3, 2,0,3,2, 0,2,3,3],
+        conga_hi_m: [0,0,0,0, 3,0,0,0, 0,0,0,0, 0,0,0,0]
+      })
+    });
+
+    const factoryGroovePresets = JSON.parse(JSON.stringify(groovePresets));
+
+    const state = {
+      isRunning: false,
+      panicMutedAll: false,
+      keepScreenAwake: false,
+      stageLocked: false,
+      rightView: 'metronome',
+      autoLinkPercWithMetro: false,
+      percPlaying: false,
+      activeStepLength: 16,
+      percGridMode: '16_4',
+      percRate: 1.0,
+      percSwing: 50,
+      percSwingBase: '16',
+      percBars: 1,
+      editingSeqBar: 0,
+      activePresetKey: 'fac_f1_01',
+      bpm: 120,
+      baseAnchorBpm: 120,
+      expressionMode: 'none',
+      pendingATempoCountIn: false,
+      pendingATempoBpm: null,
+      ritardBars: 1,
+      ritardEndPct: 55,
+      ritardCurveExp: 1.35,
+      ritardStartBpm: 120,
+      ritardTotalBeats: 4,
+      ritardBeatProgress: 0,
+      ritardAutoSubEnabled: true,
+      ritardAutoSubBpm: 65,
+      ritardSavedSubPattern: null,
+      ritardAutoStopScheduled: false,
+      ritardAutoStopTimer: null,
+      accelBars: 1,
+      accelEndPct: 125,
+      accelCurveExp: 1.25,
+      accelStartBpm: 120,
+      accelTotalBeats: 4,
+      accelBeatProgress: 0,
+      beatsPerBar: 4,
+      beatUnit: 4,
+      pendingOneBarCut: null,
+      activeOneBarCut: null,
+      subdivision: 1,
+      subdivisionPattern: 'quarter',
+      pendingSubdivisionPattern: null,
+      accentBeat1: true,
+      metroSoundKit: 1,
+      metroAccentVol: 1.0,
+      metroBeatVol: 1.0,
+      metroSubVol: 1.0,
+      voiceCountVol: 1.0,
+      percVelS: 0.50,
+      percVelM: 0.75,
+      percVelH: 1.0,
+      percHumanMs: 3,
+      sfxNoteRepeat: false,
+      sfxRepeatDiv: 4,
+      voiceCountState: 'idle',
+      voiceCountBeatsLeft: 0,
+      nextCueBpm: 120,
+      nextCueTs: 'SAME',
+      armNextTempoCountIn: false,
+      nextTempoCountInActive: false,
+      route: 'R',
+      clickChannel: 'R',
+      gainL: 0.0,
+      gainR: 1.0,
+      currentBeat: 0,
+      currentSubStep: 0,
+      currentBarNumber: 1,
+      nextNoteTime: 0.0,
+      seqStepIndex: 0,
+      nextSeqStepTime: 0.0,
+      tapTimes: [],
+      tempoMapEnabled: true,
+      tempoMapCues: [],
+      percEnabled: true,
+      pendingPercPresetKey: null,
+      percStartBarNumber: 1,
+      percRoute: 'L',
+      percGainL: 1.0,
+      percGainR: 0.0,
+      autoMutePercOnData: true,
+      currentSongId: null,
+      currentSongTitle: '',
+      currentFileName: '',
+      currentAudioArrayBuffer: null,
+      activeSetlistIndex: -1,
+      setlistItems: [],
+      dataBuffer: null,
+      dataSourceNode: null,
+      dataPitchNodeL: null,
+      dataPitchNodeR: null,
+      dataDelayR: null,
+      retiringDataSrc: null,
+      countInArmedExit: false,
+      dataSourceStartTime: 0,
+      dataSourceEndTime: 0,
+      dataFileStartSec: 0,
+      dataSpeedRate: 1.0,
+      dataSpeedBpmDelta: 0,
+      dataPlayableDurationSec: 0,
+      seekOffsetSec: 0,
+      detectedClickSync: { found: false, clicks: [], intervalSec: 0, bpm: 0 },
+      songBpm: 120,
+      downbeatOffsetSec: 0,
+      trimStartSec: 0,
+      trimEndSec: 0,
+      waveformPeaks: null,
+      pitchSemitones: 0,
+      autoMuteClickOnData: true,
+      isDataPlaying: false,
+      armDataNextBar: false,
+      exitToLiveNextBar: false,
+      dataGainL: 1.0,
+      dataGainR: 1.0,
+      autoHandoff: true,
+      autoChainSongs: false,
+      preloadedNextSong: null,
+      queuedManualNextSong: null,
+      sfxGain: 1.0,
+      sfxRoute: 'L',
+      sfxEditMode: false,
+      sfxBank: 'A',
+      percBank: 'F1',
+      sfxSelectedPad: 0,
+      sfxFullLevel: true,
+      limiterThreshL: -3.0,
+      limiterThreshR: -3.0,
+      limiterCeilingL: -1.0,
+      limiterCeilingR: -1.0,
+      masterOutGain: 1.0,
+      scMixerEq: null
+    };
+
+    const SFX_DEFAULT_PADS = [
+      // ===== LEFT SIDE · ลำโพง (DATA / music channel = audience speakers) · Banks A–D =====
+      // BANK A: 8 Stage Effect SFX
+      { id: 0,  code: 'A01', name: 'Wind Chimes',   synth: null, bundledUrl: './audio/fx-01.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-01.wav' },
+      { id: 1,  code: 'A02', name: 'Cymbal Roll',   synth: null, bundledUrl: './audio/fx-02.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-02.wav' },
+      { id: 2,  code: 'A03', name: 'Bravo',         synth: null, bundledUrl: './audio/fx-03.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-03.wav' },
+      { id: 3,  code: 'A04', name: 'Applause',      synth: null, bundledUrl: './audio/fx-04.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-04.wav' },
+      { id: 4,  code: 'A05', name: 'Funny Rimshot', synth: null, bundledUrl: './audio/fx-05.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-05.wav' },
+      { id: 5,  code: 'A06', name: 'Comedy Drum',   synth: null, bundledUrl: './audio/fx-06.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-06.wav' },
+      { id: 6,  code: 'A07', name: 'Sad-Trumpet',   synth: null, bundledUrl: './audio/fx-07.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-07.wav' },
+      { id: 7,  code: 'A08', name: 'Scratch',       synth: null, bundledUrl: './audio/fx-08.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-08.wav' },
+      // BANK B: 8 Stage Effect SFX
+      { id: 8,  code: 'B01', name: 'Gong',          synth: null, bundledUrl: './audio/fx-09.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-09.wav' },
+      { id: 9,  code: 'B02', name: 'Drop Sound',    synth: null, bundledUrl: './audio/fx-10.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-10.wav' },
+      { id: 10, code: 'B03', name: 'Horror',        synth: null, bundledUrl: './audio/fx-11.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-11.wav' },
+      { id: 11, code: 'B04', name: 'Rain',          synth: null, bundledUrl: './audio/fx-12.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-12.wav' },
+      { id: 12, code: 'B05', name: 'Nights',        synth: null, bundledUrl: './audio/fx-13.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-13.wav' },
+      { id: 13, code: 'B06', name: 'Thunder',       synth: null, bundledUrl: './audio/fx-14.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-14.wav' },
+      { id: 14, code: 'B07', name: 'Wind Blowing',  synth: null, bundledUrl: './audio/fx-15.wav', mode: 'hold',    poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-15.wav' },
+      { id: 15, code: 'B08', name: 'Motorcycle',    synth: null, bundledUrl: './audio/fx-16.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-16.wav' },
+      // BANK C: 1 Stage Effect SFX + 7 empty user pads (still DATA / speaker side)
+      { id: 16, code: 'C01', name: 'Gun',           synth: null, bundledUrl: './audio/fx-17.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',    route: 'DATA', fileName: 'fx-17.wav' },
+      { id: 17, code: 'C02', name: 'USER PAD C2',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 18, code: 'C03', name: 'USER PAD C3',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 19, code: 'C04', name: 'USER PAD C4',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 20, code: 'C05', name: 'USER PAD C5',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 21, code: 'C06', name: 'USER PAD C6',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 22, code: 'C07', name: 'USER PAD C7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 23, code: 'C08', name: 'USER PAD C8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      // BANK D: 8 empty user pads (DATA / speaker side)
+      { id: 24, code: 'D01', name: 'USER PAD D1',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 25, code: 'D02', name: 'USER PAD D2',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 26, code: 'D03', name: 'USER PAD D3',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 27, code: 'D04', name: 'USER PAD D4',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 28, code: 'D05', name: 'USER PAD D5',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 29, code: 'D06', name: 'USER PAD D6',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 30, code: 'D07', name: 'USER PAD D7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 31, code: 'D08', name: 'USER PAD D8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      // ===== RIGHT SIDE · เมโทรนอม (CLICK / metronome channel = drummer monitor) · Banks E–H =====
+      // BANK E: 8 Band Voice Cues — locked to metronome / click channel only
+      { id: 32, code: 'E01', name: 'พร้อม',         synth: null, bundledUrl: './audio/voice-01.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-01.wav' },
+      { id: 33, code: 'E02', name: 'พักจอย',       synth: null, bundledUrl: './audio/voice-02.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-02.wav' },
+      { id: 34, code: 'E03', name: 'พักเบรค',      synth: null, bundledUrl: './audio/voice-03.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-03.wav' },
+      { id: 35, code: 'E04', name: 'กลับเข้าลิส',   synth: null, bundledUrl: './audio/voice-04.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-04.wav' },
+      { id: 36, code: 'E05', name: 'นิ่งเข้าไว้',    synth: null, bundledUrl: './audio/voice-05.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-05.wav' },
+      { id: 37, code: 'E06', name: 'ไม่เป็นไร',     synth: null, bundledUrl: './audio/voice-06.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-06.wav' },
+      { id: 38, code: 'E07', name: 'เฮงเบากีตาร์',  synth: null, bundledUrl: './audio/voice-07.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-07.wav' },
+      { id: 39, code: 'E08', name: 'เฮงเล่นดังๆ',   synth: null, bundledUrl: './audio/voice-08.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-08.wav' },
+      // BANK F: 8 Band Voice Cues — locked to metronome / click channel only
+      { id: 40, code: 'F01', name: 'เต้น',         synth: null, bundledUrl: './audio/voice-09.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-09.wav' },
+      { id: 41, code: 'F02', name: 'ทางของพี่',    synth: null, bundledUrl: './audio/voice-10.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-10.wav' },
+      { id: 42, code: 'F03', name: 'กินเบียร์',     synth: null, bundledUrl: './audio/voice-11.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-11.wav' },
+      { id: 43, code: 'F04', name: 'สาวเบียร์',     synth: null, bundledUrl: './audio/voice-12.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-12.wav' },
+      { id: 44, code: 'F05', name: 'PG แจ่ม',       synth: null, bundledUrl: './audio/voice-13.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-13.wav' },
+      { id: 45, code: 'F06', name: 'พูดเพราะ',      synth: null, bundledUrl: './audio/voice-14.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-14.wav' },
+      { id: 46, code: 'F07', name: 'กะต๊าก',        synth: null, bundledUrl: './audio/voice-15.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-15.wav' },
+      { id: 47, code: 'F08', name: 'ไอ้สอง',        synth: null, bundledUrl: './audio/voice-16.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-16.wav' },
+      // BANK G: 1 Band Voice Cue + 7 empty user pads (still metronome side)
+      { id: 48, code: 'G01', name: 'เงี่ยนโว้ย',    synth: null, bundledUrl: './audio/voice-17.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'purple', route: 'CLICK', fileName: 'voice-17.wav' },
+      { id: 49, code: 'G02', name: 'USER PAD G2',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 50, code: 'G03', name: 'USER PAD G3',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 51, code: 'G04', name: 'USER PAD G4',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 52, code: 'G05', name: 'USER PAD G5',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 53, code: 'G06', name: 'USER PAD G6',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 54, code: 'G07', name: 'USER PAD G7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 55, code: 'G08', name: 'USER PAD G8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      // BANK H: 8 empty user pads (metronome side)
+      { id: 56, code: 'H01', name: 'USER PAD H1',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 57, code: 'H02', name: 'USER PAD H2',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 58, code: 'H03', name: 'USER PAD H3',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 59, code: 'H04', name: 'USER PAD H4',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 60, code: 'H05', name: 'USER PAD H5',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 61, code: 'H06', name: 'USER PAD H6',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 62, code: 'H07', name: 'USER PAD H7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' },
+      { id: 63, code: 'H08', name: 'USER PAD H8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'CLICK', fileName: '' }
+    ];
+    const sfxPads = SFX_DEFAULT_PADS.map((p) => ({ ...p, buffer: null, bundledBuffer: null }));
+    let pendingSfxPadIdx = null;
+    let sfxSwapMode = false;
+    let sfxSwapSourceIdx = null;
+    let percSwapMode = false;
+    let percSwapSourceIdx = null;
+    const sfxHeld = new Map(); // pointerId -> padIdx for true multi-touch HOLD support
+    const sfxRepeatTimers = new Map(); // pointerId -> Note Repeat interval
+    const activeSfxVoices = new Set();
+    let sfxProgressRafId = null;
+
+    const bundledMetroKits = {
+      1: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-1-hi.wav', beat: './audio/metronome-1-mid.wav', sub: './audio/metronome-1-low.wav' } },
+      2: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-2-hi.wav', beat: './audio/metronome-2-mid.wav', sub: './audio/metronome-2-low.wav' } },
+      3: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-3-hi.wav', beat: './audio/metronome-3-mid.wav', sub: './audio/metronome-3-low.wav' } },
+      4: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-4-hi.wav', beat: './audio/metronome-4-mid.wav', sub: './audio/metronome-4-low.wav' } }
+    };
+    const metroSampleSlots = {
+      accent: { buffer: null, name: 'Bundled Kit Hi' },
+      beat:   { buffer: null, name: 'Bundled Kit Mid' },
+      sub:    { buffer: null, name: 'Bundled Kit Low' }
+    };
+    const voiceCountSlots = [
+      { buffer: null, name: 'Count 1.wav', bundledUrl: './audio/count-1.wav' },
+      { buffer: null, name: 'Count 2.wav', bundledUrl: './audio/count-2.wav' },
+      { buffer: null, name: 'Count 3.wav', bundledUrl: './audio/count-3.wav' },
+      { buffer: null, name: 'Count 4.wav', bundledUrl: './audio/count-4.wav' }
+    ];
+    let bundledSamplesPromise = null;
+    const activeChingVoices = new Set();
+    let pendingMetroSlotKey = null;
+    let pendingVoiceCountIdx = null;
+    let pendingSampleTarget = null;
+
+    function buildConsolePrefsSnapshot() {
+      return {
+        savedAt: Date.now(),
+        bpm: state.bpm,
+        beatsPerBar: state.beatsPerBar,
+        beatUnit: state.beatUnit,
+        subdivision: state.subdivision,
+        subdivisionPattern: state.subdivisionPattern,
+        accentBeat1: state.accentBeat1,
+        metroSoundKit: state.metroSoundKit,
+        metroAccentVol: state.metroAccentVol,
+        metroBeatVol: state.metroBeatVol,
+        metroSubVol: state.metroSubVol,
+        voiceCountVol: state.voiceCountVol,
+        percVelS: state.percVelS,
+        percVelM: state.percVelM,
+        percVelH: state.percVelH,
+        percHumanMs: state.percHumanMs,
+        sfxNoteRepeat: state.sfxNoteRepeat,
+        sfxRepeatDiv: state.sfxRepeatDiv,
+        percEnabled: state.percEnabled,
+        route: state.route,
+        clickChannel: state.clickChannel,
+        gainL: state.gainL,
+        gainR: state.gainR,
+        dataGainL: state.dataGainL,
+        dataGainR: state.dataGainR,
+        percRoute: state.percRoute,
+        percGainL: state.percGainL,
+        percGainR: state.percGainR,
+        autoMuteClickOnData: state.autoMuteClickOnData,
+        autoMutePercOnData: state.autoMutePercOnData,
+        activeStepLength: state.activeStepLength,
+        percGridMode: state.percGridMode,
+        percRate: state.percRate,
+        percSwing: state.percSwing,
+        percSwingBase: state.percSwingBase,
+        percBars: state.percBars,
+        tempoMapEnabled: state.tempoMapEnabled,
+        tempoMapCues: state.tempoMapCues,
+        autoHandoff: state.autoHandoff,
+        autoChainSongs: state.autoChainSongs,
+        nextCueBpm: state.nextCueBpm,
+        nextCueTs: state.nextCueTs,
+        sfxGain: state.sfxGain,
+        sfxRoute: state.sfxRoute,
+        sfxFullLevel: state.sfxFullLevel,
+        sfxBank: state.sfxBank,
+        limiterThreshL: state.limiterThreshL,
+        limiterThreshR: state.limiterThreshR,
+        limiterCeilingL: state.limiterCeilingL,
+        limiterCeilingR: state.limiterCeilingR,
+        masterOutGain: state.masterOutGain,
+        scMixerEq: serializeScBusEq(),
+        scMixerRev: { on: state.revOn, amount: state.revAmount, sends: { ...(state.busRev || {}) } },
+        percBank: state.percBank,
+        keepScreenAwake: state.keepScreenAwake,
+        ritardBars: state.ritardBars,
+        ritardEndPct: state.ritardEndPct,
+        ritardCurveExp: state.ritardCurveExp,
+        ritardAutoSubEnabled: state.ritardAutoSubEnabled,
+        ritardAutoSubBpm: state.ritardAutoSubBpm,
+        accelBars: state.accelBars,
+        accelEndPct: state.accelEndPct,
+        accelCurveExp: state.accelCurveExp,
+        activePresetKey: state.activePresetKey,
+        driveAutoSync: typeof driveState !== 'undefined' ? driveState.autoCacheEnabled : true,
+        driveFolderUrl: typeof driveState !== 'undefined' ? (driveState.folderUrl || '') : '',
+        driveFolderId: typeof driveState !== 'undefined' ? (driveState.folderId || '') : ''
+      };
+    }
+
+    async function persistConsolePreferencesNow() {
+      if (window.__importedSettings) return; // imported backup pending reload: never overwrite it
+      const snap = buildConsolePrefsSnapshot();
+      try { localStorage.setItem('soulciety_prefs_v1', JSON.stringify(snap)); } catch (_) {}
+      await saveSettingToDB('console_prefs_v1', snap);
+    }
+
+    // Dual-layer persistence: instant synchronous localStorage + debounced IndexedDB write
+    let persistTimer = null;
+    let persistWaiters = [];
+    function persistConsolePreferences() {
+      if (!window.__importedSettings) {
+        try { localStorage.setItem('soulciety_prefs_v1', JSON.stringify(buildConsolePrefsSnapshot())); } catch (_) {}
+      }
+      return new Promise((res) => {
+        persistWaiters.push(res);
+        clearTimeout(persistTimer);
+        persistTimer = setTimeout(async () => {
+          const waiters = persistWaiters;
+          persistWaiters = [];
+          persistTimer = null;
+          try { await persistConsolePreferencesNow(); } catch (_) {}
+          waiters.forEach((r) => r());
+        }, 250);
+      });
+    }
+
+    const flushPrefsOnExit = () => {
+      if (!window.__importedSettings) {
+        try { localStorage.setItem('soulciety_prefs_v1', JSON.stringify(buildConsolePrefsSnapshot())); } catch (_) {}
+        persistConsolePreferencesNow().catch(() => {});
+      }
+    };
+    window.addEventListener('pagehide', flushPrefsOnExit);
+    window.addEventListener('beforeunload', flushPrefsOnExit);
+
+    const LOOKAHEAD_MS = 20.0;
+    const SCHEDULE_AHEAD_SEC = 0.18;
+    let schedulerTimer = null;
+    let schedulerWorker = null;
+    let schedulerWorkerUrl = null;
+    function stopSchedulerTimer() {
+      if (schedulerTimer) { clearInterval(schedulerTimer); schedulerTimer = null; }
+      if (schedulerWorker) {
+        try { schedulerWorker.postMessage('stop'); schedulerWorker.terminate(); } catch (_) {}
+        schedulerWorker = null;
+      }
+    }
+    function startSchedulerTimer() {
+      stopSchedulerTimer();
+      try {
+        if (!schedulerWorkerUrl) {
+          const code = `let t=null;self.onmessage=(e)=>{if(e.data==='start'){clearInterval(t);t=setInterval(()=>self.postMessage('tick'),${LOOKAHEAD_MS});}else if(e.data==='stop'){clearInterval(t);t=null;}};`;
+          schedulerWorkerUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+        }
+        schedulerWorker = new Worker(schedulerWorkerUrl);
+        schedulerWorker.onmessage = () => scheduler();
+        schedulerWorker.onerror = () => {
+          stopSchedulerTimer();
+          if (state.isRunning && !schedulerTimer) {
+            schedulerTimer = setInterval(scheduler, LOOKAHEAD_MS);
+          }
+        };
+        schedulerWorker.postMessage('start');
+      } catch (_) {
+        schedulerTimer = setInterval(scheduler, LOOKAHEAD_MS);
+      }
+    }
+
+    let audioCtx = null;
+    let pitchWorkletReady = false;
+    let pitchWorkletPromise = null;
+    let masterSafetyGain = null;
+    let masterOutGain = null;
+    let masterAnalyser = null;
+    let rtaAnalyserNode = null;
+    let masterLimiterNode = null;
+    let limiterL = null;
+    let limiterR = null;
+    let ceilingShaperL = null;
+    let ceilingShaperR = null;
+    let meterAnalysers = null;
+    let meterRafId = null;
+    const meterStates = {};
+    let clickGainL = null;
+    let clickGainR = null;
+    let percGainNodeL = null;
+    let percGainNodeR = null;
+    let dataGainNodeL = null;
+    let dataGainNodeR = null;
+    let sfxGainNodeL = null;
+    let sfxGainNodeR = null;
+    let mergerNode = null;
+    let noiseBuffer = null;
+
+    const uiQueue = [];
+    const seqUiQueue = [];
+
+    const pitchWorkletCode = `
+      class DualGrainPitchShifter extends AudioWorkletProcessor {
+        static get parameterDescriptors() {
+          return [{ name: 'pitchRatio', defaultValue: 1.0, minValue: 0.25, maxValue: 4.0, automationRate: 'k-rate' }];
+        }
+        constructor() {
+          super();
+          this.ringSize = 32768;
+          this.ring = new Float32Array(this.ringSize);
+          this.writePos = 0;
+          this.grainSize = 2048;
+          this.phaseA = 0.0;
+          this.phaseB = 0.5;
+        }
+        readInterpolated(delaySamples) {
+          let readIdx = this.writePos - delaySamples;
+          while (readIdx < 0) readIdx += this.ringSize;
+          readIdx %= this.ringSize;
+          const i0 = Math.floor(readIdx);
+          const i1 = (i0 + 1) % this.ringSize;
+          const frac = readIdx - i0;
+          return this.ring[i0] * (1.0 - frac) + this.ring[i1] * frac;
+        }
+        process(inputs, outputs, parameters) {
+          const input = inputs[0];
+          const output = outputs[0];
+          if (!input || !input.length || !output || !output.length) return true;
+          const inCh = input[0];
+          const outCh = output[0];
+          const ratio = parameters.pitchRatio.length ? parameters.pitchRatio[0] : 1.0;
+          const isBypass = Math.abs(ratio - 1.0) < 0.0005;
+          // Correct sign: d(readPos)/dt = 1 - d(delay)/dt = 1 + grainSize * dp/dt = ratio
+          // => dp/dt = (ratio - 1.0) / grainSize
+          const rateChange = (ratio - 1.0) / this.grainSize;
+          for (let i = 0; i < outCh.length; i++) {
+            const sample = inCh[i] || 0.0;
+            this.ring[this.writePos] = sample;
+            if (isBypass) {
+              outCh[i] = sample;
+              this.phaseA = 0.0;
+              this.phaseB = 0.5;
+            } else {
+              let pA = this.phaseA + rateChange;
+              if (pA >= 1.0) pA -= 1.0;
+              if (pA < 0.0) pA += 1.0;
+              this.phaseA = pA;
+              let pB = this.phaseB + rateChange;
+              if (pB >= 1.0) pB -= 1.0;
+              if (pB < 0.0) pB += 1.0;
+              this.phaseB = pB;
+              const winA = 0.5 * (1.0 - Math.cos(2.0 * Math.PI * pA));
+              const winB = 0.5 * (1.0 - Math.cos(2.0 * Math.PI * pB));
+              const delayA = (1.0 - pA) * this.grainSize + 64;
+              const delayB = (1.0 - pB) * this.grainSize + 64;
+              outCh[i] = this.readInterpolated(delayA) * winA + this.readInterpolated(delayB) * winB;
+            }
+            this.writePos = (this.writePos + 1) % this.ringSize;
+          }
+          return true;
+        }
+      }
+      try { registerProcessor('dual-grain-pitch-shifter', DualGrainPitchShifter); } catch (_) {}
+    `;
+
+    function formatClockTime(sec) {
+      const clamped = Math.max(0, Number.isFinite(sec) ? sec : 0);
+      const mins = Math.floor(clamped / 60);
+      const rem = clamped - mins * 60;
+      const wholeSec = Math.floor(rem);
+      const tenths = Math.floor((rem - wholeSec) * 10);
+      return `${String(mins).padStart(2, '0')}:${String(wholeSec).padStart(2, '0')}.${tenths}`;
+    }
+
+    function getBarDurationSec() {
+      return getQuarterNoteDurationSec() * state.beatsPerBar;
+    }
+
+    function getEffectiveTrimBounds() {
+      if (!state.dataBuffer) return { startSec: 0, endSec: 0, spanSec: 0 };
+      const dur = state.dataBuffer.duration;
+      const rawStart = state.trimStartSec > 0 ? state.trimStartSec : (state.downbeatOffsetSec || 0);
+      const startSec = Math.max(0, Math.min(rawStart, dur - 0.1));
+      const rawEnd = state.trimEndSec > 0 ? state.trimEndSec : dur;
+      const endSec = Math.max(startSec + 0.1, Math.min(rawEnd, dur));
+      return { startSec, endSec, spanSec: endSec - startSec };
+    }
+
+    function detectTightWaveformTrim(audioBuffer) {
+      if (!audioBuffer) return { startSec: 0, endSec: 0, autoApplied: false };
+      const sr = audioBuffer.sampleRate || 44100;
+      const dur = audioBuffer.duration || 0;
+      const len = audioBuffer.length || 0;
+      if (len < 16 || dur <= 0.1) return { startSec: 0, endSec: Number(dur.toFixed(3)), autoApplied: false };
+
+      const chL = audioBuffer.getChannelData(0);
+      const chR = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : null;
+
+      // 1. Fast peak scan across both L & R channels
+      let globalPeak = 0;
+      const scanStride = Math.max(1, Math.floor(sr / 4000));
+      for (let i = 0; i < len; i += scanStride) {
+        const aL = Math.abs(chL[i]);
+        const a = chR ? Math.max(aL, Math.abs(chR[i])) : aL;
+        if (a > globalPeak) globalPeak = a;
+      }
+      if (globalPeak < 0.0005) {
+        return { startSec: 0, endSec: Number(dur.toFixed(3)), autoApplied: false };
+      }
+
+      // 2. Head (IN) detection: razor-tight to earliest audible transient on L or R
+      const headThresh = Math.max(0.006, globalPeak * 0.012);
+      const instantThresh = headThresh * 3.0;
+      const confirmLen = Math.max(4, Math.round(sr * 0.0005)); // 0.5ms sustained guard against 1-sample glitches
+      let onsetIdx = 0;
+      let runCount = 0;
+      let foundHead = false;
+      for (let i = 0; i < len; i++) {
+        const aL = Math.abs(chL[i]);
+        const a = chR ? Math.max(aL, Math.abs(chR[i])) : aL;
+        if (a >= instantThresh) {
+          onsetIdx = i;
+          foundHead = true;
+          break;
+        }
+        if (a >= headThresh) {
+          if (runCount === 0) onsetIdx = i;
+          runCount++;
+          if (runCount >= confirmLen) {
+            foundHead = true;
+            break;
+          }
+        } else {
+          runCount = 0;
+        }
+      }
+      // Walk back slightly to exact foot of the waveform (up to 4ms) so attack is never clipped
+      let headIdx = foundHead ? onsetIdx : 0;
+      if (foundHead && headIdx > 0) {
+        const footThresh = headThresh * 0.12;
+        const minFootIdx = Math.max(0, headIdx - Math.round(sr * 0.004));
+        while (headIdx > minFootIdx) {
+          const prev = headIdx - 1;
+          const aL = Math.abs(chL[prev]);
+          const a = chR ? Math.max(aL, Math.abs(chR[prev])) : aL;
+          if (a <= footThresh) break;
+          headIdx = prev;
+        }
+      }
+
+      // 3. Tail (OUT) detection: tight to last audible signal on L or R (+25ms clean release pad)
+      const tailThresh = Math.max(0.004, globalPeak * 0.007);
+      let tailIdx = len - 1;
+      for (let i = len - 1; i > headIdx; i--) {
+        const aL = Math.abs(chL[i]);
+        const a = chR ? Math.max(aL, Math.abs(chR[i])) : aL;
+        if (a >= tailThresh) {
+          tailIdx = i;
+          break;
+        }
+      }
+
+      const startSec = Math.max(0, headIdx / sr);
+      const endSec = Math.min(dur, (tailIdx / sr) + 0.025);
+      if (endSec <= startSec + 0.1) {
+        return { startSec: 0, endSec: Number(dur.toFixed(3)), autoApplied: false };
+      }
+      return {
+        startSec: Number(startSec.toFixed(3)),
+        endSec: Number(endSec.toFixed(3)),
+        autoApplied: true
+      };
+    }
+
+    function computeChannelPeaks(channelData, bucketCount) {
+      const len = channelData.length;
+      const step = Math.max(1, Math.floor(len / bucketCount));
+      const peaks = new Float32Array(bucketCount);
+      let globalMax = 0.001;
+      for (let b = 0; b < bucketCount; b++) {
+        const start = b * step;
+        const end = Math.min(len, start + step);
+        let maxV = 0;
+        const sampleStride = Math.max(1, Math.floor((end - start) / 64));
+        for (let i = start; i < end; i += sampleStride) {
+          const v = Math.abs(channelData[i]);
+          if (v > maxV) maxV = v;
+        }
+        peaks[b] = maxV;
+        if (maxV > globalMax) globalMax = maxV;
+      }
+      for (let b = 0; b < bucketCount; b++) peaks[b] /= globalMax;
+      return peaks;
+    }
+
+    function computeWaveformPeaks(buffer, bucketCount = 600) {
+      if (!buffer) return null;
+      const left = computeChannelPeaks(buffer.getChannelData(0), bucketCount);
+      const right = buffer.numberOfChannels > 1
+        ? computeChannelPeaks(buffer.getChannelData(1), bucketCount)
+        : left;
+      return { left, right };
+    }
+
+    function drawWaveformCanvas() {
+      const canvas = document.getElementById('waveformCanvas');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.floor(rect.width * dpr);
+      const h = Math.floor(rect.height * dpr);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+
+      const midY = h / 2;
+      const leftCenterY = h * 0.25;
+      const rightCenterY = h * 0.75;
+
+      // Lane divider & center hairlines
+      ctx.strokeStyle = 'rgba(152, 164, 183, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, midY);
+      ctx.lineTo(w, midY);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(152, 164, 183, 0.1)';
+      ctx.beginPath();
+      ctx.moveTo(0, leftCenterY); ctx.lineTo(w, leftCenterY);
+      ctx.moveTo(0, rightCenterY); ctx.lineTo(w, rightCenterY);
+      ctx.stroke();
+
+      if (!state.dataBuffer || !state.waveformPeaks) {
+        ctx.fillStyle = 'rgba(152, 164, 183, 0.45)';
+        ctx.font = `${12 * dpr}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Load an audio track to view L/R stereo waveform & trim head/tail', w / 2, midY);
+        return;
+      }
+
+      const dur = state.dataBuffer.duration;
+      const { startSec, endSec } = getEffectiveTrimBounds();
+      const inX = (startSec / dur) * w;
+      const outX = (endSec / dur) * w;
+      const curFileSec = getCurrentDataFileSec();
+      const playX = Math.max(0, Math.min(w, (curFileSec / dur) * w));
+
+      const leftPeaks = state.waveformPeaks.left;
+      const rightPeaks = state.waveformPeaks.right;
+      const barW = w / leftPeaks.length;
+      const laneAmpMax = h * 0.21;
+
+      for (let i = 0; i < leftPeaks.length; i++) {
+        const x = i * barW;
+        const bw = Math.max(1, barW - 0.5);
+        const isTrimmed = x < inX || x > outX;
+        const isPlayed = !isTrimmed && x <= playX;
+
+        // Top Lane: Left Channel (L)
+        const ampL = Math.max(0.03, leftPeaks[i]) * laneAmpMax;
+        if (isTrimmed) ctx.fillStyle = 'rgba(100, 116, 139, 0.24)';
+        else if (isPlayed) ctx.fillStyle = '#fbbf24';
+        else ctx.fillStyle = 'rgba(96, 165, 250, 0.72)';
+        ctx.fillRect(x, leftCenterY - ampL, bw, ampL * 2);
+
+        // Bottom Lane: Right Channel (R)
+        const ampR = Math.max(0.03, rightPeaks[i]) * laneAmpMax;
+        if (isTrimmed) ctx.fillStyle = 'rgba(100, 116, 139, 0.24)';
+        else if (isPlayed) ctx.fillStyle = '#fbbf24';
+        else ctx.fillStyle = 'rgba(251, 146, 60, 0.78)';
+        ctx.fillRect(x, rightCenterY - ampR, bw, ampR * 2);
+      }
+
+      // Shaded cut regions across both L and R
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+      if (inX > 0) ctx.fillRect(0, 0, inX, h);
+      if (outX < w) ctx.fillRect(outX, 0, w - outX, h);
+
+      // L / R lane labels
+      ctx.font = `bold ${9 * dpr}px system-ui, sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = 'rgba(96, 165, 250, 0.85)';
+      ctx.fillText('L', 4 * dpr, 3 * dpr);
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.85)';
+      ctx.fillText('R', 4 * dpr, midY + 3 * dpr);
+
+      // Trim IN handle (green)
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(Math.max(0, inX - dpr), 0, 2.5 * dpr, h);
+      ctx.fillRect(Math.max(0, inX), 0, 14 * dpr, 13 * dpr);
+      ctx.fillStyle = '#052e16';
+      ctx.font = `bold ${8.5 * dpr}px system-ui, sans-serif`;
+      ctx.fillText('IN', Math.max(0, inX) + 2 * dpr, 2 * dpr);
+
+      // Trim OUT handle (red)
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(Math.min(w - 2.5 * dpr, outX - dpr), 0, 2.5 * dpr, h);
+      const outTagX = Math.max(0, outX - 20 * dpr);
+      ctx.fillRect(outTagX, 0, 20 * dpr, 13 * dpr);
+      ctx.fillStyle = '#fff';
+      ctx.fillText('OUT', outTagX + 1.5 * dpr, 2 * dpr);
+
+      // Playhead
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(playX - dpr, 0, 2 * dpr, h);
+    }
+
+    function getCurrentElapsedSec() {
+      if (!state.dataBuffer) return 0;
+      const speedRate = getEffectiveDataSpeedRate();
+      const { spanSec } = getEffectiveTrimBounds();
+      const totalPlayableSec = Math.max(0.1, spanSec / speedRate);
+      let elapsed = state.seekOffsetSec || 0;
+      if (state.isDataPlaying && audioCtx) {
+        elapsed = (state.seekOffsetSec || 0) + (audioCtx.currentTime - state.dataSourceStartTime);
+      }
+      return Math.max(0, Math.min(totalPlayableSec, elapsed));
+    }
+
+    const elapsedTimeLabel = document.getElementById('elapsedTimeLabel');
+    const remainTimeLabel = document.getElementById('remainTimeLabel');
+    const barCounterBadge = document.getElementById('barCounterBadge');
+
+    function applyTempoMapForBar(barNumber, exact = false) {
+      if (!state.tempoMapEnabled || !state.tempoMapCues.length) return;
+      const sorted = [...state.tempoMapCues].sort((a, b) => a.bar - b.bar);
+      let matched = null;
+      for (const cue of sorted) {
+        if (cue.bar <= barNumber) matched = cue;
+        else break;
+      }
+      if (!matched) return;
+      // During normal playback a cue fires only on its own bar (live edits are not overridden every bar)
+      if (exact && matched.bar !== barNumber) return;
+
+      const meterChanged = matched.beats !== state.beatsPerBar || matched.unit !== state.beatUnit;
+      if (meterChanged) {
+        state.beatsPerBar = matched.beats;
+        state.beatUnit = matched.unit;
+        buildBeatLeds();
+      }
+      if (state.expressionMode === 'none' && Math.round(matched.bpm) !== Math.round(state.bpm)) {
+        state.baseAnchorBpm = matched.bpm;
+        setBpm(matched.bpm, false, true);
+      }
+    }
+
+    function updateBarIndicatorUI() {
+      const barDur = getBarDurationSec();
+      const { spanSec } = getEffectiveTrimBounds();
+      const totalBars = state.dataBuffer
+        ? Math.max(1, Math.ceil(
+            Math.max(0.1, spanSec / getEffectiveDataSpeedRate()) / barDur
+          ))
+        : null;
+
+      let activeBar = state.currentBarNumber || 1;
+      if (state.isDataPlaying && state.dataBuffer) {
+        if (state.detectedClickSync?.found && state.detectedClickSync.clicks.length) {
+          const { startSec } = getEffectiveTrimBounds();
+          const firstInTrim = state.detectedClickSync.clicks.findIndex((c) => c >= startSec - 0.015);
+          const baseClickIdx = firstInTrim >= 0 ? firstInTrim : 0;
+          const curIdx = findLastClickIndexAtOrBefore(state.detectedClickSync.clicks, getCurrentDataFileSec());
+          if (curIdx >= baseClickIdx) {
+            activeBar = Math.floor((curIdx - baseClickIdx) / state.beatsPerBar) + 1;
+          } else {
+            activeBar = 1;
+          }
+        } else {
+          activeBar = Math.max(1, Math.floor(getCurrentElapsedSec() / barDur) + 1);
+        }
+      }
+      state.currentBarNumber = activeBar;
+      barCounterBadge.textContent = totalBars ? `BAR ${activeBar} / ${totalBars}` : `BAR ${activeBar}`;
+
+      document.querySelectorAll('.bar-pick-btn').forEach((btn) => {
+        const bNum = Number(btn.dataset.targetBar);
+        btn.classList.toggle('current-bar', bNum === activeBar);
+      });
+    }
+
+    function computeElapsedSecForTargetBar(targetBar) {
+      if (targetBar <= 1) return 0;
+      if (!state.tempoMapEnabled || !state.tempoMapCues.length) {
+        return (targetBar - 1) * getBarDurationSec();
+      }
+      const sorted = [...state.tempoMapCues].sort((a, b) => a.bar - b.bar);
+      let curBpm = state.songBpm || state.bpm || 120;
+      let curBeats = state.beatsPerBar || 4;
+      let curUnit = state.beatUnit || 4;
+      let totalSec = 0;
+      for (let b = 1; b < targetBar; b++) {
+        for (const cue of sorted) {
+          if (cue.bar === b) {
+            curBpm = cue.bpm;
+            curBeats = cue.beats;
+            curUnit = cue.unit;
+          }
+        }
+        const unitScale = curUnit === 8 ? 0.5 : (curUnit === 2 ? 2.0 : (curUnit === 16 ? 0.25 : 1.0));
+        totalSec += (60.0 / Math.max(30, curBpm)) * unitScale * curBeats;
+      }
+      return totalSec;
+    }
+
+    function updateDataProgressMeter() {
+      const trimInEl = document.getElementById('trimInVal');
+      const trimOutEl = document.getElementById('trimOutVal');
+
+      if (!state.dataBuffer) {
+        elapsedTimeLabel.textContent = 'ELAPSED 00:00.0';
+        remainTimeLabel.textContent = 'REM -00:00.0';
+        if (trimInEl) trimInEl.textContent = '00:00.0';
+        if (trimOutEl) trimOutEl.textContent = '00:00.0';
+        drawWaveformCanvas();
+        updateBarIndicatorUI();
+        return;
+      }
+
+      const speedRate = getEffectiveDataSpeedRate();
+      const { startSec, endSec, spanSec } = getEffectiveTrimBounds();
+      const totalPlayableSec = Math.max(0.1, spanSec / speedRate);
+
+      const elapsed = getCurrentElapsedSec();
+      const remaining = Math.max(0, totalPlayableSec - elapsed);
+
+      elapsedTimeLabel.textContent = `ELAPSED ${formatClockTime(elapsed)}`;
+      remainTimeLabel.textContent = `REM -${formatClockTime(remaining)}`;
+      if (trimInEl) trimInEl.textContent = formatClockTime(startSec);
+      if (trimOutEl) trimOutEl.textContent = formatClockTime(endSec);
+      drawWaveformCanvas();
+      updateBarIndicatorUI();
+    }
+
+    async function jumpToTargetBar(targetBar1Based) {
+      const targetBar = Math.max(1, Math.round(targetBar1Based));
+      const preComputedElapsed = computeElapsedSecForTargetBar(targetBar);
+      state.currentBarNumber = targetBar;
+      applyTempoMapForBar(targetBar);
+
+      state.currentBeat = 0;
+      state.currentSubStep = 0;
+      state.seqStepIndex = 0;
+
+      if (state.dataBuffer) {
+        const speedRate = getEffectiveDataSpeedRate();
+        const { startSec, spanSec } = getEffectiveTrimBounds();
+        const totalPlayableSec = Math.max(0.1, spanSec / speedRate);
+        const sync = state.detectedClickSync;
+        let targetElapsedSec;
+        if (sync && sync.found && sync.clicks.length) {
+          const firstInTrim = sync.clicks.findIndex((c) => c >= startSec - 0.015);
+          const baseClickIdx = firstInTrim >= 0 ? firstInTrim : 0;
+          const idx = baseClickIdx + (targetBar - 1) * state.beatsPerBar;
+          const last = sync.clicks.length - 1;
+          const targetFileSec = idx <= last
+            ? sync.clicks[idx]
+            : sync.clicks[last] + (idx - last) * sync.intervalSec;
+          targetElapsedSec = (targetFileSec - startSec) / speedRate;
+        } else {
+          targetElapsedSec = preComputedElapsed;
+        }
+        const clampedSec = Math.max(0, Math.min(targetElapsedSec, totalPlayableSec - 0.05));
+
+        if (state.isDataPlaying && audioCtx) {
+          await initAudioGraph();
+          await ensureAudioRunning();
+          if (state.isDataPlaying && state.dataBuffer) {
+            launchDataBufferAt(audioCtx.currentTime, clampedSec);
+          }
+        } else {
+          state.seekOffsetSec = clampedSec;
+        }
+      }
+
+      if (state.isRunning && !state.isDataPlaying && audioCtx) {
+        // Realign the clock; the scheduler places Beat 1 (no manual trigger => no double click)
+        const snap = audioCtx.currentTime + 0.01;
+        uiQueue.length = 0;
+        seqUiQueue.length = 0;
+        state.nextNoteTime = snap;
+        state.nextSeqStepTime = snap;
+      }
+
+      updateDataProgressMeter();
+      transitionStatusEl.textContent = `JUMP → BAR ${targetBar}`;
+    }
+
+    function refreshMetroSlotUI() {
+      ['accent', 'beat', 'sub'].forEach((key) => {
+        const cap = key[0].toUpperCase() + key.slice(1);
+        const hasCustom = Boolean(metroSampleSlots[key].buffer);
+        const hasKit = Boolean(bundledMetroKits[state.metroSoundKit]?.[key]);
+        document.getElementById(`slotStatus${cap}`).textContent = hasCustom ? 'CUSTOM' : (hasKit ? `KIT ${state.metroSoundKit}` : 'SYNTH');
+        document.getElementById(`slotName${cap}`).textContent = hasCustom ? metroSampleSlots[key].name : `Kit ${state.metroSoundKit} ${cap}`;
+      });
+    }
+
+    // Keep iOS/iPadOS from suspending audio when screen locks or app is backgrounded
+    let bgKeepAliveEl = null;
+    function startBackgroundAudioKeepAlive() {
+      try {
+        if (!bgKeepAliveEl) {
+          const sr = 8000, n = sr; // 1s silent mono 8-bit WAV
+          const buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+          const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+          w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+          v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+          v.setUint32(24, sr, true); v.setUint32(28, sr, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+          w(36, 'data'); v.setUint32(40, n, true);
+          new Uint8Array(buf, 44).fill(128);
+          const el = document.createElement('audio');
+          el.src = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+          el.loop = true; el.setAttribute('playsinline', ''); el.volume = 0.01;
+          document.body.appendChild(el);
+          bgKeepAliveEl = el;
+        }
+        bgKeepAliveEl.play().catch(() => {});
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.metadata = new MediaMetadata({ title: 'STAGE CONSOLE', artist: 'STAGE CONSOLE' });
+          navigator.mediaSession.playbackState = 'playing';
+          ['play', 'pause', 'stop'].forEach(a => { try { navigator.mediaSession.setActionHandler(a, () => { bgKeepAliveEl.play().catch(() => {}); ensureAudioRunning(); }); } catch (_) {} });
+        }
+      } catch (_) {}
+    }
+
+    async function initAudioGraph() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
+        audioCtx = new AudioContextClass({ latencyHint: 'interactive' });
+        startBackgroundAudioKeepAlive();
+        audioCtx.addEventListener('statechange', () => {
+          if (audioCtx.state !== 'running' && (state.isRunning || state.isDataPlaying)) {
+            audioCtx.resume().catch(() => {});
+          }
+        });
+        masterSafetyGain = audioCtx.createGain();
+        masterSafetyGain.gain.setValueAtTime(state.panicMutedAll ? 0 : 1, audioCtx.currentTime);
+        masterSafetyGain.connect(audioCtx.destination);
+        // Independent L & R limiters so heavy Percussion on L never ducks/alters Metronome click on R.
+        // Each side = DynamicsCompressor (threshold gain-reduction) -> WaveShaper hard ceiling (anti-clip).
+        const makeMonoLimiter = () => {
+          // NO compressor/limiter: transparent unity-gain passthrough
+          const g = audioCtx.createGain();
+          g.channelCount = 1;
+          g.channelCountMode = 'explicit';
+          g.channelInterpretation = 'speakers';
+          g.gain.value = 1;
+          return g;
+        };
+        const makeMonoGain = () => {
+          const g = audioCtx.createGain();
+          g.channelCount = 1;
+          g.channelCountMode = 'explicit';
+          g.channelInterpretation = 'speakers';
+          return g;
+        };
+        limiterL = makeMonoLimiter();
+        limiterR = makeMonoLimiter();
+        ceilingShaperL = audioCtx.createWaveShaper();
+        ceilingShaperL.oversample = '2x';
+        ceilingShaperL.curve = makeCeilingCurve(0);
+        ceilingShaperR = audioCtx.createWaveShaper();
+        ceilingShaperR.oversample = '2x';
+        ceilingShaperR.curve = makeCeilingCurve(0);
+        mergerNode = audioCtx.createChannelMerger(2);
+        limiterL.connect(ceilingShaperL);
+        ceilingShaperL.connect(mergerNode, 0, 0);
+        limiterR.connect(ceilingShaperR);
+        ceilingShaperR.connect(mergerNode, 0, 1);
+        masterOutGain = audioCtx.createGain();
+        masterOutGain.gain.setValueAtTime(Number.isFinite(state.masterOutGain) ? state.masterOutGain : 1, audioCtx.currentTime);
+        mergerNode.connect(masterOutGain);
+        masterOutGain.connect(masterSafetyGain);
+        masterAnalyser = audioCtx.createAnalyser();
+        masterAnalyser.fftSize = 1024;
+        masterAnalyser.smoothingTimeConstant = 0.7;
+        masterOutGain.connect(masterAnalyser);
+        rtaAnalyserNode = audioCtx.createAnalyser();
+        rtaAnalyserNode.fftSize = 4096;
+        rtaAnalyserNode.smoothingTimeConstant = 0.72;
+        rtaAnalyserNode.minDecibels = -90;
+        rtaAnalyserNode.maxDecibels = -4;
+        masterOutGain.connect(rtaAnalyserNode);
+        masterLimiterNode = mergerNode;
+        clickGainL = makeMonoGain();
+        clickGainR = makeMonoGain();
+        clickGainL.connect(limiterL);
+        clickGainR.connect(limiterR);
+        percGainNodeL = makeMonoGain();
+        percGainNodeR = makeMonoGain();
+        percGainNodeL.connect(limiterL);
+        percGainNodeR.connect(limiterR);
+        dataGainNodeL = makeMonoGain();
+        dataGainNodeR = makeMonoGain();
+        dataGainNodeL.connect(limiterL);
+        dataGainNodeR.connect(limiterR);
+        sfxGainNodeL = makeMonoGain();
+        sfxGainNodeR = makeMonoGain();
+        sfxGainNodeL.connect(limiterL);
+        sfxGainNodeR.connect(limiterR);
+        // Per-bus 4-band EQ (StageRhythm-style) inserted into the real audio graph
+        scCtx = audioCtx;
+        scEqCreateBus('data',  dataGainNodeL,  dataGainNodeR,  limiterL, limiterR);
+        scEqCreateBus('metro', clickGainL,     clickGainR,     limiterL, limiterR);
+        scEqCreateBus('perc',  percGainNodeL,  percGainNodeR,  limiterL, limiterR);
+        scEqCreateBus('sfx',   sfxGainNodeL,   sfxGainNodeR,   limiterL, limiterR);
+        scApplyAllBusEq();
+        try { restoreScBusEq(state.scMixerEq); } catch (_) {}
+        try { if (typeof window.__scSyncConsole === 'function') window.__scSyncConsole(); } catch (_) {}
+        // FX: shared per-bus REVERB send (StageRhythm-style insert FX)
+        scEnsureRevState();
+        const mkImpulse = (sec, decay) => {
+          const rate = audioCtx.sampleRate, n = Math.floor(rate * sec), b = audioCtx.createBuffer(2, n, rate);
+          for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay); }
+          return b;
+        };
+        scRevSend = audioCtx.createGain(); scRevSend.gain.value = 0.6;
+        scRevConvolver = audioCtx.createConvolver(); scRevConvolver.buffer = mkImpulse(2.5, 2.0);
+        scRevWet = audioCtx.createGain(); scRevWet.gain.value = 0.5;
+        scRevSend.connect(scRevConvolver); scRevConvolver.connect(scRevWet); scRevWet.connect(masterOutGain || masterSafetyGain);
+        [['data', dataGainNodeL, dataGainNodeR], ['metro', clickGainL, clickGainR], ['perc', percGainNodeL, percGainNodeR], ['sfx', sfxGainNodeL, sfxGainNodeR]].forEach(([key, gL, gR]) => {
+          const g = audioCtx.createGain(); g.gain.value = state.busRev[key] || 0; g.connect(scRevSend); gL.connect(g); gR.connect(g); scRevBusIn[key] = g;
+        });
+        scApplyRevAll();
+        // Live level meter taps (post-fader, pre-limiter) — analysers act as pass-through sinks
+        meterAnalysers = {};
+        const mkAna = () => {
+          const a = audioCtx.createAnalyser();
+          a.fftSize = 512;
+          return a;
+        };
+        meterAnalysers.dataL = mkAna(); dataGainNodeL.connect(meterAnalysers.dataL);
+        meterAnalysers.dataR = mkAna(); dataGainNodeR.connect(meterAnalysers.dataR);
+        meterAnalysers.metroL = mkAna(); clickGainL.connect(meterAnalysers.metroL);
+        meterAnalysers.metroR = mkAna(); clickGainR.connect(meterAnalysers.metroR);
+        meterAnalysers.percL = mkAna(); percGainNodeL.connect(meterAnalysers.percL);
+        meterAnalysers.percR = mkAna(); percGainNodeR.connect(meterAnalysers.percR);
+        meterAnalysers.sfxL = mkAna(); sfxGainNodeL.connect(meterAnalysers.sfxL);
+        meterAnalysers.sfxR = mkAna(); sfxGainNodeR.connect(meterAnalysers.sfxR);
+        startMeterLoop();
+        noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        applyClickGains();
+        applyPercGains();
+        applyDataGains();
+        applySfxGains();
+        applyLimiterSettings();
+        ensureBundledSamplesLoaded();
+      }
+      if (!pitchWorkletReady && audioCtx.audioWorklet) {
+        if (!pitchWorkletPromise) {
+          pitchWorkletPromise = (async () => {
+            let url = null;
+            try {
+              const blob = new Blob([pitchWorkletCode], { type: 'application/javascript' });
+              url = URL.createObjectURL(blob);
+              await audioCtx.audioWorklet.addModule(url);
+              pitchWorkletReady = true;
+            } catch (_) {
+              pitchWorkletPromise = null;
+            } finally {
+              if (url) { try { URL.revokeObjectURL(url); } catch (_) {} }
+            }
+          })();
+        }
+        await pitchWorkletPromise;
+      }
+      if (!pitchWorkletReady && !window.__pitchWarned) {
+        window.__pitchWarned = true;
+        notify('AudioWorklet ไม่พร้อมใช้งาน: เปลี่ยน KEY ไม่ได้ (ต้องเปิดผ่าน HTTPS / PWA)', 6000);
+      }
+    }
+
+    async function ensureAudioRunning() {
+      if (audioCtx && audioCtx.state !== 'running') {
+        try { await audioCtx.resume(); } catch (_) {}
+      }
+    }
+
+    function applyPanicMuteGain() {
+      if (audioCtx && masterSafetyGain) {
+        masterSafetyGain.gain.setTargetAtTime(state.panicMutedAll ? 0 : 1, audioCtx.currentTime, 0.004);
+      }
+    }
+
+    // Soft-knee brickwall curve for the per-side limiter ceiling (input samples mapped so |out| <= 10^(ceilDb/20))
+    function makeCeilingCurve(ceilDb) {
+      const N = 2048;
+      const curve = new Float32Array(N + 1);
+      const ceil = Math.max(0.02, Math.pow(10, (Number(ceilDb) || -1.0) / 20));
+      const knee = Math.max(0.01, Math.min(ceil * 0.85, 0.85));
+      for (let i = 0; i <= N; i++) {
+        const x = -1 + 2 * i / N;
+        const ax = Math.abs(x);
+        if (ax <= knee) { curve[i] = x; }
+        else { curve[i] = Math.sign(x) * (knee + (ceil - knee) * Math.tanh((ax - knee) / (ceil - knee))); }
+      }
+      return curve;
+    }
+
+    function applyLimiterSettings() {
+      // No compressor/limiter — transparent passthrough (ceiling 0 dBFS).
+      if (ceilingShaperL) { try { ceilingShaperL.curve = makeCeilingCurve(0); } catch (_) {} }
+      if (ceilingShaperR) { try { ceilingShaperR.curve = makeCeilingCurve(0); } catch (_) {} }
+    }
+
+    function readPeakDb(analyser) {
+      const buf = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(buf);
+      let peak = 0;
+      for (let i = 0; i < buf.length; i++) { const a = Math.abs(buf[i]); if (a > peak) peak = a; }
+      if (peak < 1e-6) return -60;
+      return 20 * Math.log10(peak);
+    }
+
+    function renderMeter(elementId, db) {
+      const pct = Math.max(0, Math.min(100, (db + 60) / 60 * 100));
+      const fill = document.getElementById(elementId + 'Fill');
+      const readout = document.getElementById(elementId + 'Readout');
+      if (fill) fill.style.width = pct + '%';
+      if (readout) {
+        if (db > -0.5) { readout.textContent = '0 dBFS ⚠️'; readout.style.color = '#eb5757'; }
+        else if (db <= -59.5) { readout.textContent = '-∞ dBFS'; readout.style.color = ''; }
+        else { readout.textContent = db.toFixed(1) + ' dBFS'; readout.style.color = db > -6 ? '#eb5757' : (db > -18 ? '#f2c94c' : ''); }
+      }
+    }
+
+    function meterPeakFollow(key, db) {
+      const st = meterStates[key] || (meterStates[key] = { peak: -60 });
+      if (db > st.peak) st.peak = db;
+      else st.peak += (db - st.peak) * 0.18;
+      return st.peak;
+    }
+
+    function startMeterLoop() {
+      if (meterRafId !== null) return;
+      const tick = () => {
+        meterRafId = requestAnimationFrame(tick);
+        if (!audioCtx || !meterAnalysers) return;
+        const pairs = [
+          ['dataL', 'meterDataL'], ['dataR', 'meterDataR'],
+          ['metroL', 'meterMetroL'], ['metroR', 'meterMetroR'],
+          ['percL', 'meterPercL'], ['percR', 'meterPercR']
+        ];
+        for (const [key, el] of pairs) {
+          const ana = meterAnalysers[key];
+          if (!ana) continue;
+          renderMeter(el, meterPeakFollow(key, readPeakDb(ana)));
+        }
+        if (meterAnalysers.sfxL || meterAnalysers.sfxR) {
+          const db = Math.max(
+            meterAnalysers.sfxL ? readPeakDb(meterAnalysers.sfxL) : -60,
+            meterAnalysers.sfxR ? readPeakDb(meterAnalysers.sfxR) : -60
+          );
+          renderMeter('meterSfx', meterPeakFollow('sfx', db));
+        }
+      };
+      meterRafId = requestAnimationFrame(tick);
+    }
+
+    function getPitchRatioFromSemitones(st) { return Math.pow(2, st / 12); }
+
+    // Average group delay of the granular shifter (~half grain + safety offset) applied to the L (music) path
+    function getWorkletLatencySec(ratio) {
+      if (Math.abs(ratio - 1.0) < 0.0005) return 0;
+      return 1088 / ((audioCtx && audioCtx.sampleRate) || 44100);
+    }
+
+    function getDataSpeedMultiplier() {
+      const baseBpm = Math.max(30, state.songBpm || 120);
+      const targetBpm = Math.max(30, Math.min(280, baseBpm + (state.dataSpeedBpmDelta || 0)));
+      return Math.max(0.5, Math.min(2.0, targetBpm / baseBpm));
+    }
+
+    function getEffectiveDataSpeedRate() {
+      return getDataSpeedMultiplier();
+    }
+
+    function getEffectiveWorkletPitchRatio() {
+      // With a time-stretched copy (or 1x) the worklet only has to apply the KEY change
+      const keyRatio = getPitchRatioFromSemitones(state.pitchSemitones);
+      const raw = state.dataStretchMode ? keyRatio : keyRatio / getEffectiveDataSpeedRate();
+      return Math.max(0.25, Math.min(4.0, raw));
+    }
+
+    function applyPitchRatioToActiveNodes() {
+      if (!audioCtx) return;
+      const ratio = getEffectiveWorkletPitchRatio();
+      const now = audioCtx.currentTime;
+      state.dataPitchNodeL?.parameters?.get('pitchRatio')?.setTargetAtTime(ratio, now, 0.01);
+      state.dataPitchNodeR?.parameters?.get('pitchRatio')?.setTargetAtTime(ratio, now, 0.01);
+      if (state.dataDelayR) state.dataDelayR.delayTime.setTargetAtTime(getWorkletLatencySec(ratio), now, 0.02);
+    }
+
+    function applyClickGains(atTime = null) {
+      if (!audioCtx || !clickGainL || !clickGainR) return;
+      const now = audioCtx.currentTime;
+      // Fader value is the single source of truth (0% = channel off)
+      const valL = state.isDataPlaying ? 0 : Math.max(0, Number(state.gainL) || 0);
+      const valR = state.isDataPlaying ? 0 : Math.max(0, Number(state.gainR) || 0);
+      if (atTime !== null && atTime > now) {
+        clickGainL.gain.cancelScheduledValues(atTime);
+        clickGainR.gain.cancelScheduledValues(atTime);
+        clickGainL.gain.setValueAtTime(valL, atTime);
+        clickGainR.gain.setValueAtTime(valR, atTime);
+      } else {
+        clickGainL.gain.cancelScheduledValues(now);
+        clickGainR.gain.cancelScheduledValues(now);
+        clickGainL.gain.setTargetAtTime(valL, now, 0.004);
+        clickGainR.gain.setTargetAtTime(valR, now, 0.004);
+      }
+    }
+
+    function applyPercGains(atTime = null) {
+      if (!audioCtx || !percGainNodeL || !percGainNodeR) return;
+      const now = audioCtx.currentTime;
+      const active = state.percEnabled && state.percPlaying && !state.isDataPlaying;
+      const valL = active ? state.percGainL : 0;
+      const valR = active ? state.percGainR : 0;
+      if (atTime !== null && atTime > now) {
+        try {
+          percGainNodeL.gain.cancelScheduledValues(atTime);
+          percGainNodeR.gain.cancelScheduledValues(atTime);
+        } catch (_) {}
+        percGainNodeL.gain.setValueAtTime(valL, atTime);
+        percGainNodeR.gain.setValueAtTime(valR, atTime);
+      } else {
+        try {
+          percGainNodeL.gain.cancelScheduledValues(now);
+          percGainNodeR.gain.cancelScheduledValues(now);
+        } catch (_) {}
+        percGainNodeL.gain.setTargetAtTime(valL, now, 0.004);
+        percGainNodeR.gain.setTargetAtTime(valR, now, 0.004);
+      }
+    }
+
+    function applyDataGains() {
+      if (!audioCtx || !dataGainNodeL || !dataGainNodeR) return;
+      const now = audioCtx.currentTime;
+      dataGainNodeL.gain.setTargetAtTime(state.dataGainL, now, 0.006);
+      dataGainNodeR.gain.setTargetAtTime(state.dataGainR, now, 0.006);
+    }
+
+    function applySfxGains() {
+      if (!audioCtx || !sfxGainNodeL || !sfxGainNodeR) return;
+      const now = audioCtx.currentTime;
+      const allowL = state.sfxRoute === 'L' || state.sfxRoute === 'LR';
+      const allowR = state.sfxRoute === 'R' || state.sfxRoute === 'LR';
+      sfxGainNodeL.gain.setTargetAtTime(allowL ? state.sfxGain : 0, now, 0.006);
+      sfxGainNodeR.gain.setTargetAtTime(allowR ? state.sfxGain : 0, now, 0.006);
+      // Per-pad ROUTED voices bypass sfxGainNodeL/R (they connect straight to the limiter), so
+      // keep their level tracking the live SFX Master fader too.
+      if (typeof activeSfxVoices !== 'undefined' && activeSfxVoices.size) {
+        const master = Math.max(0, Number(state.sfxGain) || 0);
+        activeSfxVoices.forEach((v) => {
+          const base = v.gainNode && v.gainNode.__sfxRoutedBase;
+          if (base != null) {
+            try { v.gainNode.gain.setTargetAtTime(base * master, now, 0.012); } catch (_) {}
+          }
+        });
+      }
+    }
+
+    function stopVoiceSmooth(voice, fadeSec = 0.018) {
+      if (!voice || voice.stopped) return;
+      voice.stopped = true;
+      activeSfxVoices.delete(voice);
+      try {
+        if (audioCtx && voice.gainNode) {
+          const now = audioCtx.currentTime;
+          voice.gainNode.gain.cancelScheduledValues(now);
+          voice.gainNode.gain.setValueAtTime(Math.max(0.0001, voice.gainNode.gain.value), now);
+          voice.gainNode.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+          try { voice.node.stop(now + fadeSec + 0.005); } catch (_) {}
+        } else {
+          try { voice.node.stop(); } catch (_) {}
+        }
+      } catch (_) {}
+    }
+
+    function stopAllSfx() {
+      Array.from(activeSfxVoices).forEach((v) => stopVoiceSmooth(v, 0.015));
+      activeSfxVoices.clear();
+      document.querySelectorAll('.sfx-pad').forEach((el) => {
+        el.classList.remove('playing', 'firing');
+        const bar = el.querySelector('.sfx-pad-prog');
+        if (bar) bar.style.width = '0%';
+      });
+    }
+
+    function stopSfxPadVoices(padIdx, fadeSec = 0.015) {
+      Array.from(activeSfxVoices).forEach((v) => {
+        if (v.padIdx === padIdx) stopVoiceSmooth(v, fadeSec);
+      });
+    }
+
+    function stopSfxMuteGroup(muteGrp, exceptPadIdx = -1) {
+      if (!muteGrp) return;
+      Array.from(activeSfxVoices).forEach((v) => {
+        if (v.muteGrp === muteGrp && v.padIdx !== exceptPadIdx) {
+          stopVoiceSmooth(v, 0.014);
+        }
+      });
+    }
+
+    function startSfxProgressLoop() {
+      if (sfxProgressRafId !== null) return;
+      const tick = () => {
+        if (!activeSfxVoices.size || !audioCtx) {
+          sfxProgressRafId = null;
+          document.querySelectorAll('.sfx-pad').forEach((el) => {
+            el.classList.remove('playing');
+            const bar = el.querySelector('.sfx-pad-prog');
+            if (bar) bar.style.width = '0%';
+          });
+          return;
+        }
+        const now = audioCtx.currentTime;
+        const padProgress = new Map();
+        activeSfxVoices.forEach((v) => {
+          if (v.stopped) return;
+          const elapsed = Math.max(0, now - v.startTime);
+          const pct = v.loop
+            ? ((elapsed % Math.max(0.05, v.duration)) / Math.max(0.05, v.duration)) * 100
+            : Math.min(100, (elapsed / Math.max(0.05, v.duration)) * 100);
+          const prev = padProgress.get(v.padIdx) || 0;
+          if (pct > prev) padProgress.set(v.padIdx, pct);
+        });
+        document.querySelectorAll('.sfx-pad').forEach((el) => {
+          const idx = Number(el.dataset.sfxIdx);
+          const bar = el.querySelector('.sfx-pad-prog');
+          if (padProgress.has(idx)) {
+            el.classList.add('playing');
+            if (bar) bar.style.width = `${padProgress.get(idx).toFixed(1)}%`;
+          } else {
+            el.classList.remove('playing');
+            if (bar) bar.style.width = '0%';
+          }
+        });
+        sfxProgressRafId = requestAnimationFrame(tick);
+      };
+      sfxProgressRafId = requestAnimationFrame(tick);
+    }
+
+    function registerSfxNode(node, padIdx = -1, muteGrp = 0, gainNode = null, duration = 1.0, loop = false) {
+      const voice = {
+        node,
+        padIdx,
+        muteGrp,
+        gainNode,
+        startTime: audioCtx ? audioCtx.currentTime : 0,
+        duration: Math.max(0.05, duration),
+        loop,
+        stopped: false
+      };
+      activeSfxVoices.add(voice);
+      node.onended = () => {
+        voice.stopped = true;
+        activeSfxVoices.delete(voice);
+        try { node.disconnect(); } catch (_) {}
+        try { gainNode?.disconnect(); } catch (_) {}
+      };
+      startSfxProgressLoop();
+      return voice;
+    }
+
+    function releaseSfxPad(padIdx) {
+      const pad = sfxPads[padIdx];
+      if (!pad || pad.mode !== 'hold') return;
+      const rel = (typeof pad.release === 'number') ? pad.release : 0.45;
+      stopSfxPadVoices(padIdx, rel);
+    }
+
+    async function triggerSfxPad(padIdx, velocity = 1.0) {
+      const pad = sfxPads[padIdx];
+      if (!pad) return;
+
+      // In MPC Program Edit mode, tapping a pad also selects it in the inspector
+      if (state.sfxEditMode && state.sfxSelectedPad !== padIdx) {
+        state.sfxSelectedPad = padIdx;
+        renderSfxPads();
+      }
+
+      // Loop Toggle mode: tapping an already-looping pad stops it cleanly
+      if (pad.mode === 'loop') {
+        const alreadyPlaying = Array.from(activeSfxVoices).some((v) => v.padIdx === padIdx && !v.stopped);
+        if (alreadyPlaying) {
+          stopSfxPadVoices(padIdx, 0.025);
+          return;
+        }
+      }
+
+      if (!pad.buffer && !pad.synth) {
+        // Empty pad: open MPC Pad Editor modal right away so user can load a sample
+        if (typeof openMpcPadEditor === 'function') openMpcPadEditor(padIdx);
+        return;
+      }
+
+      await initAudioGraph();
+      await ensureAudioRunning();
+      // LOOP pads: another tap may have just started this loop during the audio wake-up race — never stack it
+      if (pad.mode === 'loop') {
+        const justStarted = Array.from(activeSfxVoices).some((v) => v.padIdx === padIdx && !v.stopped);
+        if (justStarted) return;
+      }
+      // HOLD pads: finger already lifted while audio was waking up => do not start (would never release)
+      if (pad.mode === 'hold' && ![...sfxHeld.values()].includes(padIdx)) return;
+      const now = audioCtx.currentTime;
+
+      // MPC Mute Group choke & Mono retrigger
+      if (pad.muteGrp > 0) stopSfxMuteGroup(pad.muteGrp, padIdx);
+      if (pad.poly === 'mono') stopSfxPadVoices(padIdx, 0.01);
+
+      const padEl = document.querySelector(`.sfx-pad[data-sfx-idx="${padIdx}"]`);
+      if (padEl) {
+        padEl.classList.add('firing');
+        setTimeout(() => padEl.classList.remove('firing'), 110);
+      }
+
+      const finalVel = state.sfxFullLevel ? 1.0 : Math.max(0.3, Math.min(1.0, velocity));
+      const padGainAmt = Math.max(0, Math.min(2.0, (pad.level ?? 1.0) * finalVel));
+      const effRoute = (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? pad.route : (state.sfxRoute || 'L');
+      const connectPadBusToRoute = (node) => {
+        if (pad.route === 'CLICK') {
+          // Voice / band-communication pad: locked to the metronome click channel only
+          // (independent of the SFX master — always audible on the drummer's click side).
+          node.gain.setValueAtTime(padGainAmt, now);
+          if ((state.clickChannel || 'R') === 'L') node.connect(limiterL);
+          else node.connect(limiterR);
+          return;
+        }
+        if (pad.route === 'DATA') {
+          // Stage effect pad: locked to the DATA / music channel (audience speakers) —
+          // the opposite side of the click channel, independent of the SFX master.
+          node.gain.setValueAtTime(padGainAmt, now);
+          if ((state.clickChannel || 'R') === 'L') node.connect(limiterR);
+          else node.connect(limiterL);
+          return;
+        }
+        if (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') {
+          const masterScale = Math.max(0, Number(state.sfxGain ?? 0.85));
+          node.gain.setValueAtTime(padGainAmt * masterScale, now);
+          node.__sfxRoutedBase = padGainAmt; // let applySfxGains() live-update this routed voice
+          if (effRoute === 'L' || effRoute === 'LR') node.connect(limiterL);
+          if (effRoute === 'R' || effRoute === 'LR') node.connect(limiterR);
+        } else {
+          node.gain.setValueAtTime(padGainAmt, now);
+          node.connect(sfxGainNodeL);
+          node.connect(sfxGainNodeR);
+        }
+      };
+
+      if (pad.buffer) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = pad.buffer;
+        const rate = Math.pow(2, (pad.tune || 0) / 12);
+        src.playbackRate.setValueAtTime(rate, now);
+        const isLoop = pad.mode === 'loop';
+        const bufDur = Math.max(0.01, pad.buffer.duration || 0.01);
+        const tStart = Math.max(0, Math.min(bufDur - 0.01, Number(pad.trimStart) || 0));
+        const tEnd = (Number(pad.trimEnd) > tStart + 0.01) ? Math.min(bufDur, Number(pad.trimEnd)) : bufDur;
+        const playDur = Math.max(0.01, tEnd - tStart);
+        src.loop = isLoop;
+        if (isLoop) {
+          src.loopStart = tStart;
+          src.loopEnd = tEnd;
+        }
+
+        const voiceGain = audioCtx.createGain();
+        src.connect(voiceGain);
+        connectPadBusToRoute(voiceGain);
+
+        registerSfxNode(src, padIdx, pad.muteGrp || 0, voiceGain, playDur / rate, isLoop);
+        if (isLoop) {
+          src.start(now, tStart);
+        } else {
+          src.start(now, tStart, playDur);
+        }
+        return;
+      }
+
+      // Built-in stage synth SFX fallbacks (routed through a per-pad bus so level/mute-group/hold/route all work)
+      const synthBus = audioCtx.createGain();
+      connectPadBusToRoute(synthBus);
+      const scheduleBusCleanup = (sec) => setTimeout(() => { try { synthBus.disconnect(); } catch (_) {} }, Math.ceil(sec * 1000) + 150);
+      if (pad.synth === 'airhorn') {
+        [392, 493.88, 587.33, 783.99].forEach((freq) => {
+          const osc = audioCtx.createOscillator();
+          const env = audioCtx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq * 0.96, now);
+          osc.frequency.linearRampToValueAtTime(freq, now + 0.04);
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.18, now + 0.02);
+          env.gain.setValueAtTime(0.16, now + 0.42);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+          osc.connect(env); env.connect(synthBus);
+          registerSfxNode(osc, padIdx, pad.muteGrp || 0, env, 0.68);
+          osc.start(now); osc.stop(now + 0.68);
+        });
+        scheduleBusCleanup(0.75);
+      } else if (pad.synth === 'riser') {
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = noiseBuffer;
+        noise.loop = true;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.Q.setValueAtTime(4, now);
+        filter.frequency.setValueAtTime(220, now);
+        filter.frequency.exponentialRampToValueAtTime(4200, now + 1.5);
+        const env = audioCtx.createGain();
+        env.gain.setValueAtTime(0.001, now);
+        env.gain.exponentialRampToValueAtTime(0.65, now + 1.45);
+        env.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
+        noise.connect(filter); filter.connect(env); env.connect(synthBus);
+        registerSfxNode(noise, padIdx, pad.muteGrp || 0, env, 1.62);
+        noise.start(now); noise.stop(now + 1.62);
+        setTimeout(() => { try { filter.disconnect(); } catch (_) {} }, 1800);
+        scheduleBusCleanup(1.7);
+      } else if (pad.synth === 'impact') {
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + 0.9);
+        env.gain.setValueAtTime(0.9, now);
+        env.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+        osc.connect(env); env.connect(synthBus);
+        registerSfxNode(osc, padIdx, pad.muteGrp || 0, env, 1.15);
+        osc.start(now); osc.stop(now + 1.15);
+        scheduleBusCleanup(1.25);
+      } else if (pad.synth === 'laser') {
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(1900, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.24);
+        env.gain.setValueAtTime(0.35, now);
+        env.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.connect(env); env.connect(synthBus);
+        registerSfxNode(osc, padIdx, pad.muteGrp || 0, env, 0.27);
+        osc.start(now); osc.stop(now + 0.27);
+        scheduleBusCleanup(0.35);
+      } else if (pad.synth === 'clap') {
+        [0, 0.012, 0.025].forEach((offset, idx) => {
+          const n = audioCtx.createBufferSource();
+          n.buffer = noiseBuffer;
+          const f = audioCtx.createBiquadFilter();
+          f.type = 'bandpass'; f.frequency.setValueAtTime(1400, now + offset); f.Q.setValueAtTime(1.2, now + offset);
+          const env = audioCtx.createGain();
+          const dur = idx === 2 ? 0.16 : 0.02;
+          env.gain.setValueAtTime(0.55, now + offset);
+          env.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+          n.connect(f); f.connect(env); env.connect(synthBus);
+          registerSfxNode(n, padIdx, pad.muteGrp || 0, env, 0.2);
+          n.start(now + offset); n.stop(now + offset + dur + 0.01);
+          setTimeout(() => { try { f.disconnect(); } catch (_) {} }, 350);
+        });
+        scheduleBusCleanup(0.35);
+      } else if (pad.synth === 'siren') {
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(620, now);
+        osc.frequency.linearRampToValueAtTime(1180, now + 0.22);
+        osc.frequency.linearRampToValueAtTime(620, now + 0.44);
+        osc.frequency.linearRampToValueAtTime(1180, now + 0.66);
+        env.gain.setValueAtTime(0.001, now);
+        env.gain.linearRampToValueAtTime(0.35, now + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+        osc.connect(env); env.connect(synthBus);
+        registerSfxNode(osc, padIdx, pad.muteGrp || 0, env, 0.88);
+        osc.start(now); osc.stop(now + 0.88);
+        scheduleBusCleanup(0.95);
+      } else if (pad.synth === 'subdrop') {
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(95, now);
+        osc.frequency.exponentialRampToValueAtTime(32, now + 1.2);
+        env.gain.setValueAtTime(0.85, now);
+        env.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+        osc.connect(env); env.connect(synthBus);
+        registerSfxNode(osc, padIdx, pad.muteGrp || 0, env, 1.35);
+        osc.start(now); osc.stop(now + 1.35);
+        scheduleBusCleanup(1.45);
+      } else {
+        [1046.5, 1318.5, 1568, 2093].forEach((freq, i) => {
+          const delay = i * 0.055;
+          const t = now + delay;
+          const osc = audioCtx.createOscillator();
+          const env = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          env.gain.setValueAtTime(0.0001, now);
+          if (delay > 0) env.gain.setValueAtTime(0.0001, t);
+          env.gain.linearRampToValueAtTime(0.24, t + 0.005);
+          env.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+          osc.connect(env); env.connect(synthBus);
+          registerSfxNode(osc, padIdx, pad.muteGrp || 0, env, 0.67);
+          osc.start(now); osc.stop(t + 0.5);
+        });
+        scheduleBusCleanup(0.75);
+      }
+    }
+
+    function engageAutoLinkedPercussionMode() {
+      // Switching to Percussion tab never auto-starts percussion; user must press PLAY PERC
+      const badge = document.getElementById('autoLinkBadge');
+      if (badge) badge.classList.toggle('linked', state.percPlaying);
+      applyPercGains();
+    }
+
+    async function fetchAndDecodeWav(url, cacheMap) {
+      if (cacheMap.has(url)) return cacheMap.get(url);
+      const p = (async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const resp = await fetch(url);
+            if (!resp.ok) return null;
+            const raw = await resp.arrayBuffer();
+            return await audioCtx.decodeAudioData(raw);
+          } catch (_) {
+            if (attempt === 0) await new Promise((r) => setTimeout(r, 120));
+          }
+        }
+        return null;
+      })();
+      cacheMap.set(url, p);
+      return p;
+    }
+
+    function ensureBundledSamplesLoaded() {
+      if (bundledSamplesPromise) return bundledSamplesPromise;
+      const badge = document.getElementById('bundledAudioBadge');
+      bundledSamplesPromise = (async () => {
+        const cacheMap = new Map();
+        const jobs = [];
+
+        // 1. 4 Metronome Kits (12 WAVs)
+        Object.keys(bundledMetroKits).forEach((kitKey) => {
+          const kit = bundledMetroKits[kitKey];
+          ['accent', 'beat', 'sub'].forEach((slot) => {
+            jobs.push(async () => {
+              const buf = await fetchAndDecodeWav(kit.urls[slot], cacheMap);
+              if (buf) kit[slot] = buf;
+            });
+          });
+        });
+
+        // 2. Voice Count 1-4 (4 WAVs)
+        voiceCountSlots.forEach((slot, idx) => {
+          if (!slot.buffer && slot.bundledUrl && !slot.cleared) {
+            jobs.push(async () => {
+              const buf = await fetchAndDecodeWav(slot.bundledUrl, cacheMap);
+              if (buf && !slot.buffer) {
+                slot.buffer = buf;
+                slot.name = `Count ${idx + 1}.wav`;
+              }
+            });
+          }
+        });
+
+        // 3. 13-Piece Percussion (31 WAVs)
+        percussionInstruments.forEach((inst) => {
+          if (!inst.urls) return;
+          [1, 2, 3].forEach((lvl) => {
+            if (!inst.buffers[lvl] && inst.urls[lvl]) {
+              jobs.push(async () => {
+                const buf = await fetchAndDecodeWav(inst.urls[lvl], cacheMap);
+                if (buf && !inst.buffers[lvl]) inst.buffers[lvl] = buf;
+              });
+            }
+          });
+        });
+
+        // 4. 8 Live Stage SFX Pads (8 WAVs)
+        sfxPads.forEach((pad) => {
+          if (pad.bundledUrl) {
+            jobs.push(async () => {
+              const buf = await fetchAndDecodeWav(pad.bundledUrl, cacheMap);
+              if (buf) {
+                pad.bundledBuffer = buf;
+                if (!pad.buffer) pad.buffer = buf;
+              }
+            });
+          }
+        });
+
+        // Throttled worker pool (6 concurrent requests) to avoid overflowing server/browser connection limits
+        const CONCURRENCY = 6;
+        let nextJob = 0;
+        const workers = Array.from({ length: Math.min(CONCURRENCY, jobs.length) }, async () => {
+          while (nextJob < jobs.length) {
+            const idx = nextJob++;
+            await jobs[idx]();
+          }
+        });
+        await Promise.all(workers);
+
+        refreshMetroSlotUI();
+        refreshVoiceCountUI();
+        renderSfxPads();
+        const results = await Promise.all([...cacheMap.values()]);
+        const totalWavs = results.length;
+        const okWavs = results.filter(Boolean).length;
+        if (badge) {
+          if (okWavs === totalWavs) {
+            badge.style.color = '#4ade80';
+            badge.textContent = `${okWavs} STUDIO WAVS READY ✓`;
+          } else {
+            badge.style.color = '#fbbf24';
+            badge.textContent = `${okWavs}/${totalWavs} WAVS LOADED — ${totalWavs - okWavs} MISSING`;
+          }
+        }
+        if (okWavs < totalWavs) bundledSamplesPromise = null; // allow a retry on the next init
+      })();
+      return bundledSamplesPromise;
+    }
+
+    function chokeActiveChingVoices(time) {
+      activeChingVoices.forEach((v) => {
+        try {
+          v.gain.gain.cancelScheduledValues(time);
+          v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), time);
+          v.gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.012);
+          v.src.stop(time + 0.016);
+        } catch (_) {}
+      });
+      activeChingVoices.clear();
+    }
+
+    // ===== MPC-style velocity engine =====
+    // Step level 1/2/3 = soft/medium/hard base velocity; values >= 4 are treated as raw MIDI velocity (4..127).
+    const PERC_LEVEL_VEL = { 1: 38, 2: 82, 3: 116 };
+    // GM-standard velocity -> sample-layer boundaries (matches Rhythm Box reference):
+    //   soft 1-60 | med 61-100 | hard 101-127 for congas/bongos/cowbell.
+    // The sample layers already carry their own intrinsic ~5 dB loudness steps, so keeping
+    // the layer switch sharp is what produces a natural accent (loudness + timbre).
+    const PERC_LAYER_BOUND = { softMed: 60, medHard: 100 };
+    const PERC_LAYER_XFADE = 8;   // narrow crossfade half-width (velocity units) around each boundary
+    const PERC_LAYER_CENTER = { 1: 30, 2: 80, 3: 114 };   // trim anchors (soft/med/hard centers)
+    // Choke groups: playing this instrument cuts the listed instruments' ringing voices
+    const PERC_CHOKES = {
+      chub: ['ching', 'chab'], ching: ['ching'], chab: ['chab'],
+      conga_hi_m: ['conga_hi'], conga_lo_m: ['conga_lo'], bongo_hi_m: ['bongo_hi'], bongo_lo_m: ['bongo_lo'],
+      conga_hi: ['conga_hi_m'], conga_lo: ['conga_lo_m'], bongo_hi: ['bongo_hi_m'], bongo_lo: ['bongo_lo_m']
+    };
+    const percActiveVoices = new Map(); // inst.id -> Set of { src, gain }
+    const percHandToggle = {};          // inst.id -> alternating hand (L/R) flag
+
+    function chokePercVoices(ids, time) {
+      ids.forEach((id) => {
+        const set = percActiveVoices.get(id);
+        if (!set) return;
+        set.forEach((v) => {
+          try {
+            v.gain.gain.cancelScheduledValues(time);
+            v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), time);
+            v.gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.014);
+            v.src.stop(time + 0.02);
+          } catch (_) {}
+        });
+        set.clear();
+      });
+    }
+
+    // Continuous velocity -> layer weights: near-GM hard sample switch with a narrow equal-power
+    // crossfade so ghost notes land on the quiet/muted "soft" sample (not the medium one), letting
+    // the samples' intrinsic accent dynamics surface instead of flattening into a stiff timbre blend.
+    function percLayerWeights(v) {
+      const b = PERC_LAYER_BOUND.softMed, B = PERC_LAYER_BOUND.medHard, xw = PERC_LAYER_XFADE;
+      if (v <= b - xw) return [[1, 1]];
+      if (v >= B + xw) return [[3, 1]];
+      if (v < b + xw) {
+        const x = (v - (b - xw)) / (2 * xw);
+        return [[1, Math.cos(x * Math.PI / 2)], [2, Math.sin(x * Math.PI / 2)]];
+      }
+      if (v > B - xw) {
+        const x = (v - (B - xw)) / (2 * xw);
+        return [[2, Math.cos(x * Math.PI / 2)], [3, Math.sin(x * Math.PI / 2)]];
+      }
+      return [[2, 1]];
+    }
+
+    function percVelTrim(v) {
+      const s = state.percVelS ?? 0.50, m = state.percVelM ?? 0.75, h = state.percVelH ?? 1;
+      const c = PERC_LAYER_CENTER;
+      if (v <= c[1]) return s * (0.55 + 0.45 * Math.max(0, v) / c[1]);
+      if (v >= c[3]) return h;
+      // Exponential (linear-in-dB) interpolation for natural velocity dynamics —
+      // accents read clearly above ghost notes instead of feeling stiff/flat.
+      if (v < c[2]) {
+        const x = (v - c[1]) / (c[2] - c[1]);
+        return s * Math.pow(m / s, x);
+      }
+      const x = (v - c[2]) / (c[3] - c[2]);
+      return m * Math.pow(h / m, x);
+    }
+
+    function triggerPercussionLayer(inst, layerLevel, time, rawVel = null) {
+      if (!audioCtx || !state.percEnabled || layerLevel <= 0) return;
+      if (state.isDataPlaying) return;
+
+      // Choke groups (hi-hat style): e.g. CHUB closes CHING/CHAB, CHAB re-hit cuts previous CHAB, mute tones cut open tones
+      const chokeIds = PERC_CHOKES[inst.id];
+      if (chokeIds) chokePercVoices(chokeIds, time);
+
+      // 1. Continuous velocity (1..127) with human scatter - wider for soft touches
+      const baseVel = rawVel != null ? rawVel : (layerLevel >= 4 ? Math.min(127, layerLevel) : (PERC_LEVEL_VEL[layerLevel] || 82));
+      const scatter = baseVel < 55 ? 14 : baseVel < 100 ? 9 : 5;
+      const vel = Math.max(1, Math.min(127, baseVel + (Math.random() * 2 - 1) * scatter));
+      const vn = vel / 127;
+
+      // 2. Alternating-hand feel (no alternate samples exist, so L/R hand differ subtly in tone/level)
+      percHandToggle[inst.id] = !percHandToggle[inst.id];
+      const hand = percHandToggle[inst.id] ? 1 : -1;
+      const handGain = 1 + hand * 0.025;
+      const handCents = hand * 5;
+      const tuneCents = inst.tune || 0; // per-instrument tuning (cents)
+
+      const trim = percVelTrim(vel);
+      let instVol = inst.gain ?? 1.0;
+      const velBal = velocityBalanceTrims && velocityBalanceTrims[inst.id];
+      if (velBal && velBal.gainMult !== 1) instVol *= velBal.gainMult;
+      const cutoff = 1500 + Math.pow(vn, 1.6) * 17500;
+
+      const weights = percLayerWeights(vel).filter(([lvl]) => inst.buffers[lvl]);
+      if (!weights.length) {
+        // Minimal synth fallback while WAVs finish decoding
+        const velScale = 0.15 + 0.85 * vn;
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime((inst.id.includes('lo') ? 140 : 420) * Math.pow(2, tuneCents / 1200), time);
+        osc.frequency.exponentialRampToValueAtTime(80, time + 0.12);
+        env.gain.setValueAtTime(0.001, time);
+        env.gain.linearRampToValueAtTime(0.4 * velScale, time + 0.004);
+        env.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
+        osc.connect(env); env.connect(percGainNodeL); env.connect(percGainNodeR);
+        osc.onended = () => { try { osc.disconnect(); env.disconnect(); } catch (_) {} };
+        osc.start(time); osc.stop(time + 0.13);
+        return;
+      }
+      // If the crossfaded layers share one buffer (ching/chab/gong) play it once
+      let plan = weights;
+      if (plan.length === 2 && inst.buffers[plan[0][0]] === inst.buffers[plan[1][0]]) plan = [[plan[0][0], 1]];
+
+      const tone = audioCtx.createBiquadFilter();
+      tone.type = 'lowpass';
+      tone.frequency.setValueAtTime(cutoff, time);
+      tone.Q.setValueAtTime(0.5, time);
+      const hitGain = audioCtx.createGain();
+      hitGain.gain.setValueAtTime(trim * instVol * handGain, time);
+      tone.connect(hitGain);
+      hitGain.connect(percGainNodeL);
+      hitGain.connect(percGainNodeR);
+
+      const voiceSet = percActiveVoices.get(inst.id) || new Set();
+      percActiveVoices.set(inst.id, voiceSet);
+      const voice = { src: null, gain: hitGain };
+      let remaining = plan.length;
+      plan.forEach(([lvl, w]) => {
+        const src = audioCtx.createBufferSource();
+        src.buffer = inst.buffers[lvl];
+        const humanCents = (Math.random() - 0.5) * (inst.id.startsWith('conga') || inst.id.startsWith('bongo') ? 20 : 8);
+        src.detune.setValueAtTime(tuneCents + handCents + humanCents - (vn < 0.4 ? 6 : 0), time);
+        const layerGain = audioCtx.createGain();
+        layerGain.gain.setValueAtTime(w, time);
+        src.connect(layerGain);
+        layerGain.connect(tone);
+        if (!voice.src) voice.src = src; // choke stops the primary; the shared hitGain fade silences the rest
+        src.onended = () => {
+          try { src.disconnect(); layerGain.disconnect(); } catch (_) {}
+          if (--remaining === 0) {
+            voiceSet.delete(voice);
+            try { tone.disconnect(); hitGain.disconnect(); } catch (_) {}
+          }
+        };
+        src.start(time);
+      });
+      voiceSet.add(voice);
+    }
+    function getQuarterNoteDurationSec() {
+      const baseQuarter = 60.0 / state.bpm;
+      if (state.beatUnit === 8) return baseQuarter * 0.5;
+      if (state.beatUnit === 2) return baseQuarter * 2.0;
+      if (state.beatUnit === 16) return baseQuarter * 0.25;
+      return baseQuarter;
+    }
+
+    const SUBDIVISION_PATTERNS = {
+      quarter:   { name: 'QUARTER',   durations: [1.0] },
+      eighth:    { name: 'EIGHTH',    durations: [0.5, 0.5] },
+      triplet:   { name: 'TRIPLET',   durations: [1 / 3, 1 / 3, 1 / 3] },
+      sixteenth: { name: 'SIXTEENTH', durations: [0.25, 0.25, 0.25, 0.25] },
+      swing:     { name: 'SWING',     durations: [2 / 3, 1 / 3] },
+      shuffle:   { name: 'SHUFFLE',   durations: [0.75, 0.25] }
+    };
+
+    function getActiveSubPattern() {
+      return SUBDIVISION_PATTERNS[state.subdivisionPattern] || SUBDIVISION_PATTERNS.quarter;
+    }
+
+    function getStepDurationSec(subStepIdx = state.currentSubStep) {
+      const pat = getActiveSubPattern();
+      const frac = pat.durations[subStepIdx % pat.durations.length] || (1 / pat.durations.length);
+      return getQuarterNoteDurationSec() * frac;
+    }
+    const PERC_GRID_MODES = {
+      '16_4': { stepsPerBar: 16, stepsPerBeat: 4, subLabels: ['', 'e', '&', 'a'], label: '4/4 · 1/16' },
+      '12_3': { stepsPerBar: 12, stepsPerBeat: 3, subLabels: ['', '&', 'a'],      label: '4/4 · 1/8T (12/8)' },
+      '12_4': { stepsPerBar: 12, stepsPerBeat: 4, subLabels: ['', 'e', '&', 'a'], label: '3/4 · 1/16' },
+      '6_3':  { stepsPerBar: 6,  stepsPerBeat: 3, subLabels: ['', '2', '3'],      label: '6/8 · 1/8', compound68: true },
+      '8_2':  { stepsPerBar: 8,  stepsPerBeat: 2, subLabels: ['', '&'],           label: '4/4 · 1/8' }
+    };
+
+    function getActivePercGrid() {
+      return PERC_GRID_MODES[state.percGridMode] || PERC_GRID_MODES['16_4'];
+    }
+
+    function getPercTotalSteps() {
+      const g = getActivePercGrid();
+      return g.stepsPerBar * (state.percBars === 2 ? 2 : 1);
+    }
+
+    function getSixteenthDurationSec(stepIdx = state.seqStepIndex) {
+      const g = getActivePercGrid();
+      const rate = Math.max(0.25, Math.min(4.0, Number(state.percRate) || 1.0));
+      // Lock percussion bar duration to the exact master metronome bar duration (works in 4/4, 3/4, 6/8, 12/8)
+      const barDurSec = getQuarterNoteDurationSec() * state.beatsPerBar;
+      const baseStepSec = (barDurSec / g.stepsPerBar) / rate;
+      // Authentic MPC/DAW Swing (50% = Straight, 66.7% = exact 2:1 Triplet, 75% = Heavy)
+      // Supports BOTH 1/16 Swing (Funk/Pop) and 1/8 Swing (Shuffle/Jazz/Luk Thung/Samcha) with ZERO bar drift!
+      const rawSwing = Number(state.percSwing);
+      const swingPct = Number.isFinite(rawSwing) ? (rawSwing < 50 ? 50 + (rawSwing / 75) * 25 : Math.max(50, Math.min(75, rawSwing))) : 50;
+      const swingAmt = (swingPct - 50) / 50; // 0.00 (50%) -> 0.333 (66.7% Triplet) -> 0.50 (75%)
+      if (swingAmt > 0.005 && g.stepsPerBeat % 2 === 0) {
+        if (state.percSwingBase === '8' && g.stepsPerBeat === 4) {
+          // 1/8-note swing on 16-step grid: stretch steps 0,1 (first half of beat) and compress steps 2,3 (swung & upbeat)
+          const posInBeat = ((stepIdx % 4) + 4) % 4;
+          return posInBeat < 2 ? baseStepSec * (1 + swingAmt) : baseStepSec * (1 - swingAmt);
+        }
+        // 1/16-note swing (or 1/8-note swing on 8-step grid): stretch even steps, compress odd steps
+        return stepIdx % 2 === 0 ? baseStepSec * (1 + swingAmt) : baseStepSec * (1 - swingAmt);
+      }
+      return baseStepSec;
+    }
+
+    function haltDataPlaybackForLoad() {
+      state.armDataNextBar = false;
+      if (!state.isDataPlaying) return;
+      stopDataSourceImmediate();
+      state.exitToLiveNextBar = false;
+      state.queuedManualNextSong = null;
+      if (audioCtx && state.isRunning) {
+        const t = audioCtx.currentTime + 0.05;
+        state.currentBeat = 0; state.currentSubStep = 0; state.seqStepIndex = 0;
+        state.nextNoteTime = t; state.nextSeqStepTime = t;
+      }
+    }
+
+    function stopDataSourceImmediate(atTime = null) {
+      if (state.dataSourceNode) {
+        try { if (atTime !== null) state.dataSourceNode.stop(atTime); else state.dataSourceNode.stop(); } catch (_) {}
+        state.dataSourceNode.disconnect();
+        state.dataSourceNode = null;
+      }
+      if (state.dataPitchNodeL) { try { state.dataPitchNodeL.disconnect(); } catch (_) {} state.dataPitchNodeL = null; }
+      if (state.dataPitchNodeR) { try { state.dataPitchNodeR.disconnect(); } catch (_) {} state.dataPitchNodeR = null; }
+      if (state.dataDelayR) { try { state.dataDelayR.disconnect(); } catch (_) {} state.dataDelayR = null; }
+      state.isDataPlaying = false;
+      state.dataSourceStartTime = 0;
+      state.dataSourceEndTime = 0;
+      state.dataPlayableDurationSec = 0;
+      state.seekOffsetSec = 0;
+      updateDataProgressMeter();
+      applyClickGains(); applyPercGains(); updateModeBadge();
+    }
+
+    function analyzeRightChannelClicks(buffer) {
+      if (!buffer || !buffer.length) {
+        return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
+      }
+      const clickIdx = buffer.numberOfChannels < 2 ? 0 : (state.clickChannel === 'L' ? 0 : 1);
+      const chR = buffer.getChannelData(clickIdx);
+      const sr = buffer.sampleRate;
+      const totalSamples = chR.length;
+      const hop = Math.max(1, Math.floor(sr * 0.005)); // 5 ms frames
+      const numFrames = Math.floor(totalSamples / hop);
+      if (numFrames < 40) return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
+
+      // ---- Onset strength envelope: half-wave-rectified energy rise (time-domain novelty) ----
+      const env = new Float32Array(numFrames);
+      let maxE = 0;
+      {
+        let prev = 0;
+        for (let f = 0; f < numFrames; f++) {
+          const start = f * hop;
+          const end = Math.min(totalSamples, start + hop);
+          let e = 0;
+          for (let i = start; i < end; i++) { const v = chR[i]; e += v * v; }
+          e /= (end - start);
+          const rise = Math.max(0, e - prev);
+          env[f] = rise;
+          if (rise > maxE) maxE = rise;
+          prev = (prev + e) / 2;
+        }
+      }
+      if (maxE < 1e-7) return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
+      for (let f = 0; f < numFrames; f++) env[f] /= maxE;
+
+      // ---- DJ-pro tempo estimate: autocorrelation of the envelope + octave resolution ----
+      const envRate = sr / hop; // envelope frames per second (~200 Hz)
+      const bpmAC = tempoFromOnsetAutocorr(env, numFrames, envRate);
+
+      // ---- Click onsets via local peak picking (feeds R-click sync + IOI cross-check) ----
+      const threshold = 0.15;
+      const minLockoutFrames = Math.max(1, Math.floor(0.17 / 0.005));
+      const rawClicks = [];
+      let lastClickFrame = -minLockoutFrames;
+      for (let f = 1; f < numFrames - 1; f++) {
+        if (f - lastClickFrame < minLockoutFrames) continue;
+        if (env[f] >= threshold && env[f] > env[f - 1] * 1.35) {
+          const searchStart = Math.max(0, (f - 1) * hop);
+          const searchEnd = Math.min(totalSamples, (f + 2) * hop);
+          let localPeak = 0;
+          for (let i = searchStart; i < searchEnd; i++) {
+            const v = Math.abs(chR[i]);
+            if (v > localPeak) localPeak = v;
+          }
+          const onsetLevel = localPeak * 0.25;
+          let onsetSample = f * hop;
+          for (let i = searchStart; i < searchEnd; i++) {
+            if (Math.abs(chR[i]) >= onsetLevel) { onsetSample = i; break; }
+          }
+          rawClicks.push(onsetSample / sr);
+          lastClickFrame = f;
+        }
+      }
+
+      // ---- BPM from inter-onset intervals (secondary / cross-check with the autocorr estimate) ----
+      let ioiBpm = 0, intervalSec = 0;
+      if (rawClicks.length >= 4) {
+        const iois = [];
+        for (let i = 1; i < rawClicks.length; i++) {
+          const dt = rawClicks[i] - rawClicks[i - 1];
+          if (dt >= 0.2 && dt <= 2.0) iois.push(dt);
+        }
+        if (iois.length) {
+          let bestCenter = iois[0], bestCount = 0;
+          const stride = Math.max(1, Math.floor(iois.length / 120));
+          for (let i = 0; i < iois.length; i += stride) {
+            const c = iois[i]; let count = 0;
+            for (let j = 0; j < iois.length; j++) { if (Math.abs(iois[j] - c) <= c * 0.03) count++; }
+            if (count > bestCount) { bestCount = count; bestCenter = c; }
+          }
+          let sum = 0, cnt = 0;
+          for (let j = 0; j < iois.length; j++) {
+            if (Math.abs(iois[j] - bestCenter) <= bestCenter * 0.03) { sum += iois[j]; cnt++; }
+          }
+          if (cnt > 0 && cnt / iois.length >= 0.45) {
+            intervalSec = sum / cnt;
+            ioiBpm = 60 / intervalSec;
+          }
+        }
+      }
+
+      // ---- Combine autocorrelation + IOI into the final BPM ----
+      // The IOI (real metronome-click intervals) is ground truth when reliable; autocorrelation
+      // confirms it and fills in when click-onset detection was too sparse / noisy.
+      let bpm = 0;
+      if (ioiBpm > 0) {
+        bpm = (bpmAC > 0 && Math.abs(bpmAC - ioiBpm) <= Math.max(2, ioiBpm * 0.04))
+          ? (bpmAC + ioiBpm) / 2
+          : ioiBpm;
+      } else if (bpmAC > 0) {
+        bpm = bpmAC;
+      }
+
+      if (bpm >= 40 && bpm <= 240) {
+        const finalInterval = intervalSec > 0 ? intervalSec : 60 / bpm;
+        return { found: true, clicks: rawClicks, intervalSec: finalInterval, bpm: Number(bpm.toFixed(1)) };
+      }
+      return { found: false, clicks: rawClicks.length >= 4 ? rawClicks : [], intervalSec: 0, bpm: 0 };
+    }
+
+    // DJ-pro tempo estimation: normalized autocorrelation of the onset envelope.
+    // IOI (real click intervals) is preferred by the caller; this supplies the period for when
+    // the click onsets are too sparse or noisy, and confirms the IOI when they agree.
+    function tempoFromOnsetAutocorr(env, N, envRate) {
+      // Normalized autocorrelation of the onset envelope. Autocorrelation of a metronome click
+      // envelope frequently scores its sub-harmonic highest (a 108 BPM click often peaks at 54,
+      // a 106 BPM click at 53) because the accent/loudness pattern repeats every bar. So we never
+      // trust the global max: we take the SHORTEST lag with a strong local peak (that is the true
+      // click period) and refine it with parabolic interpolation for fractional BPM precision.
+      if (N < 40) return 0;
+      const minLag = Math.max(4, Math.round(envRate * 0.25)); // 240 BPM upper bound
+      const maxLag = Math.round(envRate * 1.5);               // 40 BPM lower bound
+      if (maxLag - minLag < 4 || maxLag >= N) return 0;
+      let mean = 0;
+      for (let i = 0; i < N; i++) mean += env[i];
+      mean /= N;
+      const ac = new Float32Array(maxLag + 1);
+      for (let lag = minLag; lag <= maxLag; lag++) {
+        let s = 0, nn = 0;
+        for (let i = 0; i + lag < N; i++) { s += (env[i] - mean) * (env[i + lag] - mean); nn++; }
+        ac[lag] = nn ? s / nn : 0;
+      }
+      let gMax = -Infinity;
+      for (let lag = minLag; lag <= maxLag; lag++) if (ac[lag] > gMax) gMax = ac[lag];
+      if (gMax <= 0) return 0;
+      let bestLag = -1;
+      for (let lag = minLag; lag < maxLag; lag++) {
+        if (ac[lag] >= gMax * 0.6 && ac[lag] >= ac[lag - 1] && ac[lag] >= ac[lag + 1]) {
+          bestLag = lag; break;
+        }
+      }
+      if (bestLag < 0) {
+        for (let lag = minLag; lag <= maxLag; lag++) { if (ac[lag] === gMax) { bestLag = lag; break; } }
+      }
+      let refined = bestLag;
+      if (bestLag > minLag && bestLag < maxLag) {
+        const y0 = ac[bestLag - 1], y1 = ac[bestLag], y2 = ac[bestLag + 1];
+        const denom = y0 - 2 * y1 + y2;
+        if (denom !== 0) {
+          const delta = 0.5 * (y0 - y2) / denom;
+          if (delta > -1 && delta < 1) refined = bestLag + delta;
+        }
+      }
+      return Math.max(40, Math.min(240, envRate * 60 / refined));
+    }
+
+    function updateRClickSyncBadge() {
+      const badge = document.getElementById('rClickSyncBadge');
+      if (!badge) return;
+      const chTag = state.clickChannel === 'L' ? 'L-CLICK' : 'R-CLICK';
+      badge.classList.remove('data', 'armed');
+      if (!state.dataBuffer) {
+        badge.textContent = `${chTag}: WAITING`;
+        return;
+      }
+      const sync = state.detectedClickSync;
+      if (sync && sync.found) {
+        badge.classList.add('data');
+        badge.textContent = `✓ ${chTag} SYNC · ${sync.bpm} BPM (${sync.clicks.length} BEATS)`;
+      } else {
+        badge.textContent = `${chTag}: NOT FOUND (MANUAL BPM)`;
+      }
+    }
+
+    function getCurrentDataFileSec() {
+      if (!state.dataBuffer) return 0;
+      if (state.isDataPlaying && audioCtx) {
+        const elapsedAudio = Math.max(0, audioCtx.currentTime - state.dataSourceStartTime);
+        return Math.max(0, Math.min(state.dataBuffer.duration, state.dataFileStartSec + elapsedAudio * (state.dataSpeedRate || 1)));
+      }
+      const speedRate = getEffectiveDataSpeedRate();
+      const { startSec } = getEffectiveTrimBounds();
+      return Math.max(0, Math.min(state.dataBuffer.duration, startSec + (state.seekOffsetSec || 0) * speedRate));
+    }
+
+    function fileSecToAudioTime(targetFileSec) {
+      const rate = state.dataSpeedRate || 1;
+      return state.dataSourceStartTime + (targetFileSec - state.dataFileStartSec) / rate;
+    }
+
+    function findLastClickIndexAtOrBefore(clicks, fileSec) {
+      let lo = 0, hi = clicks.length - 1, ans = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (clicks[mid] <= fileSec) { ans = mid; lo = mid + 1; }
+        else hi = mid - 1;
+      }
+      return ans;
+    }
+
+    function computeEndOfFileHandoff() {
+      const { startSec, endSec, spanSec } = getEffectiveTrimBounds();
+      const sync = state.detectedClickSync;
+      if (sync && sync.found && sync.clicks.length && state.dataBuffer) {
+        const lastIdx = findLastClickIndexAtOrBefore(sync.clicks, endSec + 0.015);
+        if (lastIdx >= 0) {
+          const lastFileSec = sync.clicks[lastIdx];
+          const step = sync.intervalSec;
+          const k = Math.max(1, Math.ceil((endSec - lastFileSec - 0.015) / step));
+          const handoffFileSec = lastFileSec + k * step;
+          const handoffTime = fileSecToAudioTime(handoffFileSec);
+          const firstInTrim = sync.clicks.findIndex((c) => c >= startSec - 0.015);
+          const baseIdx = firstInTrim >= 0 ? firstInTrim : 0;
+          const startBeat = Math.max(0, lastIdx - baseIdx + k) % state.beatsPerBar;
+          return { handoffTime, startBeat };
+        }
+      }
+      const rate = state.dataSpeedRate || getEffectiveDataSpeedRate();
+      const unitScale = state.beatUnit === 8 ? 0.5 : (state.beatUnit === 2 ? 2.0 : (state.beatUnit === 16 ? 0.25 : 1.0));
+      const dataEffBpm = Math.max(30, (state.songBpm || state.bpm || 120) * rate);
+      const beatDur = (60.0 / dataEffBpm) * unitScale;
+      const totalPlayable = Math.max(0.05, spanSec / rate);
+      const totalBeats = Math.max(1, Math.ceil((totalPlayable - 0.015) / beatDur));
+      const handoffFileSec = startSec + totalBeats * beatDur * rate;
+      return { handoffTime: fileSecToAudioTime(handoffFileSec), startBeat: totalBeats % state.beatsPerBar };
+    }
+
+    function computeNextBarHandoffFromData() {
+      const currentFileSec = getCurrentDataFileSec();
+      const sync = state.detectedClickSync;
+      if (sync && sync.found && sync.clicks.length) {
+        const { startSec } = getEffectiveTrimBounds();
+        const firstInTrim = sync.clicks.findIndex((c) => c >= startSec - 0.015);
+        const baseOffset = firstInTrim >= 0 ? firstInTrim : 0;
+        const idx = findLastClickIndexAtOrBefore(sync.clicks, currentFileSec + 0.015);
+        const relIdx = Math.max(0, idx - baseOffset);
+        const beatsInBar = state.beatsPerBar;
+        const nextBarClickIdx = baseOffset + relIdx + (beatsInBar - (relIdx % beatsInBar));
+        let targetFileSec;
+        if (nextBarClickIdx < sync.clicks.length) {
+          targetFileSec = sync.clicks[nextBarClickIdx];
+        } else {
+          const lastIdx = sync.clicks.length - 1;
+          targetFileSec = sync.clicks[lastIdx] + (nextBarClickIdx - lastIdx) * sync.intervalSec;
+        }
+        return { handoffTime: fileSecToAudioTime(targetFileSec), startBeat: 0 };
+      }
+      const dataEffectiveBpm = Math.max(30, (state.songBpm || state.bpm) * getEffectiveDataSpeedRate());
+      const unitScale = state.beatUnit === 8 ? 0.5 : (state.beatUnit === 2 ? 2.0 : (state.beatUnit === 16 ? 0.25 : 1.0));
+      const barDur = (60 / dataEffectiveBpm) * unitScale * state.beatsPerBar;
+      const elapsedNow = getCurrentElapsedSec();
+      const nextBarIndex = Math.floor(elapsedNow / barDur) + 1;
+      const nextBarTime = state.dataSourceStartTime + (nextBarIndex * barDur - (state.seekOffsetSec || 0));
+      return { handoffTime: nextBarTime, startBeat: 0 };
+    }
+
+    async function preloadSongForDJDeck(songId, setlistIdx) {
+      const song = await getSongByIdFromDB(songId);
+      if (!song || !song.audioData) return null;
+      const queueEntry = (setlistIdx >= 0 && state.setlistItems && state.setlistItems[setlistIdx]) ? state.setlistItems[setlistIdx] : null;
+      await initAudioGraph();
+      const decoded = await audioCtx.decodeAudioData(song.audioData.slice(0));
+      const detected = analyzeRightChannelClicks(decoded);
+      const songBpm = detected.found ? detected.bpm : (song.songBpm || 120);
+      const savedFileTrim = song.fileName ? await loadSettingFromDB(`trim_by_file::${song.fileName}`) : null;
+      const needAutoTrim = (song.trimStartSec == null && savedFileTrim?.trimStartSec == null) || (song.trimEndSec == null && savedFileTrim?.trimEndSec == null);
+      const autoTrim = needAutoTrim ? detectTightWaveformTrim(decoded) : null;
+      const trimStartSec = song.trimStartSec ?? savedFileTrim?.trimStartSec ?? song.downbeatOffsetSec ?? autoTrim?.startSec ?? 0;
+      const trimEndSec = song.trimEndSec ?? savedFileTrim?.trimEndSec ?? autoTrim?.endSec ?? Number(decoded.duration.toFixed(3));
+      return {
+        songId: song.id,
+        setlistIdx,
+        title: song.title,
+        fileName: song.fileName || song.title,
+        audioData: song.audioData,
+        buffer: decoded,
+        waveformPeaks: computeWaveformPeaks(decoded),
+        detectedClickSync: detected,
+        songBpm,
+        downbeatOffsetSec: trimStartSec,
+        trimStartSec,
+        trimEndSec,
+        pitchSemitones: (queueEntry && typeof queueEntry.pitchSemitones === 'number') ? queueEntry.pitchSemitones : (song.pitchSemitones ?? 0),
+        speedBpm: (queueEntry && typeof queueEntry.speedBpm === 'number' && queueEntry.speedBpm > 0) ? queueEntry.speedBpm : null,
+        dataGainL: song.dataGainL ?? 1.0,
+        dataGainR: song.dataGainR ?? 1.0
+      };
+    }
+
+    let preloadToken = 0;
+    async function preloadNextAutoSong() {
+      const token = ++preloadToken;
+      if (!state.setlistItems.length) {
+        state.preloadedNextSong = null;
+        renderLiveQueuePanel();
+        return;
+      }
+      const nextIdx = state.activeSetlistIndex + 1;
+      if (nextIdx < 0 || nextIdx >= state.setlistItems.length) {
+        state.preloadedNextSong = null;
+        renderLiveQueuePanel();
+        return;
+      }
+      const nextEntry = state.setlistItems[nextIdx];
+      if (state.preloadedNextSong && state.preloadedNextSong.songId === nextEntry.songId && state.preloadedNextSong.setlistIdx === nextIdx) {
+        return;
+      }
+      try {
+        // Defer heavy decode/analysis so it never competes with the scheduler right after a song starts
+        await new Promise((r) => setTimeout(r, 1500));
+        if (token !== preloadToken) return;
+        const preloaded = await preloadSongForDJDeck(nextEntry.songId, nextIdx);
+        if (token !== preloadToken) return;
+        state.preloadedNextSong = preloaded;
+        renderLiveQueuePanel();
+      } catch (_) {}
+    }
+
+    function switchToPreloadedSongAt(scheduledTime, preloaded) {
+      if (!preloaded || !preloaded.buffer) return;
+      if (state.dataSourceNode) {
+        try { state.dataSourceNode.stop(scheduledTime); } catch (_) {}
+        state.retiringDataSrc = state.dataSourceNode;
+        state.dataSourceNode = null;
+      }
+      state.currentSongId = preloaded.songId;
+      state.currentAudioArrayBuffer = preloaded.audioData;
+      state.dataBuffer = preloaded.buffer;
+      state.waveformPeaks = preloaded.waveformPeaks || computeWaveformPeaks(preloaded.buffer);
+      state.detectedClickSync = preloaded.detectedClickSync;
+      state.currentSongTitle = preloaded.title;
+      state.currentFileName = preloaded.fileName;
+      state.activeSetlistIndex = preloaded.setlistIdx;
+      state.songBpm = preloaded.songBpm;
+      state.trimStartSec = preloaded.trimStartSec ?? preloaded.downbeatOffsetSec ?? 0;
+      state.trimEndSec = preloaded.trimEndSec ?? Number(preloaded.buffer.duration.toFixed(2));
+      state.downbeatOffsetSec = state.trimStartSec;
+      state.dataSpeedBpmDelta = 0;
+      state.dataGainL = preloaded.dataGainL;
+      state.dataGainR = preloaded.dataGainR;
+      state.seekOffsetSec = 0;
+      state.currentBarNumber = 1;
+      state.baseAnchorBpm = state.songBpm;
+      state.queuedManualNextSong = null;
+      state.preloadedNextSong = null;
+
+      setBpm(state.songBpm, false);
+      songTitleInput.value = state.currentSongTitle;
+      document.getElementById('songBpmInput').value = state.songBpm;
+      document.getElementById('offsetSecInput').value = state.downbeatOffsetSec;
+      document.getElementById('dataGainLSlider').value = state.dataGainL;
+      document.getElementById('dataGainRSlider').value = state.dataGainR;
+      document.getElementById('dataGainLVal').textContent = `${Math.round(state.dataGainL * 100)}%`;
+      document.getElementById('dataGainRVal').textContent = `${Math.round(state.dataGainR * 100)}%`;
+      // Update UI & state for the incoming song without mutating the still-playing outgoing song's pitch/gain early
+      state.pitchSemitones = Math.max(-12, Math.min(12, Math.round(preloaded.pitchSemitones || 0)));
+      const preloadedSpeedBpm = (typeof preloaded.speedBpm === 'number' && preloaded.speedBpm > 0) ? preloaded.speedBpm : null;
+      state.dataSpeedBpmDelta = preloadedSpeedBpm ? Math.max(-25, Math.min(25, Math.round(preloadedSpeedBpm - state.songBpm))) : 0;
+      const pitchSel = document.getElementById('pitchSelect');
+      if (pitchSel) pitchSel.value = String(state.pitchSemitones);
+      populateDataSpeedDropdown();
+      syncAllMixerSlidersUI();
+      updateRClickSyncBadge();
+      document.getElementById('dataFileName').textContent = `${state.currentSongTitle} (${state.songBpm} BPM)`;
+      document.getElementById('dataDurationLabel').textContent = `${preloaded.buffer.duration.toFixed(1)}s`;
+
+      launchDataBufferAt(scheduledTime, 0);
+      if (audioCtx && dataGainNodeL && dataGainNodeR) {
+        dataGainNodeL.gain.setValueAtTime(state.dataGainL, scheduledTime);
+        dataGainNodeR.gain.setValueAtTime(state.dataGainR, scheduledTime);
+      } else {
+        applyDataGains();
+      }
+      renderSetlistQueueList();
+      transitionStatusEl.textContent = `DJ MIX → ${state.currentSongTitle}`;
+      preloadNextAutoSong();
+    }
+
+    let manualQueueToken = 0;
+    async function queueSongForNextBar(setlistIdx) {
+      const entry = state.setlistItems[setlistIdx];
+      if (!entry) return;
+      if (state.isDataPlaying) {
+        const token = ++manualQueueToken;
+        const preloaded = (state.preloadedNextSong && state.preloadedNextSong.songId === entry.songId && state.preloadedNextSong.setlistIdx === setlistIdx)
+          ? state.preloadedNextSong
+          : await preloadSongForDJDeck(entry.songId, setlistIdx);
+        if (token !== manualQueueToken || !state.isDataPlaying) return;
+        if (!preloaded) return notify(`"${entry.title}" has no local audio file`);
+        preloaded.queueId = entry.queueId;
+        state.queuedManualNextSong = preloaded;
+        state.exitToLiveNextBar = false;
+        transitionStatusEl.textContent = `CUE → ${entry.title} (BEAT 1)`;
+        renderLiveQueuePanel();
+        updateModeBadge();
+      } else {
+        await recallSongById(entry.songId, setlistIdx, state.isRunning);
+      }
+    }
+
+    function handoffDataToMetronomeAt(handoffTime, startBeat = 0) {
+      state.isDataPlaying = false;
+      state.exitToLiveNextBar = false;
+      state.seekOffsetSec = 0;
+      state.dataSourceNode = null;
+      state.dataPitchNodeL = null;
+      state.dataPitchNodeR = null;
+      state.dataDelayR = null;
+      state.dataSplitterNode = null;
+      state.currentBeat = startBeat % state.beatsPerBar;
+      state.currentSubStep = 0;
+      state.seqStepIndex = (state.currentBeat * getActivePercGrid().stepsPerBeat) % Math.max(1, getPercTotalSteps());
+      state.nextNoteTime = handoffTime;
+      state.nextSeqStepTime = handoffTime;
+      applyClickGains(handoffTime);
+      applyPercGains(handoffTime);
+      updateDataProgressMeter();
+      updateModeBadge();
+      transitionStatusEl.textContent = state.detectedClickSync?.found ? 'SYNCED R-CLICK → METRO' : 'DATA → METRO HANDOFF';
+    }
+
+    // ===== PITCH-PRESERVING TIME-STRETCH (WSOLA, runs in a Web Worker) =====
+    // Changing SPEED must not change the pitch. Resampling + granular pitch correction sounds wobbly,
+    // so for any speed != 1x we pre-render a time-stretched copy (music L = WSOLA, click R = resampled)
+    // and play it at playbackRate 1. KEY shifting is then independent of SPEED.
+    const STRETCH_WORKER_CODE = `
+      function wsola(x, s, outLen) {
+        const WIN = 2048, HS = 1024, TOL = 300, STEP = 2, DEC = 4;
+        const w = new Float32Array(WIN);
+        for (let i = 0; i < WIN; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / WIN);
+        const y = new Float32Array(outLen + WIN);
+        const maxPos = x.length - WIN;
+        if (maxPos <= 0) {
+          y.set(x.subarray(0, Math.min(x.length, outLen)));
+          return y.subarray(0, outLen);
+        }
+        let prev = 0;
+        for (let k = 0; ; k++) {
+          const outPos = k * HS;
+          if (outPos >= outLen) break;
+          let pos = 0;
+          if (k > 0) {
+            const ideal = Math.round(k * HS * s);
+            const ref = prev + HS;
+            if (ideal > maxPos) break;
+            if (ref + HS > x.length) {
+              pos = Math.max(0, Math.min(maxPos, ideal));
+            } else {
+              let best = Infinity;
+              pos = Math.max(0, Math.min(maxPos, ideal));
+              for (let off = 0; off <= TOL; off += STEP) {
+                for (let sg = 0; sg < 2; sg++) {
+                  if (off === 0 && sg === 1) continue;
+                  const c = ideal + (sg === 0 ? off : -off);
+                  if (c < 0 || c > maxPos) continue;
+                  let d = 0;
+                  for (let i = 0; i < HS; i += DEC) { const t = x[c + i] - x[ref + i]; d += t * t; if (d >= best) break; }
+                  if (d < best) { best = d; pos = c; }
+                }
+              }
+            }
+          }
+          for (let i = 0; i < WIN; i++) {
+            const wt = (k === 0 && i < HS) ? 1 : w[i];
+            y[outPos + i] += x[pos + i] * wt;
+          }
+          prev = pos;
+        }
+        return y.subarray(0, outLen);
+      }
+      self.onmessage = (e) => {
+        const L = e.data.L, R = e.data.R, s = e.data.s;
+        const outLen = Math.max(1, Math.floor(L.length / s));
+        const yL = wsola(L, s, outLen);
+        let yR = null;
+        if (R) {
+          yR = new Float32Array(outLen);
+          const n = R.length;
+          for (let i = 0; i < outLen; i++) {
+            const p = i * s, i0 = Math.floor(p), f = p - i0;
+            const a = R[i0 < n ? i0 : n - 1], b = R[i0 + 1 < n ? i0 + 1 : n - 1];
+            yR[i] = a + (b - a) * f;
+          }
+        }
+        const tr = [yL.buffer];
+        if (yR) tr.push(yR.buffer);
+        self.postMessage({ L: yL, R: yR }, tr);
+      };
+    `;
+    let stretchWorkerUrl = null;
+    const stretchState = { buf: null, rate: 0, out: null, pending: null, pendingBuf: null, pendingRate: 0 };
+
+    function needsStretch(rate) { return Math.abs(rate - 1) >= 0.0005; }
+
+    function getReadyStretch(buf, rate) {
+      return (stretchState.buf === buf && Math.abs(stretchState.rate - rate) < 1e-6) ? stretchState.out : null;
+    }
+
+    let stretchRequestId = 0;
+    let activeStretchWorker = null;
+
+    function requestStretch(buf, rate) {
+      if (!buf || !audioCtx || !needsStretch(rate)) return Promise.resolve(null);
+      const ready = getReadyStretch(buf, rate);
+      if (ready) return Promise.resolve(ready);
+      if (stretchState.pending && stretchState.pendingBuf === buf && Math.abs(stretchState.pendingRate - rate) < 1e-6) {
+        return stretchState.pending;
+      }
+      if (activeStretchWorker) {
+        try { activeStretchWorker.terminate(); } catch (_) {}
+        activeStretchWorker = null;
+        // Settle any superseded in-flight request so its caller is never left hanging forever
+        if (stretchState.pendingResolve) {
+          const pend = stretchState.pendingResolve;
+          stretchState.pendingResolve = null;
+          stretchState.pending = null;
+          stretchState.pendingBuf = null;
+          stretchState.pendingRate = 0;
+          pend(null);
+        }
+      }
+      const reqId = ++stretchRequestId;
+      stretchState.pendingBuf = buf;
+      stretchState.pendingRate = rate;
+      transitionStatusEl.textContent = 'TIME-STRETCH…';
+      const p = new Promise((resolve) => {
+        stretchState.pendingResolve = resolve;
+        try {
+          if (!stretchWorkerUrl) {
+            stretchWorkerUrl = URL.createObjectURL(new Blob([STRETCH_WORKER_CODE], { type: 'application/javascript' }));
+          }
+          const worker = new Worker(stretchWorkerUrl);
+          activeStretchWorker = worker;
+          const L = buf.getChannelData(0).slice();
+          const R = buf.numberOfChannels > 1 ? buf.getChannelData(1).slice() : null;
+          worker.onmessage = (e) => {
+            if (activeStretchWorker === worker) activeStretchWorker = null;
+            worker.terminate();
+            if (reqId !== stretchRequestId) return resolve(null);
+            try {
+              const oL = e.data.L, oR = e.data.R;
+              const out = audioCtx.createBuffer(oR ? 2 : 1, oL.length, buf.sampleRate);
+              out.copyToChannel(oL, 0);
+              if (oR) out.copyToChannel(oR, 1);
+              resolve(out);
+            } catch (_) { resolve(null); }
+          };
+          worker.onerror = () => {
+            if (activeStretchWorker === worker) activeStretchWorker = null;
+            worker.terminate();
+            resolve(null);
+          };
+          worker.postMessage({ L, R, s: rate }, R ? [L.buffer, R.buffer] : [L.buffer]);
+        } catch (_) { resolve(null); }
+      }).then((out) => {
+        stretchState.pendingResolve = null;
+        if (reqId !== stretchRequestId) return null;
+        stretchState.pending = null;
+        stretchState.pendingBuf = null;
+        if (!out) {
+          notify('TIME-STRETCH ไม่สำเร็จ — ใช้โหมดปรับความเร็วแบบเดิม', 5000);
+          return null;
+        }
+        if (state.dataBuffer !== buf) return null;
+        stretchState.buf = buf; stretchState.rate = rate; stretchState.out = out;
+        transitionStatusEl.textContent = 'TIME-STRETCH READY';
+        // Playing on the fallback path meanwhile? Swap to the clean stretched audio at the same position.
+        if (state.isDataPlaying && state.dataBuffer === buf && !state.dataStretchMode
+            && Math.abs(getEffectiveDataSpeedRate() - rate) < 1e-6) {
+          relaunchDataAfterTrimChange();
+        }
+        return out;
+      });
+      stretchState.pending = p;
+      return p;
+    }
+
+    function launchDataBufferAt(scheduledTime, elapsedOffsetSec = 0) {
+      if (!audioCtx || !state.dataBuffer) return;
+
+      // Retire the old voice at the scheduled time (not instantly) so DJ transitions never cut early
+      const oldSrc = state.dataSourceNode || state.retiringDataSrc;
+      const oldSplitter = state.dataSplitterNode;
+      const oldPitchL = state.dataPitchNodeL;
+      const oldPitchR = state.dataPitchNodeR;
+      const oldDelayR = state.dataDelayR;
+      state.retiringDataSrc = null;
+      state.dataSourceNode = null; state.dataSplitterNode = null; state.dataPitchNodeL = null; state.dataPitchNodeR = null; state.dataDelayR = null;
+      {
+        const nowT = audioCtx.currentTime;
+        const future = scheduledTime > nowT + 0.02;
+        if (oldSrc) {
+          oldSrc.onended = null;
+          try { if (future) oldSrc.stop(scheduledTime); else oldSrc.stop(); } catch (_) {}
+        }
+        if (oldSrc || oldSplitter || oldPitchL || oldPitchR || oldDelayR) {
+          setTimeout(() => {
+            [oldSrc, oldSplitter, oldPitchL, oldPitchR, oldDelayR].forEach((n) => { try { if (n) n.disconnect(); } catch (_) {} });
+          }, Math.max(0, scheduledTime - nowT) * 1000 + 150);
+        }
+      }
+
+      const splitter = audioCtx.createChannelSplitter(2);
+      state.dataSplitterNode = splitter;
+      const src = audioCtx.createBufferSource();
+      if (stretchState.buf && stretchState.buf !== state.dataBuffer) { stretchState.buf = null; stretchState.out = null; }
+      const speedRate = getEffectiveDataSpeedRate();
+      let playBuf = state.dataBuffer;
+      let stretchMode = false;
+      if (!needsStretch(speedRate)) {
+        stretchMode = true; // 1x: original audio, no resampling
+      } else {
+        const ready = getReadyStretch(state.dataBuffer, speedRate);
+        if (ready) { playBuf = ready; stretchMode = true; }
+        else requestStretch(state.dataBuffer, speedRate); // fallback path plays until the clean copy is ready
+      }
+      state.dataStretchMode = stretchMode;
+      src.buffer = playBuf;
+      src.playbackRate.setValueAtTime(stretchMode ? 1 : speedRate, scheduledTime);
+
+      const { startSec, endSec, spanSec } = getEffectiveTrimBounds();
+      const totalPlayableSec = Math.max(0.05, spanSec / speedRate);
+      const clampedElapsed = Math.max(0, Math.min(elapsedOffsetSec || 0, totalPlayableSec - 0.05));
+      const fileStartSec = Math.min(endSec - 0.02, startSec + clampedElapsed * speedRate);
+      const remainingFileSec = Math.max(0.02, endSec - fileStartSec);
+      const remainingPlayableSec = remainingFileSec / speedRate;
+
+      src.connect(splitter);
+      const pitchRatio = getEffectiveWorkletPitchRatio();
+      let pitchL = null;
+      let pitchR = null;
+      let delayR = null;
+
+      if (pitchWorkletReady) {
+        pitchL = new AudioWorkletNode(audioCtx, 'dual-grain-pitch-shifter', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+        pitchL.parameters.get('pitchRatio').setValueAtTime(pitchRatio, scheduledTime);
+        splitter.connect(pitchL, 0);
+        pitchL.connect(dataGainNodeL);
+        if (state.dataBuffer.numberOfChannels === 1) {
+          // Mono track: send same pitch-shifted audio to both L & R
+          pitchL.connect(dataGainNodeR);
+        } else {
+          // Stereo Backing Track (L = Music, R = Click Track): keep R click sharp, but delay-compensate
+          // so it stays phase-aligned with the pitch-shifted music (granular shifter adds ~25ms)
+          delayR = audioCtx.createDelay(0.2);
+          delayR.delayTime.setValueAtTime(getWorkletLatencySec(pitchRatio), scheduledTime);
+          splitter.connect(delayR, 1);
+          delayR.connect(dataGainNodeR);
+        }
+        state.dataPitchNodeL = pitchL; state.dataPitchNodeR = null; state.dataDelayR = delayR;
+      } else {
+        splitter.connect(dataGainNodeL, 0);
+        splitter.connect(dataGainNodeR, state.dataBuffer.numberOfChannels === 1 ? 0 : 1);
+      }
+
+      src.onended = () => {
+        try { src.disconnect(); } catch (_) {}
+        try { splitter.disconnect(); } catch (_) {}
+        if (pitchL) { try { pitchL.disconnect(); } catch (_) {} }
+        if (pitchR) { try { pitchR.disconnect(); } catch (_) {} }
+        if (delayR) { try { delayR.disconnect(); } catch (_) {} }
+        if (state.dataSourceNode === src) {
+          if (state.isRunning && audioCtx && state.autoHandoff) {
+            const eof = computeEndOfFileHandoff();
+            handoffDataToMetronomeAt(Math.max(audioCtx.currentTime + 0.005, eof.handoffTime), eof.startBeat);
+          } else {
+            stopMasterClock();
+          }
+        }
+      };
+
+      if (stretchMode && needsStretch(speedRate)) {
+        // Stretched buffer lives on the real-time axis: file seconds / speed
+        src.start(scheduledTime, fileStartSec / speedRate, remainingFileSec / speedRate);
+      } else {
+        src.start(scheduledTime, fileStartSec, remainingFileSec);
+      }
+      state.dataSourceNode = src;
+      state.seekOffsetSec = clampedElapsed;
+      state.dataFileStartSec = fileStartSec;
+      state.dataSpeedRate = speedRate;
+      state.dataSourceStartTime = scheduledTime;
+      state.dataPlayableDurationSec = remainingPlayableSec;
+      state.dataSourceEndTime = scheduledTime + remainingPlayableSec;
+      state.isDataPlaying = true;
+      if (state.deferredSongBpm) { state.deferredSongBpm = false; if (state.expressionMode === 'none') setBpm(Math.max(30, Math.min(280, (state.songBpm || 120) + (state.dataSpeedBpmDelta || 0))), false); }
+      setPercPlaying(false); // data never hands back to a self-starting percussion
+      state.armDataNextBar = false;
+      state.exitToLiveNextBar = false;
+      uiQueue.length = 0;
+      seqUiQueue.length = 0;
+      clearBeatLights();
+      highlightSequencerStep(-1);
+      applyClickGains(scheduledTime);
+      applyPercGains(scheduledTime);
+      updateModeBadge();
+    }
+
+    function startDataTrackAtDownbeat(scheduledTime) {
+      if (!audioCtx || !state.dataBuffer) { state.armDataNextBar = false; updateModeBadge(); return; }
+      launchDataBufferAt(scheduledTime, state.seekOffsetSec || 0);
+    }
+
+    let activeWaveformDrag = null;
+
+    function getPointerFileSec(e) {
+      const rect = document.getElementById('dataProgressTrack').getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      return { ratio, fileSec: ratio * (state.dataBuffer?.duration || 0), pxX: clientX - rect.left, width: rect.width };
+    }
+
+    const dataProgressTrackEl = document.getElementById('dataProgressTrack');
+    let lastWaveformTapTs = 0;
+    let lastWaveformTapX = 0;
+    let lastTrimOpenTs = 0;
+
+    dataProgressTrackEl.addEventListener('pointerdown', async (e) => {
+      if (!state.dataBuffer) return;
+      const nowTs = performance.now();
+      const { fileSec, pxX, width } = getPointerFileSec(e);
+      const dur = state.dataBuffer.duration;
+      const { startSec, endSec } = getEffectiveTrimBounds();
+      const inPx = (startSec / dur) * width;
+      const outPx = (endSec / dur) * width;
+      const nearHandle = Math.abs(pxX - inPx) <= 18 || Math.abs(pxX - outPx) <= 18;
+
+      if (!nearHandle && (nowTs - lastWaveformTapTs) < 340 && Math.abs(pxX - lastWaveformTapX) < 36) {
+        lastWaveformTapTs = 0;
+        activeWaveformDrag = null;
+        if (nowTs - lastTrimOpenTs > 400) {
+          lastTrimOpenTs = nowTs;
+          openTrimEditor();
+        }
+        return;
+      }
+      lastWaveformTapTs = nowTs;
+      lastWaveformTapX = pxX;
+
+      dataProgressTrackEl.setPointerCapture(e.pointerId);
+
+      if (Math.abs(pxX - inPx) <= 18) {
+        activeWaveformDrag = 'in';
+        return;
+      }
+      if (Math.abs(pxX - outPx) <= 18) {
+        activeWaveformDrag = 'out';
+        return;
+      }
+
+      activeWaveformDrag = 'seek';
+      const clampedFileSec = Math.max(startSec, Math.min(endSec - 0.05, fileSec));
+      const speedRate = getEffectiveDataSpeedRate();
+      const targetElapsedSec = Math.max(0, (clampedFileSec - startSec) / speedRate);
+
+      if (state.isDataPlaying && audioCtx) {
+        await initAudioGraph();
+        await ensureAudioRunning();
+        if (state.isDataPlaying && state.dataBuffer) {
+          launchDataBufferAt(audioCtx.currentTime, targetElapsedSec);
+        }
+      } else {
+        state.seekOffsetSec = targetElapsedSec;
+      }
+      updateDataProgressMeter();
+    });
+
+    dataProgressTrackEl.addEventListener('pointermove', (e) => {
+      if (!state.dataBuffer || !activeWaveformDrag || activeWaveformDrag === 'seek') return;
+      const dur = state.dataBuffer.duration;
+      const { startSec, endSec } = getEffectiveTrimBounds();
+      const { fileSec } = getPointerFileSec(e);
+      if (activeWaveformDrag === 'in') {
+        const nextIn = Math.max(0, Math.min(fileSec, endSec - 0.2));
+        state.trimStartSec = Number(nextIn.toFixed(2));
+        state.downbeatOffsetSec = state.trimStartSec;
+        document.getElementById('offsetSecInput').value = state.trimStartSec.toFixed(3);
+      } else if (activeWaveformDrag === 'out') {
+        const nextOut = Math.max(startSec + 0.2, Math.min(fileSec, dur));
+        state.trimEndSec = Number(nextOut.toFixed(2));
+      }
+      updateDataProgressMeter();
+    });
+
+    dataProgressTrackEl.addEventListener('pointerup', () => {
+      if ((activeWaveformDrag === 'in' || activeWaveformDrag === 'out') && state.isDataPlaying && audioCtx) {
+        const { startSec, endSec } = getEffectiveTrimBounds();
+        const curFileSec = Math.max(startSec, Math.min(endSec - 0.05, getCurrentDataFileSec()));
+        const speedRate = getEffectiveDataSpeedRate();
+        launchDataBufferAt(audioCtx.currentTime, Math.max(0, (curFileSec - startSec) / speedRate));
+      }
+      activeWaveformDrag = null;
+    });
+
+    dataProgressTrackEl.addEventListener('pointercancel', () => { activeWaveformDrag = null; });
+
+    window.addEventListener('resize', drawWaveformCanvas);
+
+    document.getElementById('setTrimInBtn').addEventListener('click', () => {
+      if (!state.dataBuffer) return;
+      const { endSec } = getEffectiveTrimBounds();
+      const cur = Math.max(0, Math.min(getCurrentDataFileSec(), endSec - 0.2));
+      state.trimStartSec = Number(cur.toFixed(3));
+      state.downbeatOffsetSec = state.trimStartSec;
+      state.seekOffsetSec = 0;
+      document.getElementById('offsetSecInput').value = state.trimStartSec.toFixed(3);
+      relaunchDataAfterTrimChange();
+      updateDataProgressMeter();
+      autoSaveLoadedSongMeta();
+    });
+
+    document.getElementById('setTrimOutBtn').addEventListener('click', () => {
+      if (!state.dataBuffer) return;
+      const { startSec } = getEffectiveTrimBounds();
+      const cur = Math.max(startSec + 0.2, Math.min(getCurrentDataFileSec(), state.dataBuffer.duration));
+      state.trimEndSec = Number(cur.toFixed(3));
+      relaunchDataAfterTrimChange();
+      updateDataProgressMeter();
+      autoSaveLoadedSongMeta();
+    });
+
+    // After the trim window changes while data is playing, restart from the same position inside the new window
+    function relaunchDataAfterTrimChange() {
+      if (!state.isDataPlaying || !audioCtx) return;
+      const { startSec, endSec } = getEffectiveTrimBounds();
+      const cur = Math.max(startSec, Math.min(endSec - 0.05, getCurrentDataFileSec()));
+      launchDataBufferAt(audioCtx.currentTime, Math.max(0, (cur - startSec) / getEffectiveDataSpeedRate()));
+    }
+
+    function applyAutoTrimToCurrentTrack(reRenderModal = false) {
+      if (!state.dataBuffer) return;
+      const autoTrim = detectTightWaveformTrim(state.dataBuffer);
+      state.trimStartSec = autoTrim.startSec;
+      state.trimEndSec = autoTrim.endSec;
+      state.downbeatOffsetSec = state.trimStartSec;
+      if (state.isDataPlaying) {
+        relaunchDataAfterTrimChange();
+      } else {
+        state.seekOffsetSec = 0;
+      }
+      document.getElementById('offsetSecInput').value = state.trimStartSec.toFixed(3);
+      updateDataProgressMeter();
+      if (reRenderModal) renderTrimEditorCanvases();
+      autoSaveLoadedSongMeta();
+      transitionStatusEl.textContent = `AUTO-TRIMMED (${formatClockTime(state.trimStartSec)}–${formatClockTime(state.trimEndSec)})`;
+    }
+
+    document.getElementById('autoTrimBtn').addEventListener('click', async () => {
+      if (!state.dataBuffer) return notify('กรุณาโหลดเพลงก่อนครับ');
+      applyAutoTrimToCurrentTrack(true);
+      await persistCurrentTrim();
+    });
+
+    const quickAutoTrimSaveBtnEl = document.getElementById('quickAutoTrimSaveBtn');
+    if (quickAutoTrimSaveBtnEl) {
+      quickAutoTrimSaveBtnEl.addEventListener('click', async () => {
+        if (!state.dataBuffer) return notify('กรุณาโหลดเพลงก่อนครับ');
+        applyAutoTrimToCurrentTrack(true);
+        await persistCurrentTrim();
+      });
+    }
+
+    document.getElementById('resetTrimBtn').addEventListener('click', () => {
+      if (!state.dataBuffer) return;
+      state.trimStartSec = 0;
+      state.trimEndSec = Number(state.dataBuffer.duration.toFixed(3));
+      state.downbeatOffsetSec = 0;
+      if (state.isDataPlaying) {
+        relaunchDataAfterTrimChange();
+      } else {
+        state.seekOffsetSec = 0;
+      }
+      document.getElementById('offsetSecInput').value = '0.000';
+      updateDataProgressMeter();
+      autoSaveLoadedSongMeta();
+    });
+
+    async function persistCurrentTrim() {
+      if (!state.dataBuffer) return notify('Please load a track first.');
+      const { startSec, endSec } = getEffectiveTrimBounds();
+      state.trimStartSec = Number(startSec.toFixed(3));
+      state.trimEndSec = Number(endSec.toFixed(3));
+      state.downbeatOffsetSec = state.trimStartSec;
+
+      if (state.currentFileName) {
+        await saveSettingToDB(`trim_by_file::${state.currentFileName}`, {
+          trimStartSec: state.trimStartSec,
+          trimEndSec: state.trimEndSec,
+          songBpm: state.songBpm
+        });
+      }
+
+      if (state.currentSongId) {
+        const existing = await getSongByIdFromDB(state.currentSongId);
+        if (existing) {
+          existing.trimStartSec = state.trimStartSec;
+          existing.trimEndSec = state.trimEndSec;
+          existing.downbeatOffsetSec = state.trimStartSec;
+          await saveSongRecordToDB(existing);
+        }
+      }
+      transitionStatusEl.textContent = `TRIM SAVED (${formatClockTime(state.trimStartSec)}–${formatClockTime(state.trimEndSec)})`;
+    }
+
+    document.getElementById('saveTrimBtn').addEventListener('click', persistCurrentTrim);
+
+    // ===== FULL-SCREEN PRECISION STEREO TRIM EDITOR =====
+    const trimModalBackdrop = document.getElementById('trimModalBackdrop');
+    const trimOverviewWrap = document.getElementById('trimOverviewWrap');
+    const trimOverviewCanvas = document.getElementById('trimOverviewCanvas');
+    const trimZoomWrap = document.getElementById('trimZoomWrap');
+    const trimZoomCanvas = document.getElementById('trimZoomCanvas');
+
+    const trimView = {
+      isOpen: false,
+      viewStartSec: 0,
+      viewEndSec: 10,
+      dragMode: null,
+      panAnchorX: 0,
+      panAnchorStart: 0,
+      panAnchorEnd: 0,
+      auditionSrc: null
+    };
+
+    function formatMillisTime(sec) {
+      const clamped = Math.max(0, Number.isFinite(sec) ? sec : 0);
+      const mins = Math.floor(clamped / 60);
+      const rem = clamped - mins * 60;
+      const wholeSec = Math.floor(rem);
+      const ms = Math.floor((rem - wholeSec) * 1000);
+      return `${String(mins).padStart(2, '0')}:${String(wholeSec).padStart(2, '0')}.${String(ms).padStart(3, '0')}`;
+    }
+
+    let trimAuditionToken = 0;
+    function stopTrimAudition() {
+      trimAuditionToken += 1;
+      if (trimView.auditionSrc) {
+        try { trimView.auditionSrc.stop(); } catch (_) {}
+        try { trimView.auditionSrc.disconnect(); } catch (_) {}
+        trimView.auditionSrc = null;
+      }
+      if (trimView.auditionSplitter) {
+        try { trimView.auditionSplitter.disconnect(); } catch (_) {}
+        trimView.auditionSplitter = null;
+      }
+    }
+
+    async function auditionTrimRange(startFileSec, durationSec) {
+      if (!state.dataBuffer) return;
+      if (state.isDataPlaying) { notify('กด STOP DATA ก่อนทดสอบ TRIM'); return; }
+      stopTrimAudition();
+      const myToken = trimAuditionToken;
+      await initAudioGraph();
+      await ensureAudioRunning();
+      if (myToken !== trimAuditionToken || state.isDataPlaying || !state.dataBuffer) return;
+      const src = audioCtx.createBufferSource();
+      src.buffer = state.dataBuffer;
+      const splitter = audioCtx.createChannelSplitter(2);
+      src.connect(splitter);
+      splitter.connect(dataGainNodeL, 0);
+      splitter.connect(dataGainNodeR, state.dataBuffer.numberOfChannels > 1 ? 1 : 0);
+      const safeStart = Math.max(0, Math.min(startFileSec, state.dataBuffer.duration - 0.05));
+      const safeDur = Math.max(0.05, Math.min(durationSec, state.dataBuffer.duration - safeStart));
+      src.onended = () => {
+        if (trimView.auditionSrc === src) trimView.auditionSrc = null;
+        if (trimView.auditionSplitter === splitter) trimView.auditionSplitter = null;
+        try { src.disconnect(); } catch (_) {}
+        try { splitter.disconnect(); } catch (_) {}
+      };
+      trimView.auditionSrc = src;
+      trimView.auditionSplitter = splitter;
+      src.start(audioCtx.currentTime, safeStart, safeDur);
+    }
+
+    function clampTrimViewport() {
+      if (!state.dataBuffer) return;
+      const dur = state.dataBuffer.duration;
+      let span = Math.max(0.35, Math.min(dur, trimView.viewEndSec - trimView.viewStartSec));
+      let s = Math.max(0, Math.min(trimView.viewStartSec, dur - span));
+      trimView.viewStartSec = s;
+      trimView.viewEndSec = s + span;
+    }
+
+    function focusTrimAround(centerSec, windowSpanSec = 4.0) {
+      if (!state.dataBuffer) return;
+      const dur = state.dataBuffer.duration;
+      const span = Math.min(dur, Math.max(0.5, windowSpanSec));
+      trimView.viewStartSec = Math.max(0, Math.min(centerSec - span / 2, dur - span));
+      trimView.viewEndSec = trimView.viewStartSec + span;
+      renderTrimEditorCanvases();
+    }
+
+    function zoomTrimByFactor(factor, anchorRatio = 0.5) {
+      if (!state.dataBuffer) return;
+      const dur = state.dataBuffer.duration;
+      const oldSpan = trimView.viewEndSec - trimView.viewStartSec;
+      const anchorSec = trimView.viewStartSec + oldSpan * anchorRatio;
+      const newSpan = Math.max(0.35, Math.min(dur, oldSpan * factor));
+      trimView.viewStartSec = anchorSec - newSpan * anchorRatio;
+      trimView.viewEndSec = trimView.viewStartSec + newSpan;
+      clampTrimViewport();
+      renderTrimEditorCanvases();
+    }
+
+    function renderTrimOverviewCanvas() {
+      if (!state.dataBuffer || !state.waveformPeaks) return;
+      const rect = trimOverviewCanvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.floor(rect.width * dpr);
+      const h = Math.floor(rect.height * dpr);
+      if (trimOverviewCanvas.width !== w || trimOverviewCanvas.height !== h) {
+        trimOverviewCanvas.width = w;
+        trimOverviewCanvas.height = h;
+      }
+      const ctx = trimOverviewCanvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+
+      const dur = state.dataBuffer.duration;
+      const { startSec, endSec } = getEffectiveTrimBounds();
+      const leftPeaks = state.waveformPeaks.left;
+      const rightPeaks = state.waveformPeaks.right;
+      const barW = w / leftPeaks.length;
+      const midY = h / 2;
+
+      for (let i = 0; i < leftPeaks.length; i++) {
+        const x = i * barW;
+        const ampL = Math.max(0.04, leftPeaks[i]) * (h * 0.22);
+        const ampR = Math.max(0.04, rightPeaks[i]) * (h * 0.22);
+        ctx.fillStyle = 'rgba(96, 165, 250, 0.6)';
+        ctx.fillRect(x, h * 0.25 - ampL, Math.max(1, barW), ampL * 2);
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.65)';
+        ctx.fillRect(x, h * 0.75 - ampR, Math.max(1, barW), ampR * 2);
+      }
+
+      // Shaded trimmed regions
+      const inX = (startSec / dur) * w;
+      const outX = (endSec / dur) * w;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      if (inX > 0) ctx.fillRect(0, 0, inX, h);
+      if (outX < w) ctx.fillRect(outX, 0, w - outX, h);
+
+      ctx.fillStyle = '#22c55e'; ctx.fillRect(inX, 0, 2 * dpr, h);
+      ctx.fillStyle = '#ef4444'; ctx.fillRect(outX - 2 * dpr, 0, 2 * dpr, h);
+
+      // Current zoomed viewport box
+      const vx1 = (trimView.viewStartSec / dur) * w;
+      const vx2 = (trimView.viewEndSec / dur) * w;
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+      ctx.fillRect(vx1, 0, Math.max(6 * dpr, vx2 - vx1), h);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2 * dpr;
+      ctx.strokeRect(vx1 + dpr, dpr, Math.max(6 * dpr, vx2 - vx1) - 2 * dpr, h - 2 * dpr);
+    }
+
+    function renderTrimZoomCanvas() {
+      if (!state.dataBuffer) return;
+      const rect = trimZoomCanvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.floor(rect.width * dpr);
+      const h = Math.floor(rect.height * dpr);
+      if (trimZoomCanvas.width !== w || trimZoomCanvas.height !== h) {
+        trimZoomCanvas.width = w;
+        trimZoomCanvas.height = h;
+      }
+      const ctx = trimZoomCanvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+
+      const rulerH = Math.floor(22 * dpr);
+      const waveH = h - rulerH;
+      const midY = rulerH + waveH / 2;
+      const leftCenterY = rulerH + waveH * 0.25;
+      const rightCenterY = rulerH + waveH * 0.75;
+      const laneAmpMax = waveH * 0.22;
+
+      const dur = state.dataBuffer.duration;
+      const sr = state.dataBuffer.sampleRate;
+      const chL = state.dataBuffer.getChannelData(0);
+      const chR = state.dataBuffer.numberOfChannels > 1 ? state.dataBuffer.getChannelData(1) : chL;
+      const vStart = trimView.viewStartSec;
+      const vEnd = trimView.viewEndSec;
+      const vSpan = Math.max(0.05, vEnd - vStart);
+      const { startSec, endSec } = getEffectiveTrimBounds();
+
+      // Ruler background
+      ctx.fillStyle = '#11161f';
+      ctx.fillRect(0, 0, w, rulerH);
+      ctx.strokeStyle = 'rgba(152, 164, 183, 0.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, rulerH); ctx.lineTo(w, rulerH);
+      ctx.moveTo(0, midY); ctx.lineTo(w, midY);
+      ctx.stroke();
+
+      // Adaptive ruler ticks
+      const rawStep = vSpan / 8;
+      const niceSteps = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60];
+      const tickStep = niceSteps.find((s) => s >= rawStep) || 60;
+      const firstTick = Math.ceil(vStart / tickStep) * tickStep;
+      ctx.font = `${9.5 * dpr}px system-ui, sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      for (let t = firstTick; t <= vEnd; t += tickStep) {
+        const tx = ((t - vStart) / vSpan) * w;
+        ctx.strokeStyle = 'rgba(152, 164, 183, 0.15)';
+        ctx.beginPath(); ctx.moveTo(tx, rulerH); ctx.lineTo(tx, h); ctx.stroke();
+        ctx.fillStyle = '#98a4b7';
+        ctx.fillText(formatClockTime(t), tx + 3 * dpr, rulerH / 2);
+      }
+
+      // Subtle R-Click grid markers
+      if (state.detectedClickSync?.found && state.detectedClickSync.clicks.length) {
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.28)';
+        ctx.lineWidth = 1;
+        for (const ct of state.detectedClickSync.clicks) {
+          if (ct < vStart) continue;
+          if (ct > vEnd) break;
+          const cx = ((ct - vStart) / vSpan) * w;
+          ctx.beginPath(); ctx.moveTo(cx, midY); ctx.lineTo(cx, h); ctx.stroke();
+        }
+      }
+
+      // Raw PCM high-res stereo drawing per pixel column
+      const cols = Math.min(w, 1400);
+      const colW = w / cols;
+      for (let c = 0; c < cols; c++) {
+        const t0 = vStart + (c / cols) * vSpan;
+        const t1 = vStart + ((c + 1) / cols) * vSpan;
+        const s0 = Math.max(0, Math.floor(t0 * sr));
+        const s1 = Math.min(chL.length, Math.max(s0 + 1, Math.floor(t1 * sr)));
+        const stride = Math.max(1, Math.floor((s1 - s0) / 48));
+        let maxL = 0, maxR = 0;
+        for (let i = s0; i < s1; i += stride) {
+          const vl = Math.abs(chL[i]); if (vl > maxL) maxL = vl;
+          const vr = Math.abs(chR[i]); if (vr > maxR) maxR = vr;
+        }
+        const x = c * colW;
+        const isTrimmed = t0 < startSec || t0 > endSec;
+
+        const ampL = Math.max(0.015, maxL) * laneAmpMax;
+        ctx.fillStyle = isTrimmed ? 'rgba(100, 116, 139, 0.25)' : 'rgba(96, 165, 250, 0.85)';
+        ctx.fillRect(x, leftCenterY - ampL, Math.max(1, colW), ampL * 2);
+
+        const ampR = Math.max(0.015, maxR) * laneAmpMax;
+        ctx.fillStyle = isTrimmed ? 'rgba(100, 116, 139, 0.25)' : 'rgba(251, 146, 60, 0.9)';
+        ctx.fillRect(x, rightCenterY - ampR, Math.max(1, colW), ampR * 2);
+      }
+
+      // Shaded cut regions
+      const inX = ((startSec - vStart) / vSpan) * w;
+      const outX = ((endSec - vStart) / vSpan) * w;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      if (inX > 0) ctx.fillRect(0, rulerH, Math.min(w, inX), waveH);
+      if (outX < w) ctx.fillRect(Math.max(0, outX), rulerH, w - Math.max(0, outX), waveH);
+
+      // L / R labels
+      ctx.font = `bold ${10 * dpr}px system-ui, sans-serif`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillStyle = '#60a5fa'; ctx.fillText('L (MUSIC)', 6 * dpr, rulerH + 4 * dpr);
+      ctx.fillStyle = '#fb923c'; ctx.fillText('R (CLICK)', 6 * dpr, midY + 4 * dpr);
+
+      // IN handle
+      if (inX >= -10 && inX <= w + 10) {
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(inX - 1.5 * dpr, rulerH, 3 * dpr, waveH);
+        ctx.fillRect(inX, rulerH, 24 * dpr, 16 * dpr);
+        ctx.fillStyle = '#052e16';
+        ctx.fillText('IN', inX + 5 * dpr, rulerH + 3 * dpr);
+      }
+
+      // OUT handle
+      if (outX >= -10 && outX <= w + 10) {
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(outX - 1.5 * dpr, rulerH, 3 * dpr, waveH);
+        const tagX = outX - 30 * dpr;
+        ctx.fillRect(tagX, rulerH, 30 * dpr, 16 * dpr);
+        ctx.fillStyle = '#fff';
+        ctx.fillText('OUT', tagX + 4 * dpr, rulerH + 3 * dpr);
+      }
+    }
+
+    function renderTrimEditorCanvases() {
+      if (!trimView.isOpen || !state.dataBuffer) return;
+      clampTrimViewport();
+      const { startSec, endSec } = getEffectiveTrimBounds();
+      const zoomX = state.dataBuffer.duration / Math.max(0.1, trimView.viewEndSec - trimView.viewStartSec);
+      document.getElementById('trimZoomInfo').textContent = `ZOOM ${zoomX.toFixed(1)}x · WINDOW ${formatClockTime(trimView.viewStartSec)}–${formatClockTime(trimView.viewEndSec)}`;
+      document.getElementById('trimModalInReadout').textContent = formatMillisTime(startSec);
+      document.getElementById('trimModalOutReadout').textContent = formatMillisTime(endSec);
+      renderTrimOverviewCanvas();
+      renderTrimZoomCanvas();
+      updateDataProgressMeter();
+    }
+
+    function openTrimEditor() {
+      if (!state.dataBuffer) return notify('Please load a track first.');
+      trimView.snapshot = { s: state.trimStartSec, e: state.trimEndSec, d: state.downbeatOffsetSec };
+      trimView.isOpen = true;
+      trimView.viewStartSec = 0;
+      trimView.viewEndSec = state.dataBuffer.duration;
+      document.getElementById('trimModalSongTitle').textContent = `${state.currentSongTitle || state.currentFileName} (${formatClockTime(state.dataBuffer.duration)})`;
+      trimModalBackdrop.classList.add('open');
+      requestAnimationFrame(renderTrimEditorCanvases);
+    }
+
+    function closeTrimEditor(revert = false) {
+      stopTrimAudition();
+      if (revert === true && trimView.isOpen && trimView.snapshot) {
+        state.trimStartSec = trimView.snapshot.s;
+        state.trimEndSec = trimView.snapshot.e;
+        state.downbeatOffsetSec = trimView.snapshot.d;
+        document.getElementById('offsetSecInput').value = Number(state.trimStartSec || 0).toFixed(3);
+        relaunchDataAfterTrimChange();
+        updateDataProgressMeter();
+      }
+      trimView.isOpen = false;
+      trimModalBackdrop.classList.remove('open');
+    }
+
+    document.getElementById('openTrimEditorBtn').addEventListener('click', openTrimEditor);
+    document.getElementById('trimModalCloseBtn').addEventListener('click', () => closeTrimEditor(true));
+    document.getElementById('trimModalSaveCloseBtn').addEventListener('click', async () => {
+      await persistCurrentTrim();
+      closeTrimEditor(false);
+    });
+
+    document.getElementById('trimZoomInBtn').addEventListener('click', () => zoomTrimByFactor(0.5, 0.5));
+    document.getElementById('trimZoomOutBtn').addEventListener('click', () => zoomTrimByFactor(2.0, 0.5));
+    document.getElementById('trimFitAllBtn').addEventListener('click', () => {
+      if (!state.dataBuffer) return;
+      trimView.viewStartSec = 0;
+      trimView.viewEndSec = state.dataBuffer.duration;
+      renderTrimEditorCanvases();
+    });
+    document.getElementById('trimFocusInBtn').addEventListener('click', () => {
+      const { startSec } = getEffectiveTrimBounds();
+      focusTrimAround(startSec, 4.0);
+    });
+    document.getElementById('trimFocusOutBtn').addEventListener('click', () => {
+      const { endSec } = getEffectiveTrimBounds();
+      focusTrimAround(endSec, 4.0);
+    });
+    document.getElementById('trimModalAutoBtn').addEventListener('click', () => {
+      applyAutoTrimToCurrentTrack(true);
+    });
+    document.getElementById('trimSnapClickBtn').addEventListener('click', () => {
+      if (!state.detectedClickSync?.found || !state.detectedClickSync.clicks.length) {
+        return notify('No Right-Channel click track detected in this file.');
+      }
+      const clicks = state.detectedClickSync.clicks;
+      const { startSec, endSec } = getEffectiveTrimBounds();
+      let nearIn = clicks[0], bestInDist = Infinity;
+      let nearOut = clicks[clicks.length - 1], bestOutDist = Infinity;
+      for (const c of clicks) {
+        if (Math.abs(c - startSec) < bestInDist) { bestInDist = Math.abs(c - startSec); nearIn = c; }
+        if (Math.abs(c - endSec) < bestOutDist) { bestOutDist = Math.abs(c - endSec); nearOut = c; }
+      }
+      if (nearOut > nearIn + 0.2) {
+        state.trimStartSec = Number(nearIn.toFixed(3));
+        state.trimEndSec = Number(nearOut.toFixed(3));
+        state.downbeatOffsetSec = state.trimStartSec;
+        document.getElementById('offsetSecInput').value = state.trimStartSec.toFixed(3);
+        renderTrimEditorCanvases();
+      }
+    });
+
+    document.querySelectorAll('[data-nudge-in]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!state.dataBuffer) return;
+        const { startSec, endSec } = getEffectiveTrimBounds();
+        const next = Math.max(0, Math.min(endSec - 0.1, startSec + Number(btn.dataset.nudgeIn)));
+        state.trimStartSec = Number(next.toFixed(3));
+        state.downbeatOffsetSec = state.trimStartSec;
+        document.getElementById('offsetSecInput').value = state.trimStartSec.toFixed(3);
+        renderTrimEditorCanvases();
+        relaunchDataAfterTrimChange();
+      });
+    });
+
+    document.querySelectorAll('[data-nudge-out]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!state.dataBuffer) return;
+        const { startSec, endSec } = getEffectiveTrimBounds();
+        const next = Math.max(startSec + 0.1, Math.min(state.dataBuffer.duration, endSec + Number(btn.dataset.nudgeOut)));
+        state.trimEndSec = Number(next.toFixed(3));
+        renderTrimEditorCanvases();
+        relaunchDataAfterTrimChange();
+      });
+    });
+
+    document.getElementById('testTrimInBtn').addEventListener('click', () => {
+      const { startSec, endSec } = getEffectiveTrimBounds();
+      auditionTrimRange(startSec, Math.min(2.5, endSec - startSec));
+    });
+
+    document.getElementById('testTrimOutBtn').addEventListener('click', () => {
+      const { startSec, endSec } = getEffectiveTrimBounds();
+      const previewStart = Math.max(startSec, endSec - 2.5);
+      auditionTrimRange(previewStart, endSec - previewStart);
+    });
+
+    // Overview Minimap pan
+    let overviewDragging = false;
+    function panFromOverviewEvent(e) {
+      if (!state.dataBuffer) return;
+      const rect = trimOverviewWrap.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      const centerSec = ratio * state.dataBuffer.duration;
+      const span = trimView.viewEndSec - trimView.viewStartSec;
+      trimView.viewStartSec = centerSec - span / 2;
+      trimView.viewEndSec = centerSec + span / 2;
+      renderTrimEditorCanvases();
+    }
+    trimOverviewWrap.addEventListener('pointerdown', (e) => {
+      overviewDragging = true;
+      trimOverviewWrap.setPointerCapture(e.pointerId);
+      panFromOverviewEvent(e);
+    });
+    trimOverviewWrap.addEventListener('pointermove', (e) => { if (overviewDragging) panFromOverviewEvent(e); });
+    trimOverviewWrap.addEventListener('pointerup', () => { overviewDragging = false; });
+    trimOverviewWrap.addEventListener('pointercancel', () => { overviewDragging = false; });
+
+    // Zoomed Canvas drag IN / OUT handles or Pan
+    trimZoomWrap.addEventListener('pointerdown', (e) => {
+      if (!state.dataBuffer) return;
+      trimZoomWrap.setPointerCapture(e.pointerId);
+      const rect = trimZoomWrap.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const vSpan = trimView.viewEndSec - trimView.viewStartSec;
+      const { startSec, endSec } = getEffectiveTrimBounds();
+      const inPx = ((startSec - trimView.viewStartSec) / vSpan) * rect.width;
+      const outPx = ((endSec - trimView.viewStartSec) / vSpan) * rect.width;
+
+      if (Math.abs(px - inPx) <= 22) {
+        trimView.dragMode = 'in';
+      } else if (Math.abs(px - outPx) <= 22) {
+        trimView.dragMode = 'out';
+      } else {
+        trimView.dragMode = 'pan';
+        trimView.panAnchorX = e.clientX;
+        trimView.panAnchorStart = trimView.viewStartSec;
+        trimView.panAnchorEnd = trimView.viewEndSec;
+      }
+    });
+
+    trimZoomWrap.addEventListener('pointermove', (e) => {
+      if (!state.dataBuffer || !trimView.dragMode) return;
+      const rect = trimZoomWrap.getBoundingClientRect();
+      const vSpan = trimView.viewEndSec - trimView.viewStartSec;
+      const { startSec, endSec } = getEffectiveTrimBounds();
+
+      if (trimView.dragMode === 'in') {
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        const sec = trimView.viewStartSec + ratio * vSpan;
+        state.trimStartSec = Number(Math.max(0, Math.min(sec, endSec - 0.1)).toFixed(3));
+        state.downbeatOffsetSec = state.trimStartSec;
+        document.getElementById('offsetSecInput').value = state.trimStartSec.toFixed(3);
+        renderTrimEditorCanvases();
+      } else if (trimView.dragMode === 'out') {
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        const sec = trimView.viewStartSec + ratio * vSpan;
+        state.trimEndSec = Number(Math.max(startSec + 0.1, Math.min(sec, state.dataBuffer.duration)).toFixed(3));
+        renderTrimEditorCanvases();
+      } else if (trimView.dragMode === 'pan') {
+        const dxRatio = (e.clientX - trimView.panAnchorX) / Math.max(1, rect.width);
+        const shiftSec = -dxRatio * (trimView.panAnchorEnd - trimView.panAnchorStart);
+        trimView.viewStartSec = trimView.panAnchorStart + shiftSec;
+        trimView.viewEndSec = trimView.panAnchorEnd + shiftSec;
+        renderTrimEditorCanvases();
+      }
+    });
+
+    trimZoomWrap.addEventListener('pointerup', () => {
+      const mode = trimView.dragMode;
+      trimView.dragMode = null;
+      if (mode === 'in' || mode === 'out') relaunchDataAfterTrimChange();
+    });
+    trimZoomWrap.addEventListener('pointercancel', () => { trimView.dragMode = null; });
+
+    trimZoomWrap.addEventListener('wheel', (e) => {
+      if (!state.dataBuffer) return;
+      e.preventDefault();
+      const rect = trimZoomWrap.getBoundingClientRect();
+      const anchorRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      zoomTrimByFactor(e.deltaY > 0 ? 1.35 : 0.72, anchorRatio);
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (trimView.isOpen) { closeTrimEditor(true); return; }
+        const offlineBd = document.getElementById('offlinePickerBackdrop');
+        if (offlineBd?.classList.contains('open')) { offlineBd.classList.remove('open'); return; }
+        const iosBd = document.getElementById('iosInstallBackdrop');
+        if (iosBd?.classList.contains('open')) { iosBd.classList.remove('open'); return; }
+        const kpBox = document.getElementById('bpmKeypadBox');
+        if (kpBox?.classList.contains('open')) { toggleBpmKeypad(false); return; }
+        return;
+      }
+
+      // Skip global stage shortcuts while typing or inside any open modal
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (trimView.isOpen) return;
+      if (document.querySelector('.trim-modal-backdrop.open')) return;
+
+      const k = e.key.toLowerCase();
+      if (k === 'm') {
+        e.preventDefault();
+        panicMuteBtn?.click();
+        return;
+      }
+      if (state.stageLocked) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        toggleBtn?.click();
+      } else if (k === 't') {
+        e.preventDefault();
+        tapBtn?.click();
+      } else if (k === 'b') {
+        e.preventDefault();
+        resyncBeat1Btn?.click();
+      } else if (k === '1' || k === '2' || k === '3') {
+        const tabs = ['metronome', 'percussion', 'setup'];
+        const targetTab = tabs[Number(k) - 1];
+        document.querySelector(`[data-right-tab="${targetTab}"]`)?.click();
+      }
+    });
+    window.addEventListener('resize', () => { if (trimView.isOpen) renderTrimEditorCanvases(); });
+
+    function exitDataToLiveAtDownbeat(scheduledTime, startBeat = 0) {
+      if (state.dataSourceNode) {
+        try { state.dataSourceNode.stop(scheduledTime); } catch (_) {}
+      }
+      handoffDataToMetronomeAt(scheduledTime, startBeat);
+    }
+
+    let scheduledClickNodes = [];
+    function cancelScheduledFutureClicks() {
+      if (!audioCtx || !scheduledClickNodes.length) return;
+      const now = audioCtx.currentTime;
+      for (const item of scheduledClickNodes) {
+        if (item.startTime > now - 0.005) {
+          try { item.node.stop(0); } catch (_) {}
+        }
+      }
+      scheduledClickNodes = scheduledClickNodes.filter((item) => item.endTime > now && item.startTime <= now - 0.005);
+    }
+
+    function triggerMetroSlotType(slotType, time, gainScale = 1.0) {
+      if (!audioCtx) return;
+      const safeTime = Math.max(audioCtx.currentTime, Number.isFinite(time) ? time : audioCtx.currentTime);
+      const safeScale = Math.max(0, Number.isFinite(gainScale) ? gainScale : 1.0);
+      if (safeScale <= 0.0001) return;
+      if (scheduledClickNodes.length > 24) {
+        const nowPrune = audioCtx.currentTime;
+        scheduledClickNodes = scheduledClickNodes.filter((it) => it.endTime > nowPrune);
+      }
+      const customBuf = metroSampleSlots[slotType]?.buffer;
+      const bundledBuf = bundledMetroKits[state.metroSoundKit]?.[slotType];
+      const activeBuf = customBuf || bundledBuf;
+      if (activeBuf) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = activeBuf;
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(safeScale, safeTime);
+        src.connect(g);
+        g.connect(clickGainL);
+        g.connect(clickGainR);
+        src.onended = () => { try { src.disconnect(); g.disconnect(); } catch (_) {} };
+        src.start(safeTime);
+        scheduledClickNodes.push({ node: src, startTime: safeTime, endTime: safeTime + (activeBuf.duration || 0.2) });
+        return;
+      }
+
+      let freq = 750, peakGain = 0.22, duration = 0.035;
+      if (slotType === 'accent') { freq = 1320; peakGain = 0.55; duration = 0.05; }
+      else if (slotType === 'beat') { freq = 980; peakGain = 0.36; duration = 0.04; }
+      else { freq = 640; peakGain = 0.14; duration = 0.025; }
+
+      const osc = audioCtx.createOscillator();
+      const env = audioCtx.createGain();
+      osc.type = slotType === 'accent' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, safeTime);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.55, safeTime + duration);
+      env.gain.setValueAtTime(0.0001, safeTime);
+      env.gain.linearRampToValueAtTime(Math.max(0.0002, peakGain * safeScale), safeTime + 0.002);
+      env.gain.exponentialRampToValueAtTime(0.0001, safeTime + duration);
+      osc.connect(env); env.connect(clickGainL); env.connect(clickGainR);
+      osc.onended = () => { try { osc.disconnect(); env.disconnect(); } catch (_) {} };
+      osc.start(safeTime); osc.stop(safeTime + duration + 0.01);
+      scheduledClickNodes.push({ node: osc, startTime: safeTime, endTime: safeTime + duration + 0.02 });
+    }
+
+    function refreshVoiceCountUI() {
+      voiceCountSlots.forEach((slot, idx) => {
+        const stEl = document.getElementById(`vcStatus${idx}`);
+        const nmEl = document.getElementById(`vcName${idx}`);
+        if (stEl) stEl.textContent = slot.buffer ? 'WAV' : 'SYNTH';
+        if (nmEl) nmEl.textContent = slot.name;
+      });
+    }
+
+    function getVoiceCountSlotForBeat(beatIndex) {
+      const ts = `${state.beatsPerBar}/${state.beatUnit}`;
+      if (ts === '2/4' || ts === '3/4' || ts === '4/4') return Math.min(3, beatIndex);
+      if (ts === '5/4') return beatIndex < 3 ? beatIndex : beatIndex - 3;
+      if (ts === '6/8' || ts === '9/8' || ts === '12/8') return beatIndex % 3;
+      if (ts === '7/8') return [0, 1, 0, 1, 0, 1, 2][beatIndex] ?? (beatIndex % 4);
+      return beatIndex % 4;
+    }
+
+    function triggerVoiceCountBeat(beatIndex, time) {
+      if (!audioCtx || state.isDataPlaying) return;
+      const safeTime = Math.max(audioCtx.currentTime, Number.isFinite(time) ? time : audioCtx.currentTime);
+      const vcVol = Math.max(0, state.voiceCountVol ?? 1.0);
+      const slot = voiceCountSlots[beatIndex];
+      if (slot && slot.buffer) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = slot.buffer;
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(vcVol, safeTime);
+        src.connect(g);
+        g.connect(clickGainL);
+        g.connect(clickGainR);
+        src.onended = () => { try { src.disconnect(); g.disconnect(); } catch (_) {} };
+        src.start(safeTime);
+        return true;
+      }
+      // Clean pitched fallback when WAVs are not yet loaded
+      if (beatIndex < 4) {
+        const freqs = [1174.66, 880.0, 987.77, 1046.5];
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freqs[beatIndex], safeTime);
+        env.gain.setValueAtTime(0.0001, safeTime);
+        env.gain.linearRampToValueAtTime(Math.max(0.0002, 0.38 * vcVol), safeTime + 0.004);
+        env.gain.exponentialRampToValueAtTime(0.0001, safeTime + 0.09);
+        osc.connect(env); env.connect(clickGainL); env.connect(clickGainR);
+        osc.onended = () => { try { osc.disconnect(); env.disconnect(); } catch (_) {} };
+        osc.start(safeTime); osc.stop(safeTime + 0.1);
+        return true;
+      }
+      return false;
+    }
+
+    function hasPendingNextCue() {
+      const targetBpm = Math.round(state.nextCueBpm || state.bpm);
+      const bpmDiff = targetBpm !== Math.round(state.bpm);
+      const curTs = `${state.beatsPerBar}/${state.beatUnit}`;
+      const tsDiff = Boolean(state.nextCueTs && state.nextCueTs !== 'SAME' && state.nextCueTs !== curTs);
+      return bpmDiff || tsDiff;
+    }
+
+    function updateNextCueButtonUI() {
+      const btn = document.getElementById('countInNextBtn');
+      if (btn) {
+        const bpmTxt = `${state.nextCueBpm}`;
+        const tsTxt = state.nextCueTs && state.nextCueTs !== 'SAME' ? ` · ${state.nextCueTs}` : '';
+        btn.classList.toggle('armed', Boolean(state.armNextTempoCountIn));
+        btn.classList.toggle('counting', Boolean(state.nextTempoCountInActive));
+        if (state.nextTempoCountInActive) {
+          btn.textContent = `COUNTING 1-2-3-4 → ${bpmTxt}${tsTxt}`;
+        } else if (state.armNextTempoCountIn) {
+          btn.textContent = `ARMED NEXT BAR → ${bpmTxt}${tsTxt}`;
+        } else {
+          btn.textContent = `1-2-3-4 → NEXT (${bpmTxt}${tsTxt})`;
+        }
+      }
+      if (typeof updateToggleButton === 'function') updateToggleButton();
+      if (typeof syncVerticalBpmFaderUI === 'function') syncVerticalBpmFaderUI();
+    }
+
+    function applyNextCueTempoNow() {
+      const targetBpm = Math.max(30, Math.min(280, Math.round(state.nextCueBpm || 120)));
+      state.expressionMode = 'none';
+      if (typeof refreshExpressionButtonsUI === 'function') refreshExpressionButtonsUI();
+      if (state.nextCueTs && state.nextCueTs !== 'SAME') {
+        const [beats, unit] = state.nextCueTs.split('/').map(Number);
+        if (beats && unit) {
+          state.beatsPerBar = beats;
+          state.beatUnit = unit;
+          buildBeatLeds();
+        }
+        state.nextCueTs = 'SAME';
+        const tsSel = document.getElementById('nextCueTsSelect');
+        if (tsSel) tsSel.value = 'SAME';
+      }
+      setBpm(targetBpm, true);
+      updateNextCueButtonUI();
+    }
+
+    function updateVoiceCountButtonUI() {
+      const btn = document.getElementById('voiceCountBtn');
+      if (!btn) return;
+      const isArmed = state.voiceCountState === 'armed';
+      const isCounting = state.voiceCountState === 'counting';
+      btn.classList.toggle('btn-arm', isArmed);
+      btn.classList.toggle('btn-on', isCounting);
+      btn.classList.toggle('btn-live', !isArmed && !isCounting);
+      if (isArmed) btn.textContent = '🎙 COUNT ARMED';
+      else if (isCounting) btn.textContent = '🎙 COUNTING...';
+      else btn.textContent = '🎙 COUNT-IN';
+      updateNextCueButtonUI();
+    }
+
+    function triggerClickSound(time, beatIndex, subStepIndex) {
+      if (!audioCtx || state.isDataPlaying) return;
+      const isBeat1 = beatIndex === 0;
+      const isMainBeat = subStepIndex === 0;
+
+      // Play voice count 1..4 alongside the metronome click for 1 bar when COUNT-IN is triggered
+      if (isMainBeat && state.voiceCountState === 'counting') {
+        const slotIdx = getVoiceCountSlotForBeat(beatIndex);
+        triggerVoiceCountBeat(slotIdx, time);
+        state.voiceCountBeatsLeft -= 1;
+        if (state.voiceCountBeatsLeft <= 0) {
+          state.voiceCountState = 'idle';
+          state.voiceCountBeatsLeft = 0;
+          // Percussion keeps playing through a normal count-in; only Next-Tempo
+          // count-ins suppress it (via nextTempoCountInActive), so do not set a
+          // mute window here — that was cutting percussion on the last count beat.
+          updateVoiceCountButtonUI();
+        }
+      }
+
+      if (isMainBeat && isBeat1 && state.accentBeat1) {
+        triggerMetroSlotType('accent', time, state.metroAccentVol ?? 1.0);
+      } else if (isMainBeat) {
+        triggerMetroSlotType('beat', time, state.metroBeatVol ?? 1.0);
+      } else {
+        triggerMetroSlotType('sub', time, state.metroSubVol ?? 1.0);
+      }
+    }
+
+    function updateOneBarCutButtonsUI() {
+      document.querySelectorAll('#oneBarCutStrip [data-onebar-cut]').forEach((btn) => {
+        const key = btn.dataset.onebarCut;
+        const isPending = state.pendingOneBarCut?.label === key;
+        const isActive = state.activeOneBarCut?.label === key;
+        btn.classList.toggle('btn-arm', isPending && !isActive);
+        btn.classList.toggle('btn-on', isActive);
+        btn.textContent = isActive
+          ? `${key} ● NOW`
+          : (isPending ? `${key} → NEXT` : `${key} (1 BAR)`);
+      });
+    }
+
+    function handleBarDownbeatTransitions(beatIndex, subStepIndex, time) {
+      if (!(beatIndex === 0 && subStepIndex === 0)) return false;
+
+      // Clear count-in percussion suppression cleanly on Beat 1 of the post-count-in bar
+      if (state.nextTempoCountInActive && state.voiceCountState !== 'counting') {
+        state.nextTempoCountInActive = false;
+        state.nextTempoCountInUntil = 0;
+        updateVoiceCountButtonUI();
+      }
+
+      // 1-Bar Odd-Meter Cut lifecycle:
+      // 1) If the previous bar was a 1-bar cut, restore the original time signature cleanly on Beat 1
+      if (state.activeOneBarCut) {
+        const { prevBeats, prevUnit } = state.activeOneBarCut;
+        state.activeOneBarCut = null;
+        state.beatsPerBar = prevBeats;
+        state.beatUnit = prevUnit;
+        buildBeatLeds();
+        updateOneBarCutButtonsUI();
+        transitionStatusEl.textContent = `BACK → ${prevBeats}/${prevUnit}`;
+      }
+
+      if (state.pendingMeter) {
+        const pm = state.pendingMeter; state.pendingMeter = null;
+        state.beatsPerBar = pm.beats; state.beatUnit = pm.unit;
+        state.pendingOneBarCut = null;
+        buildBeatLeds(); updateOneBarCutButtonsUI(); persistConsolePreferences();
+      }
+      if (state.pendingBpm) {
+        const pb = state.pendingBpm; state.pendingBpm = null;
+        setBpm(pb, true);
+      }
+
+      // Apply Tempo Map BEFORE 1-bar cut so an intentional 1-bar odd-meter cut is never overwritten
+      applyTempoMapForBar(state.currentBarNumber, true);
+
+      // 2) If a 1-bar cut is armed for this bar, apply it for exactly 1 bar
+      if (state.pendingOneBarCut) {
+        const cut = state.pendingOneBarCut;
+        state.pendingOneBarCut = null;
+        state.activeOneBarCut = {
+          prevBeats: state.beatsPerBar,
+          prevUnit: state.beatUnit,
+          label: cut.label
+        };
+        state.beatsPerBar = cut.beats;
+        state.beatUnit = cut.unit;
+        buildBeatLeds();
+        updateOneBarCutButtonsUI();
+        transitionStatusEl.textContent = `CUT ${cut.label} → ${state.activeOneBarCut.prevBeats}/${state.activeOneBarCut.prevUnit}`;
+      }
+
+      // Apply queued Percussion start or rhythm switch cleanly on Beat 1 of the next bar
+      let percJustStartedOrSwitched = false;
+      if (state.pendingPercPresetKey && !state.isDataPlaying && !state.armDataNextBar) {
+        const queuedKey = state.pendingPercPresetKey;
+        state.pendingPercPresetKey = null;
+        if (loadPercPresetPattern(queuedKey)) {
+          if (!state.percEnabled) {
+            state.percEnabled = true;
+            const enBtn = document.getElementById('percEnableBtn');
+            if (enBtn) { enBtn.classList.add('btn-on'); enBtn.textContent = 'PERC: ON'; enBtn.setAttribute('aria-pressed', 'true'); }
+          }
+          state.percStartBarNumber = state.currentBarNumber;
+          state.seqStepIndex = 0;
+          state.nextSeqStepTime = time;
+          seqUiQueue.length = 0;
+          if (!state.percPlaying) {
+            setPercPlaying(true);
+            applyPercGains(time);
+          } else {
+            applyPercGains(time);
+            updatePercPlayButtonUI();
+          }
+          const padBtnEl = document.querySelector(`#view-percussion .perc-preset-grid button[data-preset="${queuedKey}"]`);
+          const padLabel = (padBtnEl && padBtnEl.textContent) ? padBtnEl.textContent.trim() : queuedKey.toUpperCase();
+          transitionStatusEl.textContent = `PERC ▶ ${padLabel} (BEAT 1)`;
+          percJustStartedOrSwitched = true;
+        } else {
+          updatePercPlayButtonUI();
+        }
+      }
+
+      // Re-lock the groove to Beat 1 (only when Percussion is actively playing and rate >= 1)
+      if (!percJustStartedOrSwitched && state.percPlaying && state.percRate >= 1) {
+        const percBarSteps = getActivePercGrid().stepsPerBar;
+        const barOffsetIdx = (((state.currentBarNumber - (state.percStartBarNumber || 1)) % 2) + 2) % 2;
+        state.seqStepIndex = state.percBars === 2
+          ? barOffsetIdx * percBarSteps
+          : 0;
+        state.nextSeqStepTime = time;
+      }
+
+      if (state.armDataNextBar) {
+        state.voiceCountState = 'idle';
+        state.voiceCountBeatsLeft = 0;
+        state.armNextTempoCountIn = false;
+        state.nextTempoCountInActive = false;
+        updateVoiceCountButtonUI();
+        startDataTrackAtDownbeat(time);
+        return true;
+      }
+
+      if (state.armNextTempoCountIn) {
+        state.armNextTempoCountIn = false;
+        state.countInArmedExit = false;
+        applyNextCueTempoNow();
+        state.voiceCountState = 'counting';
+        state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
+        state.nextTempoCountInActive = true;
+        updateVoiceCountButtonUI();
+        transitionStatusEl.textContent = `COUNT-IN 1-2-3-4 → ${state.bpm} BPM`;
+        return false;
+      }
+
+      if (state.pendingATempoCountIn) {
+        const restoreBpm = state.pendingATempoBpm || state.baseAnchorBpm || state.songBpm || 120;
+        state.pendingATempoCountIn = false;
+        state.pendingATempoBpm = null;
+        if (typeof restoreRitardAutoSubIfNeeded === 'function') restoreRitardAutoSubIfNeeded(true);
+        setBpm(restoreBpm, false, true);
+        state.voiceCountState = 'counting';
+        state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
+        updateVoiceCountButtonUI();
+        refreshExpressionButtonsUI();
+        transitionStatusEl.textContent = `A TEMPO · COUNT-IN ${state.beatsPerBar}/${state.beatUnit} (${state.bpm} BPM)`;
+      } else if (state.voiceCountState === 'armed') {
+        state.voiceCountState = 'counting';
+        state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
+        updateVoiceCountButtonUI();
+      }
+      return false;
+    }
+
+    function scheduleMetronomeNote(beatIndex, subStepIndex, time) {
+      const handedOffToData = handleBarDownbeatTransitions(beatIndex, subStepIndex, time);
+      if (handedOffToData || state.isDataPlaying) return;
+      triggerClickSound(time, beatIndex, subStepIndex);
+      uiQueue.push({ time, beatIndex, subStepIndex, isBeat1: beatIndex === 0 && subStepIndex === 0 });
+    }
+
+    function schedulePercussionStep(stepIdx, time) {
+      if (state.isDataPlaying || state.nextTempoCountInActive) return;
+      if (state.nextTempoCountInUntil && time < state.nextTempoCountInUntil) return;
+      // Percussion stays playing across ALL tabs (METRONOME / PERCUSSION / SETUP) until user stops it
+      if (!state.percPlaying || !state.percEnabled) return;
+      percussionInstruments.forEach((inst) => {
+        const lvl = inst.steps[stepIdx] || 0;
+        if (lvl > 0) {
+          // Natural groove humanize: micro-timing pocket + subtle velocity variation on swung off-beats
+          const hm = (state.percHumanMs || 0) / 1000;
+          const off = hm ? (Math.random() * 2 - 1) * hm + (lvl === 1 ? hm * 0.35 : lvl === 3 ? -hm * 0.15 : 0) : 0;
+          const t2 = audioCtx ? Math.max(audioCtx.currentTime + 0.002, time + off) : time;
+          let naturalVel = null;
+          if (hm > 0 || (state.percSwing || 50) > 52) {
+            const baseMidi = lvl >= 4 ? Math.min(127, lvl) : (PERC_LEVEL_VEL[lvl] || 82);
+            const g = getActivePercGrid();
+            const isSwungOffbeat = (state.percSwingBase === '8' && g.stepsPerBeat === 4)
+              ? (stepIdx % 4 === 2 || stepIdx % 4 === 3)
+              : (stepIdx % 2 === 1);
+            const swingSoften = (isSwungOffbeat && lvl < 3 && (state.percSwing || 50) > 52) ? 0.90 : 1.0;
+            const jitter = hm > 0 ? (1 + (Math.random() * 2 - 1) * 0.05) : 1.0;
+            naturalVel = Math.max(12, Math.min(127, Math.round(baseMidi * swingSoften * jitter)));
+          }
+          let vel = naturalVel;
+          if (liveVelocityPreset && liveVelocityPreset.id !== VELOCITY_PRESET_OFF_ID) {
+            const pv = resolvePercPresetVelocity(liveVelocityPreset, inst.id, stepIdx);
+            if (pv != null) vel = pv;
+          }
+          triggerPercussionLayer(inst, lvl, t2, vel);
+        }
+      });
+      seqUiQueue.push({ time, stepIdx });
+    }
+
+    function drainPercussionUpTo(horizonTime) {
+      let percSafety = 0;
+      while (!state.isDataPlaying && state.percPlaying && state.nextSeqStepTime < horizonTime && percSafety < 24) {
+        percSafety += 1;
+        const totalSteps = getPercTotalSteps();
+        const curIdx = state.seqStepIndex % totalSteps;
+        try { schedulePercussionStep(curIdx, state.nextSeqStepTime); } catch (_) {}
+        const seqDur = getSixteenthDurationSec(curIdx);
+        state.nextSeqStepTime += (Number.isFinite(seqDur) && seqDur > 0.01) ? seqDur : 0.05;
+        state.seqStepIndex = (curIdx + 1) % totalSteps;
+      }
+    }
+
+    function scheduler() {
+      if (!audioCtx || !state.isRunning) return;
+
+      if (state.ritardAutoStopScheduled) {
+        flushUiQueues();
+        updateDataProgressMeter();
+        return;
+      }
+
+      if (state.expressionMode === 'hold') {
+        state.nextNoteTime = audioCtx.currentTime + 0.05;
+        state.nextSeqStepTime = audioCtx.currentTime + 0.05;
+        updateDataProgressMeter();
+        return;
+      }
+
+      if (state.isDataPlaying) {
+        const now = audioCtx.currentTime;
+
+        if (state.queuedManualNextSong) {
+          const nextBar = computeNextBarHandoffFromData();
+          if (nextBar.handoffTime < state.dataSourceEndTime && nextBar.handoffTime < now + SCHEDULE_AHEAD_SEC) {
+            switchToPreloadedSongAt(Math.max(now + 0.005, nextBar.handoffTime), state.queuedManualNextSong);
+          }
+        } else if (state.exitToLiveNextBar) {
+          const nextBar = computeNextBarHandoffFromData();
+          if (nextBar.handoffTime < state.dataSourceEndTime && nextBar.handoffTime < now + SCHEDULE_AHEAD_SEC) {
+            exitDataToLiveAtDownbeat(Math.max(now + 0.005, nextBar.handoffTime), nextBar.startBeat);
+          }
+        }
+
+        if (state.isDataPlaying && state.dataSourceEndTime < now + SCHEDULE_AHEAD_SEC) {
+          const eof = computeEndOfFileHandoff();
+          const handoffAt = Math.max(now + 0.005, eof.handoffTime);
+          if (state.autoChainSongs && state.preloadedNextSong) {
+            switchToPreloadedSongAt(handoffAt, state.preloadedNextSong);
+          } else if (state.autoHandoff || state.exitToLiveNextBar) {
+            handoffDataToMetronomeAt(handoffAt, eof.startBeat);
+          } else if (now >= state.dataSourceEndTime) {
+            stopMasterClock();
+            return;
+          }
+        }
+
+        if (state.isDataPlaying) {
+          flushUiQueues();
+          updateDataProgressMeter();
+          return;
+        }
+      }
+
+      // Self-heal metronome & percussion clocks if audioCtx jumped ahead (e.g. tab resume or brief hiccup)
+      if (!Number.isFinite(state.nextNoteTime) || state.nextNoteTime < audioCtx.currentTime - 1.0) {
+        state.nextNoteTime = audioCtx.currentTime + 0.02;
+        state.currentSubStep = 0;
+        state.nextSeqStepTime = state.nextNoteTime;
+      }
+      if (!Number.isFinite(state.nextSeqStepTime) || state.nextSeqStepTime < audioCtx.currentTime - 1.0) {
+        state.nextSeqStepTime = Math.max(audioCtx.currentTime + 0.02, state.nextNoteTime);
+      }
+
+      const horizon = audioCtx.currentTime + SCHEDULE_AHEAD_SEC;
+      let safetySteps = 0;
+      while (!state.isDataPlaying && state.nextNoteTime < horizon && safetySteps < 16) {
+        safetySteps += 1;
+        // Before Beat 1 downbeat re-locks percussion, flush any remaining percussion steps from the end of the previous bar
+        if (state.currentBeat === 0 && state.currentSubStep === 0 && state.percRate >= 1) {
+          drainPercussionUpTo(Math.min(horizon, state.nextNoteTime - 0.0005));
+        }
+
+        // Apply queued subdivision switch cleanly at the exact main-beat boundary (zero phase shift!)
+        if (state.currentSubStep === 0 && state.pendingSubdivisionPattern && SUBDIVISION_PATTERNS[state.pendingSubdivisionPattern]) {
+          state.subdivisionPattern = state.pendingSubdivisionPattern;
+          state.subdivision = SUBDIVISION_PATTERNS[state.subdivisionPattern].durations.length;
+          state.pendingSubdivisionPattern = null;
+          applySubdivisionPatternUI();
+        }
+
+        const subCount = Math.max(1, getActiveSubPattern().durations.length);
+        if (state.currentSubStep >= subCount || state.currentSubStep < 0) state.currentSubStep = 0;
+
+        try {
+          scheduleMetronomeNote(state.currentBeat, state.currentSubStep, state.nextNoteTime);
+        } catch (_) {}
+        if (state.isDataPlaying) break;
+
+        // Configurable Ritardando & Accelerando per main beat + Auto 1/8 Subdivision below threshold (default 65 BPM)
+        if (state.currentSubStep === 0) {
+          if (state.expressionMode === 'ritard') {
+            const totalBeats = Math.max(2, Number(state.ritardTotalBeats) || 4);
+            state.ritardBeatProgress = (state.ritardBeatProgress || 0) + 1;
+
+            if (state.ritardBeatProgress > totalBeats && state.currentBeat === 0) {
+              // Final landing BEAT 1 of the target bar was JUST scheduled above by scheduleMetronomeNote!
+              // Lock scheduler immediately so ZERO overlapping clicks or stray percussion steps can fire after this hit!
+              const finalHitTime = state.nextNoteTime;
+              state.ritardAutoStopScheduled = true;
+              state.nextNoteTime = finalHitTime + 999;
+              state.nextSeqStepTime = finalHitTime + 999;
+              if (state.percPlaying && audioCtx && percGainNodeL && percGainNodeR) {
+                try {
+                  percGainNodeL.gain.setValueAtTime(0, finalHitTime + 0.04);
+                  percGainNodeR.gain.setValueAtTime(0, finalHitTime + 0.04);
+                } catch (_) {}
+              }
+              const stopDelayMs = Math.max(120, Math.round((finalHitTime - audioCtx.currentTime) * 1000) + 180);
+              clearTimeout(state.ritardAutoStopTimer);
+              state.ritardAutoStopTimer = setTimeout(() => {
+                if (!state.isRunning || !state.ritardAutoStopScheduled) return;
+                const anchor = state.baseAnchorBpm || state.songBpm || 120;
+                state.ritardAutoStopScheduled = false;
+                stopMasterClock();
+                setBpm(anchor, false, true);
+                transitionStatusEl.textContent = 'RIT. COMPLETE · STOPPED';
+              }, stopDelayMs);
+              break;
+            }
+
+            // Smooth musical curve deceleration across totalBeats using user-shaped curveExp
+            const tNorm = Math.min(1, state.ritardBeatProgress / totalBeats);
+            const expVal = Math.max(0.4, Math.min(2.6, Number(state.ritardCurveExp) || 1.35));
+            const eased = Math.pow(tNorm, expVal);
+            const startBpm = Math.max(40, Number(state.ritardStartBpm) || state.baseAnchorBpm || state.bpm);
+            const endFactor = Math.max(0.35, Math.min(0.85, (Number(state.ritardEndPct) || 55) / 100));
+            const targetEndBpm = Math.max(35, Math.round(startBpm * endFactor));
+            const nextBpm = Math.max(35, Math.round(startBpm - (startBpm - targetEndBpm) * eased));
+            setBpm(nextBpm, false, true);
+
+            const autoSubThresh = Math.max(40, Math.min(100, Number(state.ritardAutoSubBpm) || 65));
+            if (state.ritardAutoSubEnabled !== false && nextBpm < autoSubThresh && state.subdivisionPattern === 'quarter' && state.ritardBeatProgress < totalBeats) {
+              if (!state.ritardSavedSubPattern) state.ritardSavedSubPattern = state.subdivisionPattern;
+              state.pendingSubdivisionPattern = 'eighth';
+            }
+          } else if (state.expressionMode === 'accel') {
+            const totalBeats = Math.max(2, Number(state.accelTotalBeats) || 6);
+            state.accelBeatProgress = (state.accelBeatProgress || 0) + 1;
+            const tNorm = Math.min(1, state.accelBeatProgress / totalBeats);
+            const expVal = Math.max(0.4, Math.min(2.6, Number(state.accelCurveExp) || 1.25));
+            const eased = Math.pow(tNorm, expVal);
+            const startBpm = Math.max(30, Number(state.accelStartBpm) || state.baseAnchorBpm || state.bpm);
+            const endFactor = Math.max(1.10, Math.min(1.80, (Number(state.accelEndPct) || 125) / 100));
+            const targetEndBpm = Math.min(280, Math.round(startBpm * endFactor));
+            const nextBpm = Math.min(280, Math.round(startBpm + (targetEndBpm - startBpm) * eased));
+            setBpm(nextBpm, false, true);
+            if (state.accelBeatProgress >= totalBeats) {
+              // Arrived cleanly at target accelerated tempo — lock steady at target BPM
+              state.expressionMode = 'none';
+              refreshExpressionButtonsUI();
+              transitionStatusEl.textContent = `ACCEL. DONE → ${state.bpm} BPM`;
+            }
+          }
+        }
+
+        const stepDur = getStepDurationSec(state.currentSubStep);
+        state.nextNoteTime += (Number.isFinite(stepDur) && stepDur > 0.015) ? stepDur : 0.05;
+        state.currentSubStep += 1;
+        if (state.currentSubStep >= subCount) {
+          state.currentSubStep = 0;
+          state.currentBeat += 1;
+          if (state.currentBeat >= state.beatsPerBar) {
+            state.currentBeat = 0;
+            state.currentBarNumber += 1;
+          }
+        }
+      }
+
+      // Cap remaining percussion lookahead just before Beat 1 so handleBarDownbeatTransitions re-locks first
+      const percHorizon = (state.percRate >= 1 && state.currentBeat === 0 && state.currentSubStep === 0)
+        ? Math.min(horizon, state.nextNoteTime - 0.0005)
+        : horizon;
+      drainPercussionUpTo(percHorizon);
+      flushUiQueues();
+      updateDataProgressMeter();
+    }
+
+    function flushUiQueues() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      while (uiQueue.length && uiQueue[0].time <= now + 0.015) {
+        const item = uiQueue.shift();
+        renderBeatIndicator(item.beatIndex, item.subStepIndex, item.isBeat1);
+      }
+      while (seqUiQueue.length && seqUiQueue[0].time <= now + 0.015) {
+        const item = seqUiQueue.shift();
+        highlightSequencerStep(item.stepIdx);
+      }
+    }
+
+    async function resyncDownbeatToBeat1() {
+      state.expressionMode = 'none';
+      state.ritardAutoStopScheduled = false;
+      clearTimeout(state.ritardAutoStopTimer);
+      if (typeof restoreRitardAutoSubIfNeeded === 'function') restoreRitardAutoSubIfNeeded(true);
+      state.pendingSubdivisionPattern = null;
+      refreshExpressionButtonsUI();
+      if (!state.isRunning) return await startMasterClock();
+      await initAudioGraph();
+      await ensureAudioRunning();
+      // Cancel any future clicks already pre-scheduled in the lookahead window so Beat 1 snaps cleanly with zero double-hit
+      cancelScheduledFutureClicks();
+      const snap = audioCtx.currentTime + 0.005;
+      uiQueue.length = 0; seqUiQueue.length = 0;
+      state.currentBeat = 0; state.currentSubStep = 0; state.nextNoteTime = snap;
+      state.seqStepIndex = 0; state.nextSeqStepTime = snap;
+      if (state.armDataNextBar) {
+        startDataTrackAtDownbeat(snap);
+        document.getElementById('transitionStatus').textContent = 'DATA STARTED';
+        return;
+      }
+      if (state.isDataPlaying && state.exitToLiveNextBar) {
+        exitDataToLiveAtDownbeat(snap);
+      }
+      // Run scheduler immediately so Beat 1 fires right away (~5ms) at the exact same BPM
+      scheduler();
+      document.getElementById('transitionStatus').textContent = `BEAT 1 SYNCED (${state.bpm} BPM)`;
+    }
+
+    let masterClockStarting = false;
+    async function startMasterClock() {
+      if (masterClockStarting || (state.isRunning && (schedulerTimer || schedulerWorker))) return;
+      masterClockStarting = true;
+      try { await startMasterClockImpl(); } finally { masterClockStarting = false; }
+    }
+
+    async function startMasterClockImpl() {
+      await initAudioGraph();
+      await ensureAudioRunning();
+      // Ensure bundled metronome/percussion WAVs are decoded before Beat 1 so sound never switches mid-bar
+      await ensureBundledSamplesLoaded();
+      await requestScreenWakeLock();
+      state.ritardAutoStopScheduled = false;
+      clearTimeout(state.ritardAutoStopTimer);
+      if (state.expressionMode !== 'ritard' && typeof restoreRitardAutoSubIfNeeded === 'function') {
+        restoreRitardAutoSubIfNeeded(true);
+      }
+      const startTime = audioCtx.currentTime + 0.085;
+      state.isRunning = true;
+      state.currentBeat = 0; state.currentSubStep = 0; state.nextNoteTime = startTime;
+      state.seqStepIndex = 0; state.nextSeqStepTime = startTime;
+      if (state.percPlaying) applyPercGains(startTime);
+      scheduler();
+      startSchedulerTimer();
+      updateToggleButton(); updateModeBadge();
+    }
+
+    function stopMasterClock() {
+      state.pendingPercPresetKey = null;
+      setPercPlaying(false);
+      state.isRunning = false; state.armDataNextBar = false; state.exitToLiveNextBar = false;
+      state.queuedManualNextSong = null;
+      state.voiceCountState = 'idle';
+      state.voiceCountBeatsLeft = 0;
+      state.armNextTempoCountIn = false;
+      state.nextTempoCountInActive = false;
+      if (state.activeOneBarCut) {
+        state.beatsPerBar = state.activeOneBarCut.prevBeats;
+        state.beatUnit = state.activeOneBarCut.prevUnit;
+        state.activeOneBarCut = null;
+        buildBeatLeds();
+      }
+      state.pendingOneBarCut = null;
+      updateOneBarCutButtonsUI();
+      updateVoiceCountButtonUI();
+      state.expressionMode = 'none';
+      state.pendingATempoCountIn = false;
+      state.pendingATempoBpm = null;
+      state.ritardAutoStopScheduled = false;
+      clearTimeout(state.ritardAutoStopTimer);
+      if (typeof restoreRitardAutoSubIfNeeded === 'function') restoreRitardAutoSubIfNeeded(true);
+      state.pendingSubdivisionPattern = null;
+      refreshExpressionButtonsUI();
+      stopDataSourceImmediate();
+      stopSchedulerTimer();
+      if (typeof cancelScheduledFutureClicks === 'function') cancelScheduledFutureClicks();
+      releaseScreenWakeLock();
+      uiQueue.length = 0; seqUiQueue.length = 0;
+      clearBeatLights(); highlightSequencerStep(-1);
+      updateToggleButton(); updateModeBadge(); renderLiveQueuePanel();
+    }
+
+    const metroSlotFileInput = document.getElementById('metroSlotFileInput');
+    const stepLen8Btn = document.getElementById('stepLen8Btn');
+    const stepLen16Btn = document.getElementById('stepLen16Btn');
+    const stepLen32Btn = document.getElementById('stepLen32Btn');
+    const seqPageBar1Btn = document.getElementById('seqPageBar1Btn');
+    const seqPageBar2Btn = document.getElementById('seqPageBar2Btn');
+    const copyBar1To2Btn = document.getElementById('copyBar1To2Btn');
+    const shiftLeftBtn = document.getElementById('shiftLeftBtn');
+    const shiftRightBtn = document.getElementById('shiftRightBtn');
+    const copyHalfBtn = document.getElementById('copyHalfBtn');
+    const sequencerGridEl = document.getElementById('sequencerGrid');
+    const layerSampleInput = document.getElementById('layerSampleInput');
+    const tempoMapListEl = document.getElementById('tempoMapList');
+    const songTitleInput = document.getElementById('songTitleInput');
+    const importJsonInput = document.getElementById('importJsonInput');
+    const panicMuteBtn = document.getElementById('panicMuteBtn');
+    const resyncBeat1Btn = document.getElementById('resyncBeat1Btn');
+    const stageLockBtn = document.getElementById('stageLockBtn');
+    const ritardBtn = document.getElementById('ritardBtn');
+    const accelBtn = document.getElementById('accelBtn');
+    const holdFermataBtn = document.getElementById('holdFermataBtn');
+    const aTempoBtn = document.getElementById('aTempoBtn');
+    const toggleTempoMapBtn = document.getElementById('toggleTempoMapBtn');
+    const bpmDisplay = document.getElementById('bpmDisplay');
+    const bpmSlider = document.getElementById('bpmSlider');
+    const toggleBtn = document.getElementById('toggleBtn');
+    const tapBtn = document.getElementById('tapBtn');
+    const beatLedsEl = document.getElementById('beatLeds');
+    const barQuickMapEl = document.getElementById('barQuickMap');
+    const subIndicatorEl = document.getElementById('subIndicator');
+    const modeBadgeEl = document.getElementById('modeBadge');
+    const transitionStatusEl = document.getElementById('transitionStatus');
+    const armDataBtn = document.getElementById('armDataBtn');
+    const autoHandoffBtn = document.getElementById('autoHandoffBtn');
+    const pitchSelectEl = document.getElementById('pitchSelect');
+    const dataSpeedSelectEl = document.getElementById('dataSpeedSelect');
+
+    function refreshExpressionButtonsUI() {
+      ritardBtn.classList.toggle('active-expr', state.expressionMode === 'ritard');
+      accelBtn.classList.toggle('active-expr', state.expressionMode === 'accel');
+      holdFermataBtn.classList.toggle('active-expr', state.expressionMode === 'hold');
+      if (typeof aTempoBtn !== 'undefined' && aTempoBtn) {
+        aTempoBtn.classList.toggle('active-expr', Boolean(state.pendingATempoCountIn));
+      }
+      updateModeBadge();
+    }
+
+    function restoreRitardAutoSubIfNeeded(immediate = false) {
+      if (state.pendingSubdivisionPattern === 'eighth' && state.ritardSavedSubPattern) {
+        state.pendingSubdivisionPattern = null;
+      }
+      if (!state.ritardSavedSubPattern) return;
+      const prevPat = state.ritardSavedSubPattern;
+      state.ritardSavedSubPattern = null;
+      if (!SUBDIVISION_PATTERNS[prevPat]) return;
+      if (immediate || !state.isRunning || state.isDataPlaying) {
+        state.pendingSubdivisionPattern = null;
+        state.subdivisionPattern = prevPat;
+        state.subdivision = SUBDIVISION_PATTERNS[prevPat].durations.length;
+        applySubdivisionPatternUI();
+      } else {
+        state.pendingSubdivisionPattern = prevPat;
+      }
+    }
+
+    const EXPR_CURVE_PRESETS = {
+      ritard: [
+        { id: 'pop1',    label: 'จบป๊อป\n1 ห้อง',       bars: 1, endPct: 55, exp: 1.35 },
+        { id: 'deep1',   label: 'ยืดลึก\n1 ห้อง',       bars: 1, endPct: 40, exp: 2.00 },
+        { id: 'ballad2', label: 'บัลลาด\n2 ห้อง',       bars: 2, endPct: 45, exp: 1.60 },
+        { id: 'long3',   label: 'ยืดยาว\n3 ห้อง',       bars: 3, endPct: 42, exp: 1.50 },
+        { id: 'grand4',  label: 'จบอลังการ\n4 ห้อง',    bars: 4, endPct: 40, exp: 1.40 }
+      ],
+      accel: [
+        { id: 'hook1',   label: 'เข้าฮุค\n1 ห้อง',      bars: 1, endPct: 120, exp: 1.20 },
+        { id: 'surge1',  label: 'พุ่งท้าย\n1 ห้อง',      bars: 1, endPct: 130, exp: 2.00 },
+        { id: 'dance2',  label: 'รำวง/โจ๊ะ\n2 ห้อง',    bars: 2, endPct: 135, exp: 1.00 },
+        { id: 'climax3', label: 'เร่งยาว\n3 ห้อง',       bars: 3, endPct: 145, exp: 1.35 },
+        { id: 'concert4',label: 'คอนเสิร์ต\n4 ห้อง',    bars: 4, endPct: 155, exp: 1.30 }
+      ]
+    };
+
+    let exprEditorTab = 'ritard'; // 'ritard' | 'accel'
+    let exprCurveDragHandle = null; // 'knee' | 'end' | null
+
+    function getExprCurveParams() {
+      if (exprEditorTab === 'ritard') {
+        return { bars: state.ritardBars, endPct: state.ritardEndPct, exp: state.ritardCurveExp };
+      }
+      return { bars: state.accelBars, endPct: state.accelEndPct, exp: state.accelCurveExp };
+    }
+
+    function drawExprCurveGraph() {
+      const canvas = document.getElementById('exprCurveCanvas');
+      if (!canvas) return;
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      const w = Math.max(260, canvas.clientWidth || 540);
+      const h = Math.max(160, canvas.clientHeight || 210);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const isRit = exprEditorTab === 'ritard';
+      const accent = isRit ? '#f0a13a' : '#38bdf8';
+      const accentFill = isRit ? 'rgba(240, 161, 58, 0.16)' : 'rgba(56, 189, 248, 0.16)';
+      const { bars, endPct, exp } = getExprCurveParams();
+      const baseBpm = Math.max(40, Math.round(state.baseAnchorBpm || state.bpm || 120));
+      const targetBpm = isRit
+        ? Math.max(35, Math.round(baseBpm * (endPct / 100)))
+        : Math.min(280, Math.round(baseBpm * (endPct / 100)));
+
+      // Plot area padding
+      const padL = 44, padR = 20, padT = 18, padB = 26;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const minY = isRit ? Math.max(25, Math.min(35, targetBpm - 10)) : Math.max(30, baseBpm - 10);
+      const maxY = isRit ? baseBpm + 10 : Math.min(290, Math.max(targetBpm + 15, Math.round(baseBpm * 1.85)));
+
+      const bpmToY = (b) => padT + plotH * (1 - (b - minY) / Math.max(1, maxY - minY));
+      const tToX = (t) => padL + plotW * t;
+
+      // Dark studio grid background
+      ctx.fillStyle = '#070a0f';
+      ctx.fillRect(0, 0, w, h);
+
+      // Horizontal BPM gridlines
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'right';
+      const yTicks = 4;
+      for (let i = 0; i <= yTicks; i++) {
+        const ratio = i / yTicks;
+        const bVal = Math.round(minY + (maxY - minY) * (1 - ratio));
+        const y = padT + plotH * ratio;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.fillText(String(bVal), padL - 6, y + 3);
+      }
+
+      // Vertical beat gridlines
+      const totalBeats = Math.max(2, Math.round(bars * (state.beatsPerBar || 4)));
+      ctx.textAlign = 'center';
+      for (let b = 0; b <= totalBeats; b++) {
+        const x = tToX(b / totalBeats);
+        const isBarLine = (b % (state.beatsPerBar || 4)) === 0;
+        ctx.strokeStyle = isBarLine ? 'rgba(148, 163, 184, 0.28)' : 'rgba(148, 163, 184, 0.1)';
+        ctx.lineWidth = isBarLine ? 1.2 : 1;
+        ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
+        if (b === 0 || b === totalBeats || isBarLine || totalBeats <= 6) {
+          const barNum = Math.floor(b / (state.beatsPerBar || 4)) + 1;
+          ctx.fillStyle = b === totalBeats ? accent : '#64748b';
+          const lbl = b === 0 ? 'BAR 1' : (b === totalBeats ? (isRit ? `BAR ${barNum} (B1 จบ)` : `BAR ${barNum}`) : (isBarLine ? `BAR ${barNum}` : `B${b}`));
+          ctx.fillText(lbl, x, h - 8);
+        }
+      }
+
+      // Auto 1/8 Sub threshold line on RIT. tab
+      if (isRit && state.ritardAutoSubEnabled !== false) {
+        const subY = bpmToY(state.ritardAutoSubBpm || 65);
+        if (subY >= padT && subY <= padT + plotH) {
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(padL, subY); ctx.lineTo(w - padR, subY); ctx.stroke();
+          ctx.fillStyle = '#38bdf8';
+          ctx.textAlign = 'left';
+          ctx.fillText(`AUTO 1/8 (< ${state.ritardAutoSubBpm} BPM)`, padL + 6, subY - 5);
+          ctx.restore();
+        }
+      }
+
+      // Linear reference diagonal (like compressor 1:1 line)
+      ctx.save();
+      ctx.setLineDash([3, 4]);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(tToX(0), bpmToY(baseBpm));
+      ctx.lineTo(tToX(1), bpmToY(targetBpm));
+      ctx.stroke();
+      ctx.restore();
+
+      const evalBpm = (t) => {
+        const e = Math.pow(Math.max(0, Math.min(1, t)), exp);
+        return isRit
+          ? baseBpm - (baseBpm - targetBpm) * e
+          : baseBpm + (targetBpm - baseBpm) * e;
+      };
+
+      // Shaded fill under curve
+      ctx.beginPath();
+      ctx.moveTo(tToX(0), padT + plotH);
+      for (let i = 0; i <= 60; i++) {
+        const t = i / 60;
+        ctx.lineTo(tToX(t), bpmToY(evalBpm(t)));
+      }
+      ctx.lineTo(tToX(1), padT + plotH);
+      ctx.closePath();
+      ctx.fillStyle = accentFill;
+      ctx.fill();
+
+      // Main glowing curve line
+      ctx.beginPath();
+      for (let i = 0; i <= 60; i++) {
+        const t = i / 60;
+        const x = tToX(t);
+        const y = bpmToY(evalBpm(t));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Beat step dots along the curve
+      for (let b = 0; b <= totalBeats; b++) {
+        const t = b / totalBeats;
+        const x = tToX(t);
+        const y = bpmToY(evalBpm(t));
+        ctx.beginPath();
+        ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Draggable Handle 1: KNEE (t = 0.5)
+      const kneeX = tToX(0.5);
+      const kneeY = bpmToY(evalBpm(0.5));
+      ctx.beginPath();
+      ctx.arc(kneeX, kneeY, 10, 0, Math.PI * 2);
+      ctx.fillStyle = exprCurveDragHandle === 'knee' ? '#ffffff' : accent;
+      ctx.fill();
+      ctx.strokeStyle = '#0b0f16';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.textAlign = 'center';
+      ctx.fillText('KNEE', kneeX, kneeY - 14);
+
+      // Draggable Handle 2: END TARGET (t = 1.0)
+      const endX = tToX(1);
+      const endY = bpmToY(targetBpm);
+      ctx.beginPath();
+      ctx.arc(endX, endY, 10, 0, Math.PI * 2);
+      ctx.fillStyle = exprCurveDragHandle === 'end' ? '#ffffff' : '#22c55e';
+      ctx.fill();
+      ctx.strokeStyle = '#0b0f16';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#4ade80';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${targetBpm} BPM`, endX - 14, endY + 4);
+
+      ctx.restore();
+
+      const sumEl = document.getElementById('exprGraphSummary');
+      if (sumEl) {
+        sumEl.textContent = `${bars} BAR · ${baseBpm} → ${targetBpm} BPM`;
+        sumEl.style.color = accent;
+      }
+    }
+
+    function renderExprCurveEditorUI() {
+      const bd = document.getElementById('exprSettingsBackdrop');
+      const isRit = exprEditorTab === 'ritard';
+      if (bd) bd.classList.toggle('mode-accel', !isRit);
+      document.getElementById('exprTabRitBtn').className = isRit ? 'active-rit' : '';
+      document.getElementById('exprTabAccelBtn').className = !isRit ? 'active-accel' : '';
+      document.getElementById('exprRitAutoSubBox').style.display = isRit ? '' : 'none';
+
+      const { bars, endPct, exp } = getExprCurveParams();
+      document.querySelectorAll('#exprBarsStrip [data-expr-bars]').forEach((b) => {
+        b.classList.toggle('btn-on', Number(b.dataset.exprBars) === bars);
+      });
+
+      const grid = document.getElementById('exprPresetsGrid');
+      const list = EXPR_CURVE_PRESETS[exprEditorTab] || [];
+      grid.innerHTML = '';
+      list.forEach((p) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.style.whiteSpace = 'pre-line';
+        btn.textContent = p.label;
+        const isMatch = p.bars === bars && p.endPct === endPct && Math.abs(p.exp - exp) < 0.08;
+        if (isMatch) btn.classList.add('active-preset');
+        btn.addEventListener('click', () => {
+          if (isRit) {
+            state.ritardBars = p.bars;
+            state.ritardEndPct = p.endPct;
+            state.ritardCurveExp = p.exp;
+          } else {
+            state.accelBars = p.bars;
+            state.accelEndPct = p.endPct;
+            state.accelCurveExp = p.exp;
+          }
+          renderExprCurveEditorUI();
+          persistConsolePreferences();
+        });
+        grid.appendChild(btn);
+      });
+
+      document.getElementById('exprRitAutoSubChk').checked = state.ritardAutoSubEnabled !== false;
+      document.getElementById('exprRitAutoSubSlider').value = state.ritardAutoSubBpm;
+      document.getElementById('exprRitAutoSubVal').textContent = `${state.ritardAutoSubBpm} BPM`;
+
+      requestAnimationFrame(drawExprCurveGraph);
+    }
+
+    function openExprSettingsModal(tabMode = 'ritard') {
+      exprEditorTab = tabMode === 'accel' ? 'accel' : 'ritard';
+      const bd = document.getElementById('exprSettingsBackdrop');
+      if (bd) bd.classList.add('open');
+      renderExprCurveEditorUI();
+    }
+
+    function bindLongPressForExprBtn(btn, tabMode) {
+      let timer = null;
+      let startX = 0;
+      let startY = 0;
+      let didHold = false;
+      btn.addEventListener('pointerdown', (e) => {
+        didHold = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          didHold = true;
+          openExprSettingsModal(tabMode);
+        }, 480);
+      });
+      btn.addEventListener('pointermove', (e) => {
+        if (!timer) return;
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 14) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      });
+      const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+      btn.addEventListener('pointerup', cancel);
+      btn.addEventListener('pointercancel', cancel);
+      btn.addEventListener('click', (e) => {
+        if (didHold) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          didHold = false;
+        }
+      }, true);
+    }
+    bindLongPressForExprBtn(ritardBtn, 'ritard');
+    bindLongPressForExprBtn(accelBtn, 'accel');
+
+    document.getElementById('exprTabRitBtn').addEventListener('click', () => { exprEditorTab = 'ritard'; renderExprCurveEditorUI(); });
+    document.getElementById('exprTabAccelBtn').addEventListener('click', () => { exprEditorTab = 'accel'; renderExprCurveEditorUI(); });
+
+    document.querySelectorAll('#exprBarsStrip [data-expr-bars]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const val = Number(b.dataset.exprBars) || 1;
+        if (exprEditorTab === 'ritard') state.ritardBars = val;
+        else state.accelBars = val;
+        renderExprCurveEditorUI();
+        persistConsolePreferences();
+      });
+    });
+
+    document.getElementById('exprSettingsCloseBtn').addEventListener('click', () => {
+      document.getElementById('exprSettingsBackdrop').classList.remove('open');
+      persistConsolePreferences();
+    });
+    document.getElementById('exprSettingsBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'exprSettingsBackdrop') {
+        e.target.classList.remove('open');
+        persistConsolePreferences();
+      }
+    });
+    document.getElementById('exprRitAutoSubChk').addEventListener('change', (e) => {
+      state.ritardAutoSubEnabled = e.target.checked;
+      drawExprCurveGraph();
+      persistConsolePreferences();
+    });
+    document.getElementById('exprRitAutoSubSlider').addEventListener('input', (e) => {
+      state.ritardAutoSubBpm = Number(e.target.value) || 65;
+      document.getElementById('exprRitAutoSubVal').textContent = `${state.ritardAutoSubBpm} BPM`;
+      drawExprCurveGraph();
+    });
+
+    // Interactive touch/mouse dragging on #exprCurveCanvas (Knee handle + End Target handle)
+    const exprCurveCanvas = document.getElementById('exprCurveCanvas');
+    const applyExprCurvePointer = (clientX, clientY) => {
+      if (!exprCurveDragHandle) return;
+      const rect = exprCurveCanvas.getBoundingClientRect();
+      const padL = 44, padR = 20, padT = 18, padB = 26;
+      const plotH = Math.max(40, rect.height - padT - padB);
+      const normY = Math.max(0, Math.min(1, (clientY - rect.top - padT) / plotH)); // 0 = top, 1 = bottom
+      const isRit = exprEditorTab === 'ritard';
+      const baseBpm = Math.max(40, Math.round(state.baseAnchorBpm || state.bpm || 120));
+
+      if (exprCurveDragHandle === 'end') {
+        if (isRit) {
+          // Top = 85% (gentle), Bottom = 35% (deep)
+          state.ritardEndPct = Math.round((85 - normY * 50) / 5) * 5;
+          state.ritardEndPct = Math.max(35, Math.min(85, state.ritardEndPct));
+        } else {
+          // Bottom = 110% (gentle), Top = 180% (fast)
+          state.accelEndPct = Math.round((180 - normY * 70) / 5) * 5;
+          state.accelEndPct = Math.max(110, Math.min(180, state.accelEndPct));
+        }
+      } else if (exprCurveDragHandle === 'knee') {
+        // Dragging knee up/down bends curve exponent smoothly between 0.45 and 2.5
+        const ratio = isRit ? (1 - normY) : normY;
+        const exp = Number((0.45 + ratio * 2.05).toFixed(2));
+        if (isRit) state.ritardCurveExp = Math.max(0.45, Math.min(2.5, exp));
+        else state.accelCurveExp = Math.max(0.45, Math.min(2.5, exp));
+      }
+      renderExprCurveEditorUI();
+    };
+    exprCurveCanvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      try { exprCurveCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      const rect = exprCurveCanvas.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+      exprCurveDragHandle = relX > 0.72 ? 'end' : 'knee';
+      applyExprCurvePointer(e.clientX, e.clientY);
+    });
+    exprCurveCanvas.addEventListener('pointermove', (e) => {
+      if (!exprCurveDragHandle) return;
+      e.preventDefault();
+      applyExprCurvePointer(e.clientX, e.clientY);
+    });
+    const finishExprCurveDrag = () => {
+      if (!exprCurveDragHandle) return;
+      exprCurveDragHandle = null;
+      drawExprCurveGraph();
+      persistConsolePreferences();
+    };
+    exprCurveCanvas.addEventListener('pointerup', finishExprCurveDrag);
+    exprCurveCanvas.addEventListener('pointercancel', finishExprCurveDrag);
+
+    ritardBtn.addEventListener('click', () => {
+      if (!state.baseAnchorBpm) state.baseAnchorBpm = state.bpm;
+      const turningOn = state.expressionMode !== 'ritard';
+      state.expressionMode = turningOn ? 'ritard' : 'none';
+      state.ritardAutoStopScheduled = false;
+      clearTimeout(state.ritardAutoStopTimer);
+      if (!turningOn) {
+        restoreRitardAutoSubIfNeeded(false);
+      } else {
+        const bpb = Math.max(1, state.beatsPerBar || 4);
+        const barsWanted = Math.max(1, Math.min(4, Math.round(Number(state.ritardBars) || 1)));
+        const curBeatMod = ((state.currentBeat || 0) % bpb + bpb) % bpb;
+        const beatsLeftInCurrentBar = Math.max(1, bpb - curBeatMod);
+        state.ritardStartBpm = state.bpm;
+        state.ritardTotalBeats = beatsLeftInCurrentBar + (barsWanted - 1) * bpb;
+        state.ritardBeatProgress = 0;
+        transitionStatusEl.textContent = `RIT. ${barsWanted} BAR → BEAT 1 STOP`;
+      }
+      refreshExpressionButtonsUI();
+    });
+
+    accelBtn.addEventListener('click', () => {
+      if (!state.baseAnchorBpm) state.baseAnchorBpm = state.bpm;
+      const turningOn = state.expressionMode !== 'accel';
+      state.expressionMode = turningOn ? 'accel' : 'none';
+      if (turningOn) {
+        restoreRitardAutoSubIfNeeded(false);
+        const bpb = Math.max(1, state.beatsPerBar || 4);
+        const barsWanted = Math.max(1, Math.min(4, Math.round(Number(state.accelBars) || 1)));
+        state.accelStartBpm = state.bpm;
+        state.accelTotalBeats = Math.max(2, barsWanted * bpb);
+        state.accelBeatProgress = 0;
+        transitionStatusEl.textContent = `ACCEL. ${state.accelBars} BAR → ${Math.min(280, Math.round(state.bpm * (state.accelEndPct / 100)))} BPM`;
+      }
+      refreshExpressionButtonsUI();
+    });
+
+    function resumeFromHoldAtBeat1() {
+      state.currentBeat = 0;
+      state.currentSubStep = 0;
+      state.seqStepIndex = 0;
+      uiQueue.length = 0;
+      seqUiQueue.length = 0;
+      if (audioCtx && state.isRunning && !state.isDataPlaying) {
+        const startAt = audioCtx.currentTime + 0.015;
+        state.nextNoteTime = startAt;
+        state.nextSeqStepTime = startAt;
+      }
+      clearBeatLights();
+    }
+
+    holdFermataBtn.addEventListener('click', () => {
+      if (state.isDataPlaying && state.expressionMode !== 'hold') {
+        notify('HOLD ใช้ไม่ได้ขณะ Data Track กำลังเล่น');
+        return;
+      }
+      if (!state.baseAnchorBpm) state.baseAnchorBpm = state.bpm;
+      const wasHold = state.expressionMode === 'hold';
+      state.expressionMode = wasHold ? 'none' : 'hold';
+      if (wasHold) {
+        resumeFromHoldAtBeat1();
+      }
+      refreshExpressionButtonsUI();
+    });
+
+    aTempoBtn.addEventListener('click', async () => {
+      const wasHold = state.expressionMode === 'hold';
+      const wasExpr = state.expressionMode !== 'none';
+      const targetBpm = state.baseAnchorBpm || state.songBpm || 120;
+      const bpmDriftedFromExpr = Boolean(state.baseAnchorBpm && Math.round(state.bpm) !== Math.round(targetBpm));
+      const needCountIn = (wasExpr || bpmDriftedFromExpr) && !state.isDataPlaying;
+
+      state.expressionMode = 'none';
+
+      if (needCountIn && wasHold) {
+        // Returning from HOLD (Fermata): unfreeze & count-in IMMEDIATELY on Beat 1
+        state.pendingATempoCountIn = false;
+        state.pendingATempoBpm = null;
+        restoreRitardAutoSubIfNeeded(true);
+        setBpm(targetBpm, false, true);
+        await initAudioGraph();
+        await ensureAudioRunning();
+        if (!state.isRunning) {
+          await startMasterClock();
+        }
+        resumeFromHoldAtBeat1();
+        state.voiceCountState = 'counting';
+        state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
+        updateVoiceCountButtonUI();
+        refreshExpressionButtonsUI();
+        transitionStatusEl.textContent = `A TEMPO · COUNT-IN ${state.beatsPerBar}/${state.beatUnit} (${state.bpm} BPM)`;
+        return;
+      }
+
+      if (needCountIn && state.isRunning) {
+        // Returning from RIT. / ACCEL. while clock is running: ALWAYS wait for current bar to finish, then count-in on Beat 1 of next bar
+        state.pendingATempoCountIn = true;
+        state.pendingATempoBpm = targetBpm;
+        state.voiceCountState = 'armed';
+        updateVoiceCountButtonUI();
+        refreshExpressionButtonsUI();
+        transitionStatusEl.textContent = `NEXT BAR: A TEMPO → ${targetBpm} BPM`;
+        return;
+      }
+
+      // Clock not running (or no expression active): restore anchor BPM directly
+      state.pendingATempoCountIn = false;
+      state.pendingATempoBpm = null;
+      setBpm(targetBpm, false, true);
+      refreshExpressionButtonsUI();
+      transitionStatusEl.textContent = `A TEMPO (${state.bpm} BPM)`;
+    });
+
+    function renderTempoMapList() {
+      tempoMapListEl.innerHTML = '';
+      if (!state.tempoMapCues.length) {
+        tempoMapListEl.innerHTML = '<div class="dim-txt">No tempo/meter cues yet (add Bar + BPM + Meter above)</div>';
+        return;
+      }
+      const sorted = [...state.tempoMapCues].sort((a, b) => a.bar - b.bar);
+      sorted.forEach((cue, idx) => {
+        const row = document.createElement('div');
+        row.className = 'mini-row';
+        const info = document.createElement('div');
+        const s1 = document.createElement('strong');
+        s1.textContent = `BAR ${cue.bar}`;
+        const s2 = document.createElement('strong');
+        s2.textContent = `${cue.beats}/${cue.unit}`;
+        info.append(s1, document.createTextNode(` · ${cue.bpm} BPM · `), s2);
+        row.appendChild(info);
+        const grp = document.createElement('div');
+        grp.style.display = 'flex'; grp.style.gap = '4px';
+
+        const jmpBtn = document.createElement('button');
+        jmpBtn.className = 'guard';
+        jmpBtn.style.padding = '3px 7px';
+        jmpBtn.style.fontSize = '0.72rem';
+        jmpBtn.textContent = 'JUMP';
+        jmpBtn.addEventListener('click', () => jumpToTargetBar(cue.bar));
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn-panic guard';
+        delBtn.style.padding = '3px 7px';
+        delBtn.style.fontSize = '0.72rem';
+        delBtn.textContent = 'X';
+        delBtn.addEventListener('click', () => {
+          state.tempoMapCues = state.tempoMapCues.filter((c) => c !== cue);
+          renderTempoMapList();
+          persistConsolePreferences();
+        });
+
+        grp.append(jmpBtn, delBtn);
+        row.appendChild(grp);
+        tempoMapListEl.appendChild(row);
+      });
+      applyStageLockUI();
+    }
+
+    document.getElementById('addMapCueBtn').addEventListener('click', () => {
+      const bar = Math.max(1, Math.min(999, Math.round(Number(document.getElementById('mapBarInput').value) || 1)));
+      const bpm = Math.max(30, Math.min(280, Math.round(Number(document.getElementById('mapBpmInput').value) || state.bpm)));
+      const [beats, unit] = document.getElementById('mapTsSelect').value.split('/').map(Number);
+
+      state.tempoMapCues = state.tempoMapCues.filter((c) => c.bar !== bar);
+      state.tempoMapCues.push({ bar, bpm, beats, unit });
+      state.tempoMapCues.sort((a, b) => a.bar - b.bar);
+      renderTempoMapList();
+      persistConsolePreferences();
+    });
+
+    toggleTempoMapBtn.addEventListener('click', () => {
+      state.tempoMapEnabled = !state.tempoMapEnabled;
+      toggleTempoMapBtn.classList.toggle('btn-on', state.tempoMapEnabled);
+      toggleTempoMapBtn.textContent = `MAP: ${state.tempoMapEnabled ? 'ON' : 'OFF'}`;
+      persistConsolePreferences();
+    });
+
+    function buildBarQuickMap() {
+      barQuickMapEl.innerHTML = '';
+      for (let b = 1; b <= 8; b++) {
+        const btn = document.createElement('button');
+        btn.className = `bar-pick-btn guard ${b === state.currentBarNumber ? 'current-bar' : ''}`;
+        btn.dataset.targetBar = b;
+        btn.textContent = `B${b}`;
+        btn.addEventListener('click', () => jumpToTargetBar(b));
+        barQuickMapEl.appendChild(btn);
+      }
+      applyStageLockUI();
+    }
+
+    document.querySelectorAll('[data-bar-jump]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        jumpToTargetBar((state.currentBarNumber || 1) + Number(btn.dataset.barJump));
+      });
+    });
+
+    document.getElementById('setOffsetNowBtn').addEventListener('click', () => {
+      if (!state.dataBuffer) return;
+      const { endSec } = getEffectiveTrimBounds();
+      const cur = Math.max(0, Math.min(getCurrentDataFileSec(), endSec - 0.2));
+      state.trimStartSec = Number(cur.toFixed(3));
+      state.downbeatOffsetSec = state.trimStartSec;
+      state.seekOffsetSec = 0;
+      document.getElementById('offsetSecInput').value = state.trimStartSec.toFixed(3);
+      relaunchDataAfterTrimChange();
+      updateDataProgressMeter();
+    });
+
+    document.getElementById('resetDataGain100Btn').addEventListener('click', () => {
+      state.dataGainL = 1.0;
+      state.dataGainR = 1.0;
+      document.getElementById('dataGainLSlider').value = 1.0;
+      document.getElementById('dataGainRSlider').value = 1.0;
+      document.getElementById('dataGainLVal').textContent = '100%';
+      document.getElementById('dataGainRVal').textContent = '100%';
+      applyDataGains();
+      syncAllMixerSlidersUI();
+      persistConsolePreferences();
+      autoSaveLoadedSongMeta();
+    });
+
+    let percGrooveSaveTimer = null;
+    function autoSaveActivePercGroove() {
+      clearTimeout(percGrooveSaveTimer);
+      // Snapshot key + steps at schedule time: switching preset / pressing reset within the
+      // debounce window must NOT write the new state into the old preset's slot (or vice versa).
+      const savedKey = state.activePresetKey || 'samcha';
+      const savedSteps = {};
+      percussionInstruments.forEach((i) => { savedSteps[i.id] = [...i.steps]; });
+      percGrooveSaveTimer = setTimeout(async () => {
+        try {
+          const key = savedKey;
+          const snapshot = { ...savedSteps };
+          if (key !== 'clear') {
+            groovePresets[key] = snapshot;
+            const savedAll = (await loadSettingFromDB('custom_perc_presets_v2')) || {};
+            savedAll[key] = snapshot;
+            await saveSettingToDB('custom_perc_presets_v2', savedAll);
+            await savePercPresetMetaToDB(key);
+          }
+          await saveSettingToDB('custom_perc_groove', Object.keys(snapshot).map((id) => ({ id, steps: snapshot[id] })));
+        } catch (_) {}
+      }, 300);
+    }
+
+    function shiftAllPercussionSteps(direction) {
+      const len = state.activeStepLength;
+      percussionInstruments.forEach((inst) => {
+        const slice = inst.steps.slice(0, len);
+        if (direction < 0) slice.push(slice.shift());
+        else slice.unshift(slice.pop());
+        for (let i = 0; i < len; i++) inst.steps[i] = slice[i];
+      });
+      renderSequencerGrid();
+      autoSaveActivePercGroove();
+    }
+
+    shiftLeftBtn.addEventListener('click', () => shiftAllPercussionSteps(-1));
+    shiftRightBtn.addEventListener('click', () => shiftAllPercussionSteps(1));
+
+    document.querySelectorAll('[data-slot-load]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        pendingMetroSlotKey = btn.dataset.slotLoad;
+        metroSlotFileInput.value = '';
+        metroSlotFileInput.click();
+      });
+    });
+
+    metroSlotFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !pendingMetroSlotKey) return;
+      const key = pendingMetroSlotKey;
+      pendingMetroSlotKey = null;
+      try {
+        await initAudioGraph();
+        await ensureAudioRunning();
+        const raw = await file.arrayBuffer();
+        metroSampleSlots[key].buffer = await audioCtx.decodeAudioData(raw.slice(0));
+        metroSampleSlots[key].name = file.name;
+        await saveSettingToDB(`metro_slot_${key}`, { name: file.name, audioData: raw.slice(0) });
+        refreshMetroSlotUI();
+        notify(`บันทึกเสียง Metronome (${key.toUpperCase()}) เรียบร้อย ✓`);
+      } catch (_) {
+        notify('ไม่สามารถอ่านไฟล์เสียง Metronome นี้ได้');
+      }
+    });
+
+    document.querySelectorAll('[data-slot-test]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await initAudioGraph();
+        await ensureAudioRunning();
+        await ensureBundledSamplesLoaded();
+        const slot = btn.dataset.slotTest;
+        const vol = slot === 'accent' ? (state.metroAccentVol ?? 1.0) : (slot === 'beat' ? (state.metroBeatVol ?? 1.0) : (state.metroSubVol ?? 1.0));
+        triggerMetroSlotType(slot, audioCtx.currentTime, vol);
+      });
+    });
+
+    document.querySelectorAll('[data-slot-clr]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const key = btn.dataset.slotClr;
+        const cap = key[0].toUpperCase() + key.slice(1);
+        metroSampleSlots[key].buffer = null;
+        metroSampleSlots[key].name = `Built-in ${cap}`;
+        await saveSettingToDB(`metro_slot_${key}`, null);
+        refreshMetroSlotUI();
+      });
+    });
+
+    async function loadSavedMetroSlotsFromDB() {
+      for (const key of ['accent', 'beat', 'sub']) {
+        try {
+          const saved = await loadSettingFromDB(`metro_slot_${key}`);
+          if (saved && saved.audioData) {
+            await initAudioGraph();
+            metroSampleSlots[key].buffer = await audioCtx.decodeAudioData(saved.audioData.slice(0));
+            metroSampleSlots[key].name = saved.name || `Custom ${key}`;
+          }
+        } catch (_) {}
+      }
+      refreshMetroSlotUI();
+    }
+
+    document.getElementById('quickPickFileBtn').addEventListener('click', () => {
+      const inp = document.getElementById('dataFileInput');
+      inp.value = '';
+      inp.click();
+    });
+
+    document.getElementById('toggleTrackEditBtn').addEventListener('click', (e) => {
+      const bar = document.getElementById('trackEditBar');
+      const trimBar = document.getElementById('trimBarRow');
+      const trimActions = document.getElementById('trimEditActions');
+      const barJumpSec = document.querySelector('.data-barjump-sec');
+      const open = bar.classList.toggle('open');
+      if (trimBar) trimBar.classList.toggle('open', open);
+      if (trimActions) trimActions.classList.toggle('open', open);
+      if (barJumpSec) barJumpSec.classList.toggle('open', open);
+      e.currentTarget.classList.toggle('btn-on', open);
+      e.currentTarget.setAttribute('aria-pressed', String(open));
+    });
+
+    document.getElementById('addQueueSongsBtn').addEventListener('click', () => {
+      const inp = document.getElementById('quickAddQueueInput');
+      inp.value = '';
+      inp.click();
+    });
+
+    document.getElementById('addQueueFolderBtn').addEventListener('click', () => {
+      const inp = document.getElementById('quickAddFolderInput');
+      inp.value = '';
+      inp.click();
+    });
+
+    const AUDIO_EXT_RE = /\.(wav|mp3|m4a|aac|aif|aiff|flac|caf|ogg|opus|mp4)$/i;
+    async function importFilesIntoQueue(rawFiles, fromFolder = false) {
+      let files = Array.from(rawFiles || []).filter((f) => {
+        if (!f || !f.name || f.name.startsWith('.')) return false;
+        if (!fromFolder) return true;
+        return (f.type && f.type.startsWith('audio/')) || AUDIO_EXT_RE.test(f.name);
+      });
+      if (!files.length) {
+        if (fromFolder) notify('ไม่พบไฟล์เสียงในโฟลเดอร์ที่เลือก');
+        return;
+      }
+      if (fromFolder) {
+        files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+      }
+      await initAudioGraph();
+      await ensureAudioRunning();
+      if (files.length > 1) notify(`กำลังนำเข้า ${files.length} เพลง...`, 2500);
+
+      let firstAddedId = null;
+      let firstAddedIdx = -1;
+      let addedCount = 0;
+      const failedFiles = [];
+
+      for (const file of files) {
+        try {
+          const raw = await file.arrayBuffer();
+          const decoded = await audioCtx.decodeAudioData(raw.slice(0));
+          const detected = analyzeRightChannelClicks(decoded);
+          const title = file.name.replace(/\.[^/.]+$/, '').trim() || file.name;
+          const savedTrim = await loadSettingFromDB(`trim_by_file::${file.name}`);
+          const autoTrim = (savedTrim && savedTrim.trimStartSec != null && savedTrim.trimEndSec != null)
+            ? null
+            : detectTightWaveformTrim(decoded);
+          const songBpm = detected.found ? detected.bpm : (savedTrim?.songBpm || 120);
+          const trimStartSec = savedTrim?.trimStartSec ?? autoTrim.startSec;
+          const trimEndSec = savedTrim?.trimEndSec ?? autoTrim.endSec;
+          const songId = `song_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+          await saveSongRecordToDB({
+            id: songId,
+            title,
+            fileName: file.name,
+            audioData: raw.slice(0),
+            songBpm,
+            downbeatOffsetSec: trimStartSec,
+            trimStartSec,
+            trimEndSec,
+            pitchSemitones: 0,
+            dataGainL: 1.0,
+            dataGainR: 1.0
+          });
+
+          const order = state.setlistItems.length;
+          await addSetlistItemToDB({
+            queueId: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            songId,
+            title,
+            songBpm,
+            pitchSemitones: 0,
+            dataGainL: 1.0,
+            dataGainR: 1.0,
+            order
+          });
+
+          state.setlistItems = await getAllSetlistItemsFromDB();
+          addedCount++;
+          if (!firstAddedId) {
+            firstAddedId = songId;
+            firstAddedIdx = state.setlistItems.length - 1;
+          }
+        } catch (err) { failedFiles.push(file.name); }
+      }
+      if (addedCount > 0) notify(`เพิ่มเข้าคิวแล้ว ${addedCount} เพลง (พร้อมเล่นออฟไลน์ ✓)`);
+      if (failedFiles.length) notify(`อ่านไฟล์ไม่ได้ (${failedFiles.length}): ${failedFiles.join(', ')}`, 6000);
+
+      if (!state.dataBuffer && firstAddedId) {
+        await recallSongById(firstAddedId, firstAddedIdx, false);
+      } else {
+        renderSetlistQueueList();
+      }
+    }
+
+    document.getElementById('quickAddQueueInput').addEventListener('change', (e) => importFilesIntoQueue(e.target.files, false));
+    document.getElementById('quickAddFolderInput').addEventListener('change', (e) => importFilesIntoQueue(e.target.files, true));
+
+    document.querySelectorAll('[data-right-tab]').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => {
+        const target = tabBtn.dataset.rightTab;
+        document.querySelectorAll('[data-right-tab]').forEach((b) => {
+          const isActive = b === tabBtn;
+          b.classList.toggle('active', isActive);
+          b.setAttribute('aria-selected', String(isActive));
+        });
+        document.getElementById('view-metronome').classList.toggle('active', target === 'metronome');
+        document.getElementById('view-percussion').classList.toggle('active', target === 'percussion');
+        document.getElementById('view-setup').classList.toggle('active', target === 'setup');
+        document.getElementById('view-mixer').classList.toggle('active', target === 'mixer');
+        document.getElementById('rightPane').dataset.modeTheme = target;
+        // Rhythm Box full-screen embed is superseded by the in-pane Studio One mixer console.
+        const rbEmbed = document.getElementById('rbMixerEmbed');
+        if (rbEmbed) rbEmbed.hidden = true;
+        // Never silence percussion when switching between METRONOME, PERCUSSION, SETUP, MIXER
+
+        if (target === 'percussion') {
+          state.rightView = 'percussion';
+          document.getElementById('rightViewTitle').textContent = 'PERCUSSION';
+          engageAutoLinkedPercussionMode();
+        } else if (target === 'setup') {
+          state.rightView = 'setup';
+          document.getElementById('rightViewTitle').textContent = 'SETUP';
+          applyPercGains();
+        } else if (target === 'mixer') {
+          state.rightView = 'mixer';
+          document.getElementById('rightViewTitle').textContent = 'MIXER';
+          applyPercGains();
+          if (typeof syncAllMixerSlidersUI === 'function') syncAllMixerSlidersUI();
+          if (typeof syncScMixer === 'function') syncScMixer();
+        } else {
+          state.rightView = 'metronome';
+          document.getElementById('rightViewTitle').textContent = 'METRONOME';
+          applyPercGains();
+        }
+        updateModeBadge();
+      });
+    });
+
+    // Rhythm Box console embed — ปุ่มกลับจากคอนโซลกลับเข้าหน้า SoulCiety
+    const rbBackBtn = document.getElementById('rbMixerBackBtn');
+    if (rbBackBtn) {
+      rbBackBtn.addEventListener('click', () => {
+        const rbEmbed = document.getElementById('rbMixerEmbed');
+        if (rbEmbed) rbEmbed.hidden = true;
+        state.rightView = 'metronome';
+        document.getElementById('view-metronome').classList.add('active');
+        document.getElementById('view-percussion').classList.remove('active');
+        document.getElementById('view-setup').classList.remove('active');
+        document.getElementById('view-mixer').classList.remove('active');
+        document.getElementById('rightPane').dataset.modeTheme = 'metronome';
+        const t = document.getElementById('rightViewTitle');
+        if (t) t.textContent = 'METRONOME';
+        document.querySelectorAll('[data-right-tab]').forEach((b) => {
+          const on = b.dataset.rightTab === 'metronome';
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', String(on));
+        });
+        updateModeBadge();
+      });
+    }
+
+
+    function ensure32StepsOnInstruments() {
+      percussionInstruments.forEach((inst) => {
+        if (!Array.isArray(inst.steps)) inst.steps = Array(32).fill(0);
+        if (inst.steps.length === 16) inst.steps = [...inst.steps, ...inst.steps];
+        while (inst.steps.length < 32) inst.steps.push(0);
+      });
+    }
+    ensure32StepsOnInstruments();
+
+    function setStepLength(len) {
+      state.percBars = len === 32 ? 2 : 1;
+      state.activeStepLength = getPercTotalSteps();
+      if (state.percBars !== 2) state.editingSeqBar = 0;
+      state.seqStepIndex = state.seqStepIndex % state.activeStepLength;
+      stepLen8Btn.classList.toggle('btn-on', false);
+      stepLen16Btn.classList.toggle('btn-on', state.percBars === 1);
+      stepLen32Btn.classList.toggle('btn-on', state.percBars === 2);
+      const is2Bar = state.percBars === 2;
+      seqPageBar1Btn.style.display = is2Bar ? '' : 'none';
+      seqPageBar2Btn.style.display = is2Bar ? '' : 'none';
+      copyBar1To2Btn.style.display = is2Bar ? '' : 'none';
+      seqPageBar1Btn.classList.toggle('btn-on', state.editingSeqBar === 0);
+      seqPageBar2Btn.classList.toggle('btn-on', state.editingSeqBar === 1);
+      renderSequencerGrid();
+      persistConsolePreferences();
+    }
+
+    stepLen8Btn.addEventListener('click', () => setStepLength(8));
+    stepLen16Btn.addEventListener('click', () => setStepLength(16));
+    stepLen32Btn.addEventListener('click', () => setStepLength(32));
+
+    seqPageBar1Btn.addEventListener('click', () => {
+      state.editingSeqBar = 0;
+      seqPageBar1Btn.classList.add('btn-on');
+      seqPageBar2Btn.classList.remove('btn-on');
+      renderSequencerGrid();
+    });
+
+    seqPageBar2Btn.addEventListener('click', () => {
+      state.editingSeqBar = 1;
+      seqPageBar2Btn.classList.add('btn-on');
+      seqPageBar1Btn.classList.remove('btn-on');
+      renderSequencerGrid();
+    });
+
+    copyBar1To2Btn.addEventListener('click', () => {
+      const barLen = getActivePercGrid().stepsPerBar;
+      percussionInstruments.forEach((inst) => {
+        for (let i = 0; i < barLen; i++) inst.steps[i + barLen] = inst.steps[i];
+      });
+      state.editingSeqBar = 1;
+      seqPageBar2Btn.classList.add('btn-on');
+      seqPageBar1Btn.classList.remove('btn-on');
+      renderSequencerGrid();
+      autoSaveActivePercGroove();
+    });
+
+    copyHalfBtn.addEventListener('click', () => {
+      const barLen = getActivePercGrid().stepsPerBar;
+      const half = Math.floor(barLen / 2);
+      const off = state.percBars === 2 ? state.editingSeqBar * barLen : 0;
+      percussionInstruments.forEach((inst) => {
+        for (let i = 0; i < half; i++) inst.steps[off + i + half] = inst.steps[off + i];
+      });
+      renderSequencerGrid();
+      autoSaveActivePercGroove();
+    });
+
+    function applyStageLockUI() {
+      stageLockBtn.classList.toggle('btn-on', state.stageLocked);
+      stageLockBtn.textContent = state.stageLocked ? 'LOCK: ON' : 'LOCK: OFF';
+      stageLockBtn.setAttribute('aria-pressed', String(state.stageLocked));
+      // Lock EVERYTHING performance-critical: buttons, selects, inputs, canvases, faders and the BPM keypad
+      document.querySelectorAll('.guard, input[type="range"], #bpmKeypadBox').forEach((el) => {
+        if (el.id === 'stageLockBtn') return;
+        el.classList.toggle('locked-out', state.stageLocked);
+        el.toggleAttribute('inert', state.stageLocked); // also blocks keyboard focus/activation
+      });
+      const finePointer = window.matchMedia('(pointer: fine)').matches;
+      document.querySelectorAll('.live-queue-row').forEach((r) => { r.draggable = !state.stageLocked && finePointer; });
+    }
+
+    panicMuteBtn.addEventListener('click', async () => {
+      await initAudioGraph();
+      await ensureAudioRunning();
+      state.panicMutedAll = !state.panicMutedAll;
+      panicMuteBtn.classList.toggle('muted', state.panicMutedAll);
+      panicMuteBtn.textContent = state.panicMutedAll ? 'UNMUTE ALL' : 'PANIC MUTE';
+      panicMuteBtn.setAttribute('aria-pressed', String(state.panicMutedAll));
+      applyPanicMuteGain();
+      updateModeBadge();
+    });
+
+    resyncBeat1Btn.addEventListener('click', resyncDownbeatToBeat1);
+
+    const keepAwakeBtn = document.getElementById('keepAwakeBtn');
+    function updateKeepAwakeButtonUI() {
+      if (!keepAwakeBtn) return;
+      const on = Boolean(state.keepScreenAwake);
+      keepAwakeBtn.classList.toggle('btn-on', on);
+      keepAwakeBtn.setAttribute('aria-pressed', String(on));
+      keepAwakeBtn.textContent = on ? '☀ จอค้าง: ON' : '☀ จอค้าง: OFF';
+    }
+    if (keepAwakeBtn) {
+      keepAwakeBtn.addEventListener('click', async () => {
+        state.keepScreenAwake = !state.keepScreenAwake;
+        updateKeepAwakeButtonUI();
+        persistConsolePreferences();
+        if (state.keepScreenAwake) {
+          await requestScreenWakeLock();
+          if (typeof startBgAudioKeepAlive === 'function') { try { startBgAudioKeepAlive(); } catch (_) {} }
+          notify('☀ ล็อกหน้าจอเปิดค้างไว้ตลอดเวลาแล้ว', 2400);
+        } else {
+          if (!state.isRunning && !state.isDataPlaying) releaseScreenWakeLock(true);
+          notify('ปิดการล็อกหน้าจอค้างแล้ว', 2000);
+        }
+      });
+    }
+    // Re-engage Screen Wake Lock on first touch after page reload if user left it ON
+    window.addEventListener('pointerdown', () => {
+      if (state.keepScreenAwake && !wakeLockSentinel) {
+        requestScreenWakeLock();
+      }
+    }, { passive: true });
+    document.getElementById('metroBeat1Btn')?.addEventListener('click', resyncDownbeatToBeat1);
+    stageLockBtn.addEventListener('click', () => { state.stageLocked = !state.stageLocked; applyStageLockUI(); });
+
+    // Step values: 0 = off, 1/2/3 = S/M/H shortcuts, 4..127 = raw MIDI velocity (MPC-style, set by long-press + drag)
+    function stepVelClass(v) { return v <= 0 ? '' : (v <= 3 ? 'lv' + v : (v <= 55 ? 'lv1' : (v <= 100 ? 'lv2' : 'lv3'))); }
+    function getStepLabel(vel, stepIdx = -1) {
+      if (vel >= 4) return String(Math.round(vel));
+      if (vel === 1) return 'S';
+      if (vel === 2) return 'M';
+      if (vel === 3) return 'H';
+      const g = getActivePercGrid();
+      if (stepIdx >= 0 && stepIdx % g.stepsPerBeat === 0) {
+        return g.compound68 ? String(stepIdx + 1) : String(Math.floor(stepIdx / g.stepsPerBeat) + 1);
+      }
+      return '';
+    }
+
+    let ezVelBrushMode = 'cycle'; // 'cycle' | '1' | '2' | '3'
+    let ezSelectedInstId = null;
+
+    function syncEzInstInspector() {
+      const inst = percussionInstruments.find((i) => i.id === ezSelectedInstId) || percussionInstruments[0];
+      if (!inst) return;
+      ezSelectedInstId = inst.id;
+      const nameEl = document.getElementById('ezSelectedInstName');
+      const volS = document.getElementById('ezInstVolSlider');
+      const volV = document.getElementById('ezInstVolVal');
+      const tuneS = document.getElementById('ezInstTuneSlider');
+      const tuneV = document.getElementById('ezInstTuneVal');
+      const fmtTune = (c) => `${c > 0 ? '+' : ''}${(c / 100).toFixed(2)}st`;
+      if (nameEl) nameEl.textContent = inst.name;
+      if (volS) { volS.value = String(inst.gain ?? 1.0); volS.dataset.defaultValue = '1'; }
+      if (volV) volV.textContent = `${Math.round((inst.gain ?? 1.0) * 100)}%`;
+      if (tuneS) { tuneS.value = String(inst.tune || 0); tuneS.dataset.defaultValue = '0'; }
+      if (tuneV) tuneV.textContent = fmtTune(inst.tune || 0);
+      document.querySelectorAll('#sequencerGrid .pad-inst').forEach((el) => {
+        el.classList.toggle('selected-inst', el.dataset.instId === inst.id);
+      });
+    }
+
+    (function initEzEditorControls() {
+      document.querySelectorAll('[data-vel-brush]').forEach((b) => {
+        b.addEventListener('click', () => {
+          ezVelBrushMode = b.dataset.velBrush || 'cycle';
+          document.querySelectorAll('[data-vel-brush]').forEach((x) => x.classList.toggle('btn-on', x === b));
+        });
+      });
+      const volS = document.getElementById('ezInstVolSlider');
+      const volV = document.getElementById('ezInstVolVal');
+      if (volS) {
+        volS.addEventListener('input', (e) => {
+          const inst = percussionInstruments.find((i) => i.id === ezSelectedInstId);
+          if (!inst) return;
+          inst.gain = Number(e.target.value);
+          if (volV) volV.textContent = `${Math.round(inst.gain * 100)}%`;
+          const badge = document.querySelector(`#sequencerGrid .pad-inst[data-inst-id="${inst.id}"] .pad-inst-badge`);
+          if (badge) badge.textContent = `${Math.round(inst.gain * 100)}%`;
+        });
+        volS.addEventListener('change', () => savePercMixerGainsToDB());
+      }
+      const tuneS = document.getElementById('ezInstTuneSlider');
+      const tuneV = document.getElementById('ezInstTuneVal');
+      if (tuneS) {
+        const fmtTune = (c) => `${c > 0 ? '+' : ''}${(c / 100).toFixed(2)}st`;
+        tuneS.addEventListener('input', (e) => {
+          const inst = percussionInstruments.find((i) => i.id === ezSelectedInstId);
+          if (!inst) return;
+          inst.tune = Number(e.target.value);
+          if (tuneV) tuneV.textContent = fmtTune(inst.tune);
+        });
+        tuneS.addEventListener('change', async () => {
+          const inst = percussionInstruments.find((i) => i.id === ezSelectedInstId);
+          if (!inst) return;
+          await initAudioGraph(); await ensureAudioRunning();
+          triggerPercussionLayer(inst, 3, audioCtx.currentTime);
+          savePercTuneToDB();
+        });
+      }
+    })();
+
+    function stepVelBarPct(v) {
+      if (!v || v <= 0) return 0;
+      if (v === 1) return 38;
+      if (v === 2) return 68;
+      if (v === 3) return 100;
+      return Math.max(14, Math.min(100, Math.round((v / 127) * 100)));
+    }
+
+    const percSelectedInstIds = new Set();
+
+    function syncPercSelectedInstsForCurrentPattern() {
+      percSelectedInstIds.clear();
+      percussionInstruments.forEach((inst) => {
+        if (Array.isArray(inst.steps) && inst.steps.some((v) => v > 0)) {
+          percSelectedInstIds.add(inst.id);
+        }
+      });
+      if (percSelectedInstIds.size === 0) {
+        ['conga_hi', 'conga_lo', 'bongo_hi', 'cowbell'].forEach((id) => percSelectedInstIds.add(id));
+      }
+    }
+
+    function renderEzInstPickerDrawer() {
+      const drawer = document.getElementById('ezInstPickerDrawer');
+      const toggleBtn = document.getElementById('ezToggleInstPickerBtn');
+      let visibleCount = 0;
+      percussionInstruments.forEach((inst) => {
+        const hasNotes = Array.isArray(inst.steps) && inst.steps.some((v) => v > 0);
+        if (hasNotes || percSelectedInstIds.has(inst.id)) visibleCount += 1;
+      });
+      if (toggleBtn) {
+        toggleBtn.textContent = `🥁 เครื่องดนตรี (${visibleCount}/${percussionInstruments.length})`;
+      }
+      if (!drawer) return;
+      const frag = document.createDocumentFragment();
+      percussionInstruments.forEach((inst) => {
+        const hasNotes = Array.isArray(inst.steps) && inst.steps.some((v) => v > 0);
+        const isAdded = percSelectedInstIds.has(inst.id);
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'ez-inst-chip' + (hasNotes ? ' has-notes' : (isAdded ? ' user-added' : ''));
+        chip.textContent = (hasNotes ? '● ' : (isAdded ? '✓ ' : '+ ')) + inst.name;
+        chip.addEventListener('click', () => {
+          if (hasNotes) {
+            // Selecting an instrument that already has notes is intentionally a no-op (it is already
+            // visible); the previous selectEzInstrument() helper was never defined in the codebase.
+            notify(`${inst.name} มีโน้ตอยู่แล้ว — ลบโน้ตออกก่อนหากต้องการซ่อน`, 2200);
+            return;
+          }
+          if (percSelectedInstIds.has(inst.id)) {
+            percSelectedInstIds.delete(inst.id);
+          } else {
+            percSelectedInstIds.add(inst.id);
+          }
+          renderSequencerGrid(true);
+        });
+        frag.appendChild(chip);
+      });
+      const onlyNotesBtn = document.createElement('button');
+      onlyNotesBtn.type = 'button';
+      onlyNotesBtn.className = 'btn-sm';
+      onlyNotesBtn.style.marginLeft = 'auto';
+      onlyNotesBtn.style.minHeight = '28px';
+      onlyNotesBtn.style.fontSize = '0.68rem';
+      onlyNotesBtn.textContent = 'เฉพาะที่มีโน้ต';
+      onlyNotesBtn.addEventListener('click', () => {
+        syncPercSelectedInstsForCurrentPattern();
+        renderSequencerGrid(true);
+      });
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = 'btn-sm';
+      allBtn.style.minHeight = '28px';
+      allBtn.style.fontSize = '0.68rem';
+      allBtn.textContent = 'ทั้งหมด';
+      allBtn.addEventListener('click', () => {
+        percussionInstruments.forEach((inst) => percSelectedInstIds.add(inst.id));
+        renderSequencerGrid(true);
+      });
+      frag.append(onlyNotesBtn, allBtn);
+      drawer.replaceChildren(frag);
+    }
+
+    const ezToggleInstPickerBtn = document.getElementById('ezToggleInstPickerBtn');
+    if (ezToggleInstPickerBtn) {
+      ezToggleInstPickerBtn.addEventListener('click', () => {
+        const drawer = document.getElementById('ezInstPickerDrawer');
+        if (drawer) {
+          drawer.classList.toggle('open');
+          renderEzInstPickerDrawer();
+        }
+      });
+    }
+
+    let prevHighlightedSeqCells = [];
+
+    function renderSequencerGrid(forceRender = false) {
+      ensure32StepsOnInstruments();
+      const edBd = document.getElementById('percEditorModalBackdrop');
+      if (!forceRender && edBd && !edBd.classList.contains('open')) return;
+      if (percSelectedInstIds.size === 0) syncPercSelectedInstsForCurrentPattern();
+      renderEzInstPickerDrawer();
+      prevHighlightedSeqCells = [];
+      const seqFrag = document.createDocumentFragment();
+      const g = getActivePercGrid();
+      const visibleCount = g.stepsPerBar;
+      const stepOffset = state.percBars === 2 ? state.editingSeqBar * visibleCount : 0;
+      const gridCols = `146px repeat(${visibleCount}, minmax(26px, 1fr))`;
+
+      // Sticky Beat Ruler Header (EZdrummer style)
+      const ruler = document.createElement('div');
+      ruler.className = 'pad-row-16 pad-ruler-row';
+      ruler.style.gridTemplateColumns = gridCols;
+      const corner = document.createElement('div');
+      corner.className = 'dim-txt';
+      corner.style.fontWeight = '800';
+      corner.style.paddingLeft = '6px';
+      corner.textContent = state.percBars === 2
+        ? `BAR ${state.editingSeqBar + 1}/2 · ${g.label}`
+        : g.label;
+      ruler.appendChild(corner);
+
+      for (let localStep = 0; localStep < visibleCount; localStep++) {
+        const absStep = stepOffset + localStep;
+        const cell = document.createElement('div');
+        const isBeatStart = localStep % g.stepsPerBeat === 0;
+        const beatNum = Math.floor(localStep / g.stepsPerBeat) + 1;
+        cell.className = `pad-ruler-cell ${isBeatStart ? 'beat-head' : ''} ${isBeatStart && localStep > 0 ? 'bar-mark' : ''}`;
+        cell.dataset.rulerStep = absStep;
+        cell.textContent = g.compound68
+          ? String(localStep + 1)
+          : (isBeatStart ? String(beatNum) : (g.subLabels[localStep % g.stepsPerBeat] || ''));
+        ruler.appendChild(cell);
+      }
+      seqFrag.appendChild(ruler);
+
+      percussionInstruments.forEach((inst) => {
+        const hasNotes = Array.isArray(inst.steps) && inst.steps.some((v) => v > 0);
+        if (!hasNotes && !percSelectedInstIds.has(inst.id)) return;
+        const row = document.createElement('div');
+        row.className = 'pad-row-16';
+        row.style.gridTemplateColumns = gridCols;
+
+        const head = document.createElement('div');
+        head.className = 'pad-inst';
+        head.dataset.instId = inst.id;
+        head.title = `แตะเพื่อเลือกและฟังเสียง ${inst.name}`;
+        const nm = document.createElement('div');
+        nm.className = 'pad-inst-top';
+        nm.textContent = inst.name;
+        const badge = document.createElement('span');
+        badge.className = 'pad-inst-badge';
+        badge.textContent = `${Math.round((inst.gain ?? 1.0) * 100)}%`;
+        head.append(nm, badge);
+        head.addEventListener('click', async () => {
+          ezSelectedInstId = inst.id;
+          syncEzInstInspector();
+          await initAudioGraph();
+          await ensureAudioRunning();
+          triggerPercussionLayer(inst, 3, audioCtx.currentTime);
+        });
+        row.appendChild(head);
+
+        for (let localStep = 0; localStep < visibleCount; localStep++) {
+          const absStep = stepOffset + localStep;
+          const btn = document.createElement('button');
+          const vel = inst.steps[absStep] || 0;
+          const beatGroupAlt = Math.floor(localStep / g.stepsPerBeat) % 2 === 1;
+          const isBarMark = localStep > 0 && localStep % g.stepsPerBeat === 0;
+          const isBeat1Col = localStep === 0;
+          const baseCls = `beat-pad guard ${beatGroupAlt ? 'beat-grp-alt' : ''} ${isBarMark ? 'bar-mark' : ''} ${isBeat1Col ? 'bar-mark-first' : ''}`;
+          const lblSpan = document.createElement('span');
+          lblSpan.className = 'vel-lbl';
+          btn.appendChild(lblSpan);
+
+          const paintStep = (nv) => {
+            btn.className = `${baseCls} ${stepVelClass(nv)}`;
+            btn.style.setProperty('--vel-pct', `${stepVelBarPct(nv)}%`);
+            lblSpan.textContent = getStepLabel(nv, localStep);
+            btn.title = nv >= 4 ? `VELOCITY ${Math.round(nv)}` : '';
+          };
+          btn.dataset.step = absStep;
+          paintStep(vel);
+
+          // EZdrummer-style instant vertical velocity drag (touch-action: none prevents any screen scrolling!)
+          let pointerDown = false, didDrag = false, startY = 0, startVel = 0, suppressClick = false;
+          const effVel = (v) => v >= 4 ? v : (PERC_LEVEL_VEL[v] || 82);
+          btn.addEventListener('contextmenu', (e) => e.preventDefault());
+          btn.addEventListener('pointerdown', (e) => {
+            if (btn.disabled) return;
+            e.preventDefault();
+            ezSelectedInstId = inst.id;
+            syncEzInstInspector();
+            pointerDown = true;
+            didDrag = false;
+            startY = e.clientY;
+            startVel = inst.steps[absStep] > 0 ? effVel(inst.steps[absStep]) : 90;
+            try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+          });
+          btn.addEventListener('pointermove', (e) => {
+            if (!pointerDown) return;
+            const dy = startY - e.clientY;
+            if (!didDrag && Math.abs(dy) < 7) return;
+            didDrag = true;
+            const raw = Math.round(startVel + dy * 1.15);
+            const nv = raw < 10 ? 0 : Math.max(10, Math.min(127, raw));
+            inst.steps[absStep] = nv;
+            paintStep(nv);
+            btn.classList.add('dragging-vel');
+          });
+          const endPointer = async () => {
+            if (!pointerDown) return;
+            pointerDown = false;
+            btn.classList.remove('dragging-vel');
+            if (didDrag) {
+              didDrag = false;
+              suppressClick = true;
+              if (inst.steps[absStep] > 0) {
+                try {
+                  await initAudioGraph(); await ensureAudioRunning();
+                  triggerPercussionLayer(inst, inst.steps[absStep], audioCtx.currentTime);
+                } catch (_) {}
+              }
+              autoSaveActivePercGroove();
+            }
+          };
+          btn.addEventListener('pointerup', endPointer);
+          btn.addEventListener('pointercancel', endPointer);
+          btn.addEventListener('click', async () => {
+            if (suppressClick) { suppressClick = false; return; }
+            const cur = inst.steps[absStep] || 0;
+            let nextVal = 0;
+            if (ezVelBrushMode === 'cycle') {
+              // Fast musical cycle: OFF -> M -> H -> S -> OFF
+              if (cur === 0) nextVal = 2;
+              else if (cur === 2) nextVal = 3;
+              else if (cur === 3) nextVal = 1;
+              else nextVal = 0;
+            } else {
+              const targetLv = Number(ezVelBrushMode) || 2;
+              nextVal = cur === targetLv ? 0 : targetLv;
+            }
+            inst.steps[absStep] = nextVal;
+            paintStep(nextVal);
+            if (nextVal > 0 && !state.percPlaying) {
+              try {
+                await initAudioGraph(); await ensureAudioRunning();
+                triggerPercussionLayer(inst, nextVal, audioCtx.currentTime);
+              } catch (_) {}
+            }
+            autoSaveActivePercGroove();
+          });
+          row.appendChild(btn);
+        }
+        seqFrag.appendChild(row);
+      });
+      sequencerGridEl.replaceChildren(seqFrag);
+      syncEzInstInspector();
+    }
+
+    function highlightSequencerStep(activeStep) {
+      for (let i = 0; i < prevHighlightedSeqCells.length; i++) {
+        prevHighlightedSeqCells[i].classList.remove('now');
+      }
+      prevHighlightedSeqCells = [];
+      if (activeStep < 0) return;
+      const cells = sequencerGridEl.querySelectorAll(`.beat-pad[data-step="${activeStep}"], .pad-ruler-cell[data-ruler-step="${activeStep}"]`);
+      cells.forEach((cell) => {
+        cell.classList.add('now');
+        prevHighlightedSeqCells.push(cell);
+      });
+    }
+
+    let recallToken = 0;
+    async function recallSongById(songId, setlistIdx = -1, autoArmNextBar = false) {
+      const myToken = ++recallToken;
+      const song = await getSongByIdFromDB(songId);
+      if (myToken !== recallToken) return false;
+      if (!song) return false;
+      if (!song.audioData) return notify(`"${song.title}" is metadata from backup — please load the original audio file first.`);
+      await initAudioGraph();
+      await ensureAudioRunning();
+      let decoded;
+      try {
+        decoded = await audioCtx.decodeAudioData(song.audioData.slice(0));
+      } catch (_) {
+        if (String(songId).startsWith('gdrive_')) {
+          try { await deleteSongFromDB(songId); } catch (_) {}
+          driveState.cachedIds.delete(songId);
+          updateDriveBadges();
+          refreshOfflineSongCountButton();
+          renderDriveLibraryList();
+          notify(`ไฟล์แคช "${song.title}" เสียหาย — ลบแคชแล้ว กรุณากดโหลดใหม่อีกครั้ง`, 6000);
+        } else {
+          notify(`ไม่สามารถถอดรหัสเพลง "${song.title}" ได้`, 5000);
+        }
+        return false;
+      }
+      if (myToken !== recallToken) return false;
+      state.detectedClickSync = analyzeRightChannelClicks(decoded);
+      state.waveformPeaks = computeWaveformPeaks(decoded);
+      const savedFileTrim = song.fileName ? await loadSettingFromDB(`trim_by_file::${song.fileName}`) : null;
+      if (myToken !== recallToken) return false;
+      state.currentSongId = song.id; state.currentAudioArrayBuffer = song.audioData.slice(0);
+      state.dataBuffer = decoded; state.currentSongTitle = song.title; state.currentFileName = song.fileName || song.title;
+      state.activeSetlistIndex = setlistIdx;
+      // Click-track detection is the source of truth for the native data-file BPM (never trust a
+      // stale filename-derived value). Prefer a fresh detection and correct any legacy stored BPM.
+      state.songBpm = state.detectedClickSync.found ? state.detectedClickSync.bpm : (song.songBpm || 120);
+      if (state.detectedClickSync.found && typeof song.songBpm === 'number' && Math.abs(song.songBpm - state.detectedClickSync.bpm) > 1) {
+        song.songBpm = state.detectedClickSync.bpm;
+        try { await saveSongRecordToDB(song); } catch (_) {}
+        if (savedFileTrim) {
+          try { await saveSettingToDB(`trim_by_file::${song.fileName}`, { ...savedFileTrim, songBpm: state.detectedClickSync.bpm }); } catch (_) {}
+        }
+        if (myToken !== recallToken) return false;
+      }
+      const needAutoTrim = (song.trimStartSec == null && savedFileTrim?.trimStartSec == null) || (song.trimEndSec == null && savedFileTrim?.trimEndSec == null);
+      const autoTrim = needAutoTrim ? detectTightWaveformTrim(decoded) : null;
+      state.trimStartSec = song.trimStartSec ?? savedFileTrim?.trimStartSec ?? song.downbeatOffsetSec ?? autoTrim?.startSec ?? 0;
+      state.trimEndSec = song.trimEndSec ?? savedFileTrim?.trimEndSec ?? autoTrim?.endSec ?? Number(decoded.duration.toFixed(3));
+      state.downbeatOffsetSec = state.trimStartSec;
+      if (needAutoTrim && song.id && (song.trimStartSec == null || song.trimEndSec == null)) {
+        // Persist initial auto-trim/BPM back to DB so future loads open immediately
+        try {
+          song.trimStartSec = state.trimStartSec;
+          song.trimEndSec = state.trimEndSec;
+          song.downbeatOffsetSec = state.trimStartSec;
+          song.songBpm = state.songBpm;
+          await saveSongRecordToDB(song);
+          if (myToken !== recallToken) return false;
+        } catch (_) {}
+      }
+      state.dataSpeedBpmDelta = 0;
+      state.dataGainL = song.dataGainL ?? 1; state.dataGainR = song.dataGainR ?? 1;
+      state.seekOffsetSec = 0; state.currentBarNumber = 1;
+      updateRClickSyncBadge();
+
+      applyLoadedSongBpm(!!autoArmNextBar);
+      songTitleInput.value = state.currentSongTitle;
+      document.getElementById('songBpmInput').value = state.songBpm;
+      document.getElementById('offsetSecInput').value = state.downbeatOffsetSec;
+      document.getElementById('dataGainLSlider').value = state.dataGainL;
+      document.getElementById('dataGainRSlider').value = state.dataGainR;
+      document.getElementById('dataGainLVal').textContent = `${Math.round(state.dataGainL * 100)}%`;
+      document.getElementById('dataGainRVal').textContent = `${Math.round(state.dataGainR * 100)}%`;
+      const queueEntry = (setlistIdx >= 0 && state.setlistItems && state.setlistItems[setlistIdx]) ? state.setlistItems[setlistIdx] : null;
+      const queueKeySt = (queueEntry && typeof queueEntry.pitchSemitones === 'number') ? queueEntry.pitchSemitones : (song.pitchSemitones ?? 0);
+      const queueSpeedBpm = (queueEntry && typeof queueEntry.speedBpm === 'number' && queueEntry.speedBpm > 0) ? queueEntry.speedBpm : null;
+      resetTempKeyAndSpeed();
+      if (queueKeySt) setPitchSemitones(queueKeySt);
+      if (queueSpeedBpm) setDataSpeedBpmDelta(Math.max(-25, Math.min(25, Math.round(queueSpeedBpm - state.songBpm))));
+
+      document.getElementById('dataFileName').textContent = `${state.currentSongTitle} (${state.songBpm} BPM)`;
+      document.getElementById('dataDurationLabel').textContent = `${decoded.duration.toFixed(1)}s`;
+      updateDataProgressMeter();
+      applyDataGains();
+      syncAllMixerSlidersUI();
+
+      if (autoArmNextBar) {
+        if (!state.isRunning) await startMasterClock();
+        if (myToken !== recallToken) return false;
+        state.exitToLiveNextBar = false;
+        state.armDataNextBar = true;
+      }
+      renderSetlistQueueList();
+      updateModeBadge();
+      preloadNextAutoSong();
+      return true;
+    }
+
+    async function reorderSetlistInDB(updatedList) {
+      const db = await openStageDatabase();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('setlist', 'readwrite');
+        const st = tx.objectStore('setlist');
+        updatedList.forEach((item, idx) => { item.order = idx; st.put(item); });
+        tx.oncomplete = res;
+        tx.onerror = () => rej(tx.error || new Error('IDB reorderSetlist error'));
+        tx.onabort = () => rej(tx.error || new Error('IDB reorderSetlist aborted'));
+      });
+    }
+
+    function updateNextUpBannerUI() {
+      const row = document.getElementById('nextUpRow');
+      const titleEl = document.getElementById('nextUpTitle');
+      if (!row || !titleEl) return;
+      const nextIdx = state.activeSetlistIndex + 1;
+      const hasNext = Boolean(state.autoChainSongs && nextIdx >= 0 && nextIdx < state.setlistItems.length);
+      if (hasNext) {
+        const nextEntry = state.setlistItems[nextIdx];
+        titleEl.textContent = nextEntry.title || nextEntry.fileName || 'Untitled';
+        row.style.display = 'flex';
+      } else {
+        row.style.display = 'none';
+      }
+    }
+
+    function renderSetlistQueueList() {
+      document.getElementById('setlistCountLabel').textContent = state.setlistItems.length;
+      renderLiveQueuePanel();
+      updateNextUpBannerUI();
+      preloadNextAutoSong();
+      applyStageLockUI();
+    }
+
+    let dragFromIdx = null;
+
+    // Keep a CUE'd song consistent after queue reorder/removal
+    function reconcileQueuedCue() {
+      const q = state.queuedManualNextSong;
+      if (!q) return;
+      let ni = q.queueId ? state.setlistItems.findIndex((i) => i.queueId === q.queueId) : -1;
+      if (ni < 0) ni = state.setlistItems.findIndex((i) => i.songId === q.songId);
+      if (ni < 0) {
+        state.queuedManualNextSong = null;
+        transitionStatusEl.textContent = 'CUE CANCELLED (SONG REMOVED)';
+      } else {
+        q.setlistIdx = ni;
+        q.queueId = state.setlistItems[ni].queueId;
+      }
+    }
+
+    async function moveQueueItem(fromIdx, toIdx) {
+      if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= state.setlistItems.length || toIdx >= state.setlistItems.length) return;
+      const [moved] = state.setlistItems.splice(fromIdx, 1);
+      state.setlistItems.splice(toIdx, 0, moved);
+      if (state.activeSetlistIndex === fromIdx) {
+        state.activeSetlistIndex = toIdx;
+      } else if (fromIdx < state.activeSetlistIndex && toIdx >= state.activeSetlistIndex) {
+        state.activeSetlistIndex -= 1;
+      } else if (fromIdx > state.activeSetlistIndex && toIdx <= state.activeSetlistIndex) {
+        state.activeSetlistIndex += 1;
+      }
+      state.preloadedNextSong = null;
+      reconcileQueuedCue();
+      await reorderSetlistInDB(state.setlistItems);
+      renderSetlistQueueList();
+    }
+
+    async function persistQueueEntryPerf(entry) {
+      try { await addSetlistItemToDB(entry); } catch (_) {}
+      // Keep the song-record KEY in sync so fresh loads (outside the queue) honour the same transposition.
+      try {
+        const song = await getSongByIdFromDB(entry.songId);
+        if (song && typeof entry.pitchSemitones === 'number') {
+          song.pitchSemitones = entry.pitchSemitones;
+          await saveSongRecordToDB(song);
+        }
+      } catch (_) {}
+      renderSetlistQueueList();
+    }
+
+    function renderLiveQueuePanel() {
+      const el = document.getElementById('liveQueueList');
+      if (!el) return;
+      el.innerHTML = '';
+      if (!state.setlistItems.length) {
+        const empty = document.createElement('div');
+        empty.className = 'live-queue-row';
+        empty.style.cursor = 'default';
+        empty.innerHTML = '<span class="dim-txt">คิวว่าง — กด "+ เลือกเพลงออฟไลน์" เพื่อเลือกเพลงที่โหลดเก็บไว้ในเครื่อง หรือ "+ ไฟล์เครื่อง"</span>';
+        el.appendChild(empty);
+        applyStageLockUI();
+        return;
+      }
+
+      state.setlistItems.forEach((entry, idx) => {
+        const isCurrent = idx === state.activeSetlistIndex;
+        const isCued = state.queuedManualNextSong && state.queuedManualNextSong.setlistIdx === idx;
+        const isPreloaded = state.preloadedNextSong && state.preloadedNextSong.setlistIdx === idx;
+
+        const row = document.createElement('div');
+        row.className = `live-queue-row ${isCurrent && state.isDataPlaying ? 'playing' : (isCurrent ? 'loaded' : '')} ${isCued ? 'cued' : ''}`;
+        row.draggable = !state.stageLocked && window.matchMedia('(pointer: fine)').matches;
+        row.dataset.idx = idx;
+
+        row.addEventListener('dragstart', (e) => {
+          dragFromIdx = idx;
+          row.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+        });
+        row.addEventListener('dragend', () => {
+          row.classList.remove('dragging');
+          document.querySelectorAll('.live-queue-row.drag-over').forEach((r) => r.classList.remove('drag-over'));
+          dragFromIdx = null;
+        });
+        row.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          row.classList.add('drag-over');
+        });
+        row.addEventListener('dragleave', () => {
+          row.classList.remove('drag-over');
+        });
+        row.addEventListener('drop', async (e) => {
+          e.preventDefault();
+          row.classList.remove('drag-over');
+          if (dragFromIdx !== null && dragFromIdx !== idx) {
+            await moveQueueItem(dragFromIdx, idx);
+          }
+        });
+
+        const leftWrap = document.createElement('div');
+        leftWrap.style.display = 'flex';
+        leftWrap.style.alignItems = 'center';
+        leftWrap.style.gap = '6px';
+        leftWrap.style.minWidth = '0';
+        leftWrap.style.flex = '1';
+
+        const grip = document.createElement('span');
+        grip.className = 'drag-grip';
+        grip.textContent = '⠿';
+        grip.title = 'Drag to reorder';
+
+        const meta = document.createElement('div');
+        meta.className = 'live-queue-meta';
+        meta.style.flex = '1';
+        meta.style.cursor = 'pointer';
+        meta.title = 'แตะชื่อเพลงเพื่อโหลดดู Waveform';
+        meta.addEventListener('click', async () => {
+          if (state.isDataPlaying) {
+            if (isCurrent) {
+              updateDataProgressMeter();
+            } else {
+              notify('กำลังเล่นเพลงอยู่ — กด CUE เพื่อคิวต่อ หรือหยุดเพลงก่อนเพื่อโหลดดู Wave');
+            }
+            return;
+          }
+          const ok = await recallSongById(entry.songId, idx, false);
+          if (ok) {
+            updateDataProgressMeter();
+            notify(`โหลด "${entry.title}" แสดง Waveform แล้ว ✓`);
+          }
+        });
+        let pillText = '';
+        let pillColor = '';
+        if (isCurrent && state.isDataPlaying) { pillText = '● PLAYING'; pillColor = '#4ade80'; }
+        else if (isCued) { pillText = '→ CUED BEAT 1'; pillColor = '#fbbf24'; }
+        else if (isCurrent) { pillText = '● LOADED'; pillColor = '#60a5fa'; }
+        else if (isPreloaded && state.autoChainSongs) { pillText = 'NEXT READY ✓'; pillColor = '#60a5fa'; }
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'live-queue-title';
+        titleEl.textContent = `${idx + 1}. ${entry.title}`;
+        const subEl = document.createElement('div');
+        subEl.className = 'live-queue-sub';
+        const bpmSpan = document.createElement('span');
+        bpmSpan.textContent = `${entry.songBpm} BPM`;
+        subEl.appendChild(bpmSpan);
+        if (pillText) {
+          const pill = document.createElement('span');
+          pill.style.color = pillColor;
+          pill.style.fontWeight = '800';
+          pill.textContent = pillText;
+          subEl.appendChild(pill);
+        }
+        meta.append(titleEl, subEl);
+
+        // Per-song performance overrides: KEY (pitch) + SPEED (target BPM) — editable before play
+        const ctrlWrap = document.createElement('div');
+        ctrlWrap.className = 'live-queue-ctrl';
+
+        const keyLabel = document.createElement('label');
+        keyLabel.textContent = 'KEY';
+        ctrlWrap.appendChild(keyLabel);
+        const keySel = document.createElement('select');
+        keySel.className = 'guard';
+        keySel.title = 'เปลี่ยนคีย์ของเพลงนี้ (กึ่งเสียง)';
+        for (let st = -12; st <= 12; st++) {
+          const o = document.createElement('option');
+          o.value = String(st);
+          o.textContent = st === 0 ? '0 (ORIG)' : (st > 0 ? `+${st}` : String(st));
+          keySel.appendChild(o);
+        }
+        keySel.value = String(Number(entry.pitchSemitones) || 0);
+        ctrlWrap.appendChild(keySel);
+
+        const spdLabel = document.createElement('label');
+        spdLabel.textContent = 'BPM';
+        ctrlWrap.appendChild(spdLabel);
+        const spdSel = document.createElement('select');
+        spdSel.className = 'guard';
+        spdSel.title = 'ตั้งความเร็ว (BPM เป้าหมาย)';
+        const nativeBpm = Math.max(30, Math.min(280, Math.round(Number(entry.songBpm) || 120)));
+        const loBpm = Math.max(30, nativeBpm - 25);
+        const hiBpm = Math.min(280, nativeBpm + 25);
+        for (let b = loBpm; b <= hiBpm; b++) {
+          const o = document.createElement('option');
+          o.value = String(b);
+          o.textContent = b === nativeBpm ? `${b} (ORIG)` : String(b);
+          spdSel.appendChild(o);
+        }
+        const curSpeed = (typeof entry.speedBpm === 'number' && entry.speedBpm > 0) ? Math.round(entry.speedBpm) : nativeBpm;
+        spdSel.value = String(Math.max(loBpm, Math.min(hiBpm, curSpeed)));
+        ctrlWrap.appendChild(spdSel);
+
+        // Prevent tapping the key/speed selects from triggering the title's load-waveform handler
+        const _stopBubble = (e) => e.stopPropagation();
+        [keySel, spdSel].forEach((s) => {
+          s.addEventListener('mousedown', _stopBubble);
+          s.addEventListener('touchstart', _stopBubble, { passive: true });
+          s.addEventListener('click', _stopBubble);
+        });
+
+        keySel.addEventListener('change', () => {
+          entry.pitchSemitones = Number(keySel.value) || 0;
+          persistQueueEntryPerf(entry);
+        });
+        spdSel.addEventListener('change', () => {
+          const v = Number(spdSel.value);
+          entry.speedBpm = (v === nativeBpm) ? null : v;
+          persistQueueEntryPerf(entry);
+        });
+
+        meta.appendChild(ctrlWrap);
+        leftWrap.append(grip, meta);
+
+        const btns = document.createElement('div');
+        btns.style.display = 'flex';
+        btns.style.gap = '4px';
+        btns.style.flexShrink = '0';
+
+        const upBtn = document.createElement('button');
+        upBtn.className = 'btn-sm guard';
+        upBtn.textContent = '▲';
+        upBtn.disabled = idx === 0;
+        upBtn.addEventListener('click', () => moveQueueItem(idx, idx - 1));
+
+        const dnBtn = document.createElement('button');
+        dnBtn.className = 'btn-sm guard';
+        dnBtn.textContent = '▼';
+        dnBtn.disabled = idx === state.setlistItems.length - 1;
+        dnBtn.addEventListener('click', () => moveQueueItem(idx, idx + 1));
+
+        const cueBtn = document.createElement('button');
+        cueBtn.className = `btn-sm ${isCued ? 'btn-on' : 'btn-arm'} guard`;
+        cueBtn.textContent = state.isDataPlaying ? 'CUE' : 'ARM';
+        cueBtn.addEventListener('click', () => queueSongForNextBar(idx));
+
+        const playNowBtn = document.createElement('button');
+        playNowBtn.className = 'btn-sm btn-go guard';
+        playNowBtn.textContent = '▶';
+        playNowBtn.title = 'Play now';
+        playNowBtn.addEventListener('click', async () => {
+          // If Metronome/Percussion is running and AUTO HANDOFF is ON, wait for bar end (Beat 1) instead of cutting mid-bar
+          if (state.autoHandoff && state.isRunning && !state.isDataPlaying) {
+            await recallSongById(entry.songId, idx, true);
+            renderLiveQueuePanel();
+            return;
+          }
+          haltDataPlaybackForLoad();
+          const ok = await recallSongById(entry.songId, idx, false);
+          if (!ok) return;
+          await initAudioGraph();
+          await ensureAudioRunning();
+          await requestScreenWakeLock();
+          if (!state.isRunning) {
+            state.isRunning = true;
+            startSchedulerTimer();
+          }
+          launchDataBufferAt(audioCtx.currentTime + 0.01, 0);
+          updateModeBadge();
+          if (typeof updateToggleButton === 'function') updateToggleButton();
+          renderLiveQueuePanel();
+        });
+
+        const rmBtn = document.createElement('button');
+        rmBtn.className = 'btn-sm btn-panic guard';
+        rmBtn.textContent = '×';
+        rmBtn.title = 'Remove from queue';
+        rmBtn.addEventListener('click', async () => {
+          const curIdx = state.setlistItems.findIndex((i) => i.queueId === entry.queueId);
+          if (curIdx < 0) return;
+          const activeQueueId = state.activeSetlistIndex >= 0 ? state.setlistItems[state.activeSetlistIndex]?.queueId : null;
+          await removeSetlistItemFromDB(entry.queueId);
+          state.setlistItems = await getAllSetlistItemsFromDB();
+          await reorderSetlistInDB(state.setlistItems);
+          state.activeSetlistIndex = activeQueueId ? state.setlistItems.findIndex((i) => i.queueId === activeQueueId) : -1;
+          state.preloadedNextSong = null;
+          reconcileQueuedCue();
+          // Free the stored audio blob when no queue entry (or loaded deck) still uses the song (keep Drive cache intact)
+          if (!String(entry.songId || '').startsWith('gdrive_') && !state.setlistItems.some((i) => i.songId === entry.songId) && state.currentSongId !== entry.songId) {
+            try { await deleteSongFromDB(entry.songId); } catch (_) {}
+            refreshOfflineSongCountButton();
+          }
+          renderSetlistQueueList();
+        });
+
+        btns.append(upBtn, dnBtn, cueBtn, playNowBtn, rmBtn);
+        row.append(leftWrap, btns);
+        el.appendChild(row);
+      });
+      applyStageLockUI();
+    }
+
+    async function refreshSavedSongsList() {
+      // Saved songs are managed directly via the unified Queue
+    }
+
+    document.getElementById('exportJsonBtn').addEventListener('click', async () => {
+      const allSongs = await getAllSongsMetaFromDB();
+      const settingsBackup = {};
+      for (const k of ['console_prefs_v1', 'custom_perc_presets_v2', 'perc_preset_gains_v1', 'perc_tune_v1', 'perc_preset_meta_v1', 'perc_preset_labels_v1', 'custom_perc_groove']) {
+        const v = await loadSettingFromDB(k);
+        if (v != null) settingsBackup[k] = v;
+      }
+      const payload = {
+        schema: 'soulciety-stage-console-backup-v1',
+        credits: 'SoulCiety',
+        exportedAt: new Date().toISOString(),
+        songsMetadata: allSongs.map((s) => ({
+          id: s.id, title: s.title, fileName: s.fileName || '',
+          songBpm: s.songBpm ?? 120, downbeatOffsetSec: s.downbeatOffsetSec ?? 0,
+          pitchSemitones: s.pitchSemitones ?? 0, dataGainL: s.dataGainL ?? 1.0, dataGainR: s.dataGainR ?? 1.0,
+          trimStartSec: s.trimStartSec ?? null, trimEndSec: s.trimEndSec ?? null
+        })),
+        percussionGrooves: percussionInstruments.map((i) => ({ id: i.id, name: i.name, steps: [...i.steps] })),
+        tempoMapCues: state.tempoMapCues,
+        settings: settingsBackup,
+        setlistQueue: state.setlistItems.map((item, idx) => ({ ...item, order: idx }))
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `soulciety-stage-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 10000);
+    });
+
+    document.getElementById('importJsonBtn').addEventListener('click', () => {
+      importJsonInput.value = ''; importJsonInput.click();
+    });
+
+    importJsonInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        window.__importedSettings = false;
+        let settingsRestored = false;
+        if (parsed.settings && typeof parsed.settings === 'object') {
+          const allowedKeys = ['console_prefs_v1', 'custom_perc_presets_v2', 'perc_preset_gains_v1', 'perc_tune_v1', 'perc_preset_meta_v1', 'perc_preset_labels_v1', 'custom_perc_groove'];
+          for (const k of allowedKeys) {
+            const v = parsed.settings[k];
+            if (v && typeof v === 'object') {
+              const valToStore = (k === 'console_prefs_v1') ? { ...v, savedAt: Date.now() } : v;
+              await saveSettingToDB(k, valToStore);
+              if (k === 'console_prefs_v1') {
+                try { localStorage.setItem('soulciety_prefs_v1', JSON.stringify(valToStore)); } catch (_) {}
+              }
+              settingsRestored = true;
+            }
+          }
+          if (settingsRestored) window.__importedSettings = true;
+        }
+        if (Array.isArray(parsed.percussionGrooves)) {
+          parsed.percussionGrooves.forEach((g) => {
+            const target = percussionInstruments.find((i) => i.id === g.id);
+            if (target && Array.isArray(g.steps)) {
+              target.steps = g.steps.slice(0, MAX_SEQ_STEPS).map((v) => Number(v) || 0);
+              while (target.steps.length < MAX_SEQ_STEPS) target.steps.push(0);
+            }
+          });
+          await saveSettingToDB('custom_perc_groove', percussionInstruments.map((i) => ({ id: i.id, steps: [...i.steps] })));
+          renderSequencerGrid();
+        }
+        if (Array.isArray(parsed.tempoMapCues)) {
+          const ci = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+          state.tempoMapCues = parsed.tempoMapCues
+            .filter((c) => c && typeof c === 'object')
+            .map((c) => ({
+              bar: ci(c.bar, 1, 999, 1),
+              bpm: ci(c.bpm, 30, 280, 120),
+              beats: ci(c.beats, 1, 16, 4),
+              unit: [2, 4, 8, 16].includes(Number(c.unit)) ? Number(c.unit) : 4
+            }));
+          renderTempoMapList();
+          if (!settingsRestored) persistConsolePreferences();
+        }
+        if (Array.isArray(parsed.songsMetadata)) {
+          for (const meta of parsed.songsMetadata) {
+            if (!meta?.id) continue;
+            const prev = await getSongByIdFromDB(meta.id);
+            await saveSongRecordToDB({
+              id: meta.id, title: meta.title || prev?.title || 'Untitled',
+              fileName: meta.fileName || prev?.fileName || '', audioData: prev ? prev.audioData : null,
+              songBpm: Number(meta.songBpm) || 120, downbeatOffsetSec: Number(meta.downbeatOffsetSec) || 0,
+              pitchSemitones: Number(meta.pitchSemitones) || 0,
+              dataGainL: meta.dataGainL ?? 1.0, dataGainR: meta.dataGainR ?? 1.0,
+              trimStartSec: (meta.trimStartSec != null ? Number(meta.trimStartSec) : prev?.trimStartSec) ?? null,
+              trimEndSec: (meta.trimEndSec != null ? Number(meta.trimEndSec) : prev?.trimEndSec) ?? null
+            });
+          }
+          await refreshSavedSongsList();
+          refreshOfflineSongCountButton();
+        }
+        if (Array.isArray(parsed.setlistQueue)) {
+          await clearAndReplaceSetlistInDB(parsed.setlistQueue);
+          try { localStorage.setItem('soulciety_keep_imported_queue', '1'); } catch (_) {}
+          state.setlistItems = await getAllSetlistItemsFromDB();
+          state.activeSetlistIndex = -1; renderSetlistQueueList();
+        }
+        // STAGE PACKAGE (จาก Rhythm Box ผ่าน shared/schema.js) — Common UX Standard layer 3
+        if (parsed.schema === 'stage-rhythm/schema') {
+          // Phase 3: นำ velocity preset ของ Rhythm Box ไปใส่ percussion sequencer จริง ๆ
+          // steps ของ SC เป็น value 0..3 (0=เงียบ, 1/2/3=ชั้นตัวอย่าง); map จาก velocity 1..127
+          const v2layer = (v) => { const n = Number(v); if (!(n > 0)) return 0; if (n <= 48) return 1; if (n <= 90) return 2; return 3; };
+          let applied = 0;
+          const vp = parsed.velocityPreset;
+          if (vp && vp.grid && typeof vp.grid === 'object') {
+            for (const inst of percussionInstruments) {
+              const row = vp.grid[inst.id];
+              if (Array.isArray(row)) {
+                inst.steps = row.slice(0, MAX_SEQ_STEPS).map(v2layer);
+                while (inst.steps.length < MAX_SEQ_STEPS) inst.steps.push(0);
+                applied++;
+              }
+            }
+          }
+          if (applied) {
+            try { await saveSettingToDB('custom_perc_groove', percussionInstruments.map((i) => ({ id: i.id, steps: [...i.steps] }))); } catch (_) {}
+            if (typeof renderSequencerGrid === 'function') renderSequencerGrid();
+          }
+          try { await saveSettingToDB('stage_package_v1', { ...parsed, importedAt: Date.now() }); } catch (_) {}
+          // Phase 3: master volume ใช้เป็นตัวคูณกับ gain ต่อ instrument
+          if (Number.isFinite(parsed.masterDrumVol)) {
+            try { localStorage.setItem('soulciety_stage_master_v1', String(parsed.masterDrumVol)); } catch (_) {}
+            const factor = Math.max(0.4, Math.min(1.6, Number(parsed.masterDrumVol)));
+            percussionInstruments.forEach((inst) => { if (inst.gain) inst.gain = Math.max(0, Math.min(1.6, inst.gain * factor)); });
+          }
+          window.__importedSettings = true;
+          notify(`🎛 STAGE PACKAGE (จาก Rhythm Box) นำเข้าแล้ว — velocity ${vp ? Object.keys(vp.grid || {}).length : 0} กลุ่ม ใช้กับ ${applied} กลอง${parsed.kit && parsed.kit.name ? ' · kit: ' + parsed.kit.name : ''}. รีโหลดแอปเพื่อให้มีผล`, 6500);
+          return;
+        }
+        notify(window.__importedSettings ? 'IMPORT OK — รีโหลดแอปเพื่อใช้การตั้งค่าทั้งหมด' : 'IMPORT OK', 6000);
+      } catch (err) { notify('IMPORT FAILED: ' + ((err && err.message) || 'INVALID JSON'), 6000); }
+    });
+
+    // Phase 4 (SC -> Composer): ส่งขั้นเปอร์คัสชัน/เวโลซิตี้ไป Rhythm Box เป็น Stage Package
+    document.getElementById('exportStagePackBtn')?.addEventListener('click', () => {
+      const grid = {};
+      for (const inst of percussionInstruments) {
+        const steps = inst.steps || [];
+        grid[inst.id] = steps.map((s) => (s === 0 ? 0 : s === 1 ? 45 : s === 2 ? 80 : 115));
+      }
+      let master = 1;
+      try { const m = Number(localStorage.getItem('soulciety_stage_master_v1')); if (Number.isFinite(m)) master = m; } catch (_) {}
+      const pkg = {
+        schema: 'stage-rhythm/schema',
+        version: '1.0',
+        exportedFrom: 'soulciety',
+        exportedAt: new Date().toISOString(),
+        kit: { id: 'soulciety', name: 'SoulCiety Percussion' },
+        velocityPreset: { id: 'from_soulciety', name: 'From SoulCiety (Stage)', builtin: false, description: 'ส่งจาก SoulCiety ผ่าน Stage Package', grid },
+        masterDrumVol: master,
+        routes: {}
+      };
+      const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'stage-rhythm-package.json'; a.click();
+      notify('🎛 EXPORTED TO COMPOSER (RHYTHM BOX) — stage-rhythm-package.json', 6000);
+    });
+
+    document.getElementById('nextSetlistBtn').addEventListener('click', async () => {
+      if (!state.setlistItems.length) return notify('Setlist queue is empty.');
+      const nextIdx = (state.activeSetlistIndex + 1) % state.setlistItems.length;
+      await queueSongForNextBar(nextIdx);
+    });
+
+    const autoChainBtn = document.getElementById('autoChainBtn');
+    autoChainBtn.addEventListener('click', () => {
+      state.autoChainSongs = !state.autoChainSongs;
+      autoChainBtn.classList.toggle('btn-on', state.autoChainSongs);
+      autoChainBtn.setAttribute('aria-pressed', String(state.autoChainSongs));
+      autoChainBtn.textContent = state.autoChainSongs ? 'AUTO-NEXT\nON' : 'AUTO-NEXT\nOFF';
+      renderLiveQueuePanel();
+      updateNextUpBannerUI();
+      persistConsolePreferences();
+    });
+
+    async function persistSfxPadToDB(idx, overrideAudioData = undefined) {
+      const pad = sfxPads[idx];
+      if (!pad) return;
+      const existing = await loadSettingFromDB(`sfx_pad_${idx}`);
+      const audioData = overrideAudioData !== undefined ? overrideAudioData : (existing?.audioData || null);
+      await saveSettingToDB(`sfx_pad_${idx}`, {
+        name: pad.name,
+        synth: pad.synth || null,
+        bundledUrl: pad.bundledUrl || '',
+        fileName: pad.fileName || '',
+        mode: pad.mode || 'oneshot',
+        poly: pad.poly || 'mono',
+        muteGrp: pad.muteGrp || 0,
+        level: pad.level ?? 1.0,
+        tune: pad.tune || 0,
+        color: pad.color || 'amber',
+        route: pad.route || '',
+        trimStart: Number(pad.trimStart) || 0,
+        trimEnd: Number(pad.trimEnd) || 0,
+        release: (typeof pad.release === 'number') ? pad.release : 0.45,
+        audioData
+      });
+    }
+
+    function syncSetupMpcPadSelect() {
+      const sel = document.getElementById('setupMpcPadSelect');
+      if (!sel) return;
+      const curIdx = Math.max(0, Math.min(sfxPads.length - 1, state.sfxSelectedPad || 0));
+      sel.innerHTML = sfxPads.map((p, i) => `<option value="${i}">${p.code} · ${p.name}</option>`).join('');
+      sel.value = String(curIdx);
+    }
+
+    const setupMpcPadSelectEl = document.getElementById('setupMpcPadSelect');
+    if (setupMpcPadSelectEl) {
+      setupMpcPadSelectEl.addEventListener('change', (e) => {
+        state.sfxSelectedPad = Number(e.target.value) || 0;
+        if (!state.sfxEditMode) {
+          state.sfxEditMode = true;
+          const editBtn = document.getElementById('sfxEditModeBtn');
+          if (editBtn) {
+            editBtn.classList.add('btn-on');
+            editBtn.setAttribute('aria-pressed', 'true');
+            editBtn.textContent = 'DONE';
+          }
+        }
+        renderMpcEditPanel();
+        renderSfxPads();
+      });
+    }
+
+    function renderMpcEditPanel() {
+      syncSetupMpcPadSelect();
+      const panel = document.getElementById('mpcEditPanel');
+      if (!panel) return;
+      panel.classList.toggle('open', Boolean(state.sfxEditMode));
+      if (!state.sfxEditMode) return;
+
+      const idx = Math.max(0, Math.min(sfxPads.length - 1, state.sfxSelectedPad || 0));
+      const pad = sfxPads[idx];
+      if (!pad) return;
+
+      document.getElementById('mpcEditTitle').textContent = `PROGRAM EDIT · ${pad.code} ${pad.name}`;
+      document.getElementById('mpcPlayModeSel').value = pad.mode || 'oneshot';
+      document.getElementById('mpcPolySel').value = pad.poly || 'mono';
+      document.getElementById('mpcMuteGrpSel').value = String(pad.muteGrp || 0);
+      document.getElementById('mpcTuneSel').value = String(pad.tune || 0);
+      document.getElementById('mpcColorSel').value = pad.color || 'amber';
+      const lvl = pad.level ?? 1.0;
+      document.getElementById('mpcPadLevelSlider').value = lvl;
+      document.getElementById('mpcPadLevelVal').textContent = `${Math.round(lvl * 100)}%`;
+      document.getElementById('mpcResetPadBtn').textContent = pad.bundledUrl ? 'RESTORE DEF' : 'CLEAR PAD';
+    }
+
+    function renderSfxPads() {
+      const grid = document.getElementById('sfxPadGrid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      const bankOffsetMap = { A: 0, B: 8, C: 16, D: 24, E: 32, F: 40, G: 48, H: 56 };
+      const bankOffset = bankOffsetMap[state.sfxBank] || 0;
+      ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].forEach((b) => {
+        const elBtn = document.getElementById(`mpcBank${b}Btn`);
+        if (elBtn) {
+          elBtn.classList.toggle('active', state.sfxBank === b);
+          elBtn.setAttribute('aria-selected', String(state.sfxBank === b));
+        }
+      });
+
+      const fullBtn = document.getElementById('sfxFullLevelBtn');
+      if (fullBtn) fullBtn.classList.toggle('btn-on', state.sfxFullLevel);
+
+      for (let slot = 0; slot < 8; slot++) {
+        const idx = bankOffset + slot;
+        const pad = sfxPads[idx];
+        const isEmpty = !pad.buffer && !pad.synth;
+        const isSelected = state.sfxEditMode && state.sfxSelectedPad === idx;
+
+        const el = document.createElement('div');
+        el.className = `sfx-pad ${isEmpty ? 'empty-pad' : ''} ${isSelected ? 'selected' : ''} ${sfxSwapMode ? 'swap-mode' : ''} ${sfxSwapMode && sfxSwapSourceIdx === idx ? 'swap-source' : ''}`;
+        el.dataset.sfxIdx = idx;
+        el.dataset.padColor = pad.color || 'steel';
+        if (!isEmpty) el.dataset.padMode = pad.mode === 'hold' ? 'hold' : (pad.mode === 'loop' ? 'loop' : 'oneshot');
+
+        const top = document.createElement('div');
+        top.className = 'sfx-pad-top';
+
+        const num = document.createElement('span');
+        num.className = 'sfx-pad-num';
+        num.textContent = pad.code;
+
+        const modeIcon = pad.mode === 'hold' ? '●' : (pad.mode === 'loop' ? '↻' : '▶');
+        const modeLabel = pad.mode === 'hold' ? 'HOLD' : (pad.mode === 'loop' ? 'LOOP' : 'SHOT');
+        const routeTag = (pad.route === 'CLICK') ? 'CLK' : (pad.route === 'DATA' ? 'DATA' : ((pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? pad.route : ''));
+        const tuneTag = (pad.tune && Number(pad.tune) !== 0) ? `${Number(pad.tune) > 0 ? '+' : ''}${pad.tune}ST` : '';
+        const lvlPct = Math.round((pad.level ?? 1.0) * 100);
+        const lvlTag = lvlPct !== 100 ? `${lvlPct}%` : '';
+
+        const right = document.createElement('span');
+        right.className = 'sfx-pad-right';
+
+        if (!isEmpty) {
+          const modePill = document.createElement('span');
+          modePill.className = 'sfx-pad-mode';
+          modePill.textContent = `${modeIcon} ${modeLabel}`;
+          right.append(modePill);
+        }
+
+        const extra = [routeTag, tuneTag, lvlTag].filter(Boolean);
+        if (!isEmpty && extra.length) {
+          const meta = document.createElement('span');
+          meta.className = 'sfx-pad-meta';
+          meta.textContent = extra.join(' · ');
+          right.append(meta);
+        }
+
+        top.append(num, right);
+
+        const title = document.createElement('div');
+        title.className = 'sfx-pad-name';
+        title.textContent = pad.name;
+
+        const prog = document.createElement('div');
+        prog.className = 'sfx-pad-prog';
+
+        el.append(top, title, prog);
+
+        el.addEventListener('touchstart', (e) => { e.preventDefault(); }, { passive: false });
+        el.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          // In SWAP mode the whole pad is a reorder tap — no sound, no long-press edit
+          if (sfxSwapMode) { handleSfxSwapTap(idx); return; }
+          const rect = el.getBoundingClientRect();
+          const relY = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+          const padRef = sfxPads[idx];
+
+          // Top header strip (top 34%): 100% SILENT long-press edit zone for ALL pads (1-SHOT, HOLD, LOOP) — zero sound emitted!
+          if (relY <= 0.34) {
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const holdTimer = setTimeout(() => {
+              sfxHoldEditTimers.delete(e.pointerId);
+              if (typeof openMpcPadEditor === 'function') openMpcPadEditor(idx);
+            }, 420);
+            sfxHoldEditTimers.set(e.pointerId, { timer: holdTimer, startX, startY });
+            return;
+          }
+
+          // Main pad body (lower 66%): instant zero-latency live trigger!
+          sfxHeld.set(e.pointerId, idx);
+          // MPC-style Y-axis velocity when FULL LEVEL is OFF (bottom=soft, top=hard)
+          const bodyRelY = Math.max(0, Math.min(1, (relY - 0.34) / 0.66));
+          const touchVel = 0.35 + (1 - bodyRelY) * 0.65;
+          triggerSfxPad(idx, touchVel);
+          if (state.sfxNoteRepeat && padRef && padRef.mode !== 'hold' && padRef.mode !== 'loop') {
+            const periodMs = Math.max(40, (60 / Math.max(30, state.bpm || 120) / (state.sfxRepeatDiv || 4)) * 1000);
+            const timer = setInterval(() => {
+              if (!sfxHeld.has(e.pointerId)) { clearInterval(timer); sfxRepeatTimers.delete(e.pointerId); return; }
+              const jitter = (Math.random() * 2 - 1) * 0.08;
+              triggerSfxPad(idx, Math.max(0.3, Math.min(1, touchVel + jitter)));
+            }, periodMs);
+            sfxRepeatTimers.set(e.pointerId, timer);
+          }
+        });
+        el.addEventListener('pointermove', (e) => {
+          const rec = sfxHoldEditTimers.get(e.pointerId);
+          if (!rec) return;
+          if (Math.hypot(e.clientX - rec.startX, e.clientY - rec.startY) > 16) {
+            clearTimeout(rec.timer);
+            sfxHoldEditTimers.delete(e.pointerId);
+          }
+        });
+
+
+        grid.appendChild(el);
+      }
+      renderMpcEditPanel();
+    }
+
+    async function loadSavedSfxPadsFromDB() {
+      for (let i = 0; i < sfxPads.length; i++) {
+        const saved = await loadSettingFromDB(`sfx_pad_${i}`);
+        if (!saved) continue;
+        if (saved.name) sfxPads[i].name = saved.name;
+        if (saved.synth !== undefined) sfxPads[i].synth = saved.synth || null;
+        if (saved.bundledUrl !== undefined) sfxPads[i].bundledUrl = saved.bundledUrl || '';
+        if (saved.fileName !== undefined) sfxPads[i].fileName = saved.fileName;
+        if (saved.mode) sfxPads[i].mode = saved.mode;
+        if (saved.poly) sfxPads[i].poly = saved.poly;
+        if (saved.muteGrp !== undefined) sfxPads[i].muteGrp = Number(saved.muteGrp) || 0;
+        if (saved.level !== undefined) sfxPads[i].level = Number(saved.level);
+        if (saved.tune !== undefined) sfxPads[i].tune = Number(saved.tune) || 0;
+        if (saved.color) sfxPads[i].color = saved.color;
+        if (saved.route !== undefined) sfxPads[i].route = saved.route || '';
+        if (saved.trimStart !== undefined) sfxPads[i].trimStart = Number(saved.trimStart) || 0;
+        if (saved.trimEnd !== undefined) sfxPads[i].trimEnd = Number(saved.trimEnd) || 0;
+        if (saved.release !== undefined) sfxPads[i].release = Number(saved.release);
+        if (saved.audioData) {
+          try {
+            await initAudioGraph();
+            sfxPads[i].buffer = await audioCtx.decodeAudioData(saved.audioData.slice(0));
+          } catch (_) {}
+        }
+      }
+      renderSfxPads();
+    }
+
+    document.getElementById('sfxFileInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || pendingSfxPadIdx === null) return;
+      const idx = pendingSfxPadIdx;
+      pendingSfxPadIdx = null;
+      try {
+        await initAudioGraph();
+        await ensureAudioRunning();
+        const raw = await file.arrayBuffer();
+        const decoded = await audioCtx.decodeAudioData(raw.slice(0));
+        sfxPads[idx].buffer = decoded;
+        sfxPads[idx].fileName = file.name;
+        sfxPads[idx].name = file.name.replace(/\.[^/.]+$/, '').slice(0, 18).toUpperCase();
+        sfxPads[idx].trimStart = 0;
+        sfxPads[idx].trimEnd = Number(decoded.duration.toFixed(3));
+        if (sfxPads[idx].color === 'steel') sfxPads[idx].color = 'cyan';
+        await persistSfxPadToDB(idx, raw.slice(0));
+        renderSfxPads();
+        if (typeof refreshMpcPadEditorUI === 'function' && mpcPadEditorIdx === idx) refreshMpcPadEditorUI();
+      } catch (_) {
+        notify(`ไม่สามารถถอดรหัสไฟล์เสียง "${file.name}" ได้`, 5000);
+      }
+    });
+
+    ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].forEach((bankKey, bankIdx) => {
+      const btn = document.getElementById(`mpcBank${bankKey}Btn`);
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        const slot = (state.sfxSelectedPad || 0) % 8;
+        state.sfxBank = bankKey;
+        state.sfxSelectedPad = bankIdx * 8 + slot;
+        renderSfxPads();
+        persistConsolePreferences();
+      });
+    });
+
+    const PERC_ALL_BANKS = ['F1', 'F2', 'F3', 'F4', 'U1', 'U2', 'U3', 'U4'];
+    const LEGACY_PERC_BANK_MAP = { A: 'U1', B: 'U2', C: 'U3', D: 'U4' };
+
+    function normalizePercBankKey(bankKey) {
+      if (LEGACY_PERC_BANK_MAP[bankKey]) return LEGACY_PERC_BANK_MAP[bankKey];
+      return PERC_ALL_BANKS.includes(bankKey) ? bankKey : 'F1';
+    }
+
+    function setPercBank(bankKey) {
+      const resolved = normalizePercBankKey(bankKey);
+      state.percBank = resolved;
+      const vp = document.getElementById('view-percussion');
+      if (vp) vp.dataset.percBank = resolved;
+      PERC_ALL_BANKS.forEach((b) => {
+        const elBtn = document.getElementById(`percBank${b}Btn`);
+        if (elBtn) {
+          elBtn.classList.toggle('active', b === resolved);
+          elBtn.setAttribute('aria-selected', String(b === resolved));
+        }
+      });
+    }
+    PERC_ALL_BANKS.forEach((bankKey) => {
+      const btn = document.getElementById(`percBank${bankKey}Btn`);
+      if (btn) btn.addEventListener('click', () => { setPercBank(bankKey); persistConsolePreferences(); });
+    });
+
+    // ===== Percussion preset pad SWAP (two-tap reorder, cross-bank) =====
+    function percPresetButtons() {
+      return Array.from(document.querySelectorAll('#view-percussion .perc-preset-grid button[data-preset]'));
+    }
+
+    function syncPercSwapUI() {
+      const vp = document.getElementById('view-percussion');
+      if (vp) vp.classList.toggle('perc-swap-mode', percSwapMode);
+      percPresetButtons().forEach((b, i) => b.classList.toggle('perc-swap-source', percSwapMode && percSwapSourceIdx === i));
+    }
+
+    function percSwapToggle() {
+      percSwapMode = !percSwapMode;
+      percSwapSourceIdx = null;
+      const btn = document.getElementById('percSwapBtn');
+      if (btn) { btn.classList.toggle('btn-on', percSwapMode); btn.textContent = percSwapMode ? '✅ DONE' : '↔ SWAP PAD'; }
+      syncPercSwapUI();
+      if (percSwapMode) notify('แตะแพดต้น แล้วแตะแพดปลายเพื่อสลับ (กดช่องเดิมซ้ำ = ยกเลิก · สลับข้าม Bank ได้)', 5000);
+    }
+
+    function handlePercSwapTap(btn) {
+      const btns = percPresetButtons();
+      const idx = btns.indexOf(btn);
+      if (idx < 0) return;
+      if (percSwapSourceIdx === null) { percSwapSourceIdx = idx; syncPercSwapUI(); return; }
+      if (percSwapSourceIdx === idx) { percSwapSourceIdx = null; syncPercSwapUI(); return; }
+      const a = percSwapSourceIdx;
+      percSwapSourceIdx = null;
+      swapPercPresetPads(a, idx);
+      syncPercSwapUI();
+    }
+
+    function readPercPadLayout() {
+      return percPresetButtons().map((b) => ({
+        preset: b.dataset.preset,
+        bank: b.dataset.percBank,
+        color: b.dataset.padColor,
+        label: b.textContent.trim(),
+        defaultLabel: b.dataset.defaultLabel || b.textContent.trim()
+      }));
+    }
+
+    function applyPercPadLayout(layout) {
+      if (!Array.isArray(layout) || !layout.length) return;
+      const btns = percPresetButtons();
+      // Legacy 4-bank (48-pad) layout -> automatically migrate to the 48 User slots (U1–U4) on the right
+      const isLegacy48 = layout.length <= 48 && layout.every((it) => !it || !it.preset || !String(it.preset).startsWith('fac_'));
+      const offset = isLegacy48 ? 48 : 0;
+      layout.forEach((it, i) => {
+        const b = btns[offset + i]; if (!b || !it || !it.preset) return;
+        b.dataset.preset = it.preset;
+        b.dataset.percBank = normalizePercBankKey(it.bank || (isLegacy48 ? 'A' : 'F1'));
+        b.dataset.padColor = it.color || 'steel';
+        b.dataset.defaultLabel = it.defaultLabel || it.label || b.textContent.trim();
+        b.textContent = it.label || b.textContent;
+      });
+    }
+
+    async function persistPercPadLayout() {
+      try { await saveSettingToDB('perc_pad_order_v1', readPercPadLayout()); } catch (_) {}
+    }
+
+    async function swapPercPresetPads(a, b) {
+      if (a === b) return;
+      const btns = percPresetButtons();
+      const ba = btns[a]; const bb = btns[b];
+      if (!ba || !bb) return;
+      const attrKeys = ['preset', 'percBank', 'padColor', 'defaultLabel'];
+      const tmp = {};
+      attrKeys.forEach((k) => { tmp[k] = ba.dataset[k]; ba.dataset[k] = bb.dataset[k]; bb.dataset[k] = tmp[k]; });
+      const tmpText = ba.textContent; ba.textContent = bb.textContent; bb.textContent = tmpText;
+      await persistPercPadLayout();
+    }
+
+    document.getElementById('percSwapBtn')?.addEventListener('click', percSwapToggle);
+
+    (function initPercHumanAndRepeat() {
+      try {
+        const h = localStorage.getItem('soulciety_perc_human_ms');
+        state.percHumanMs = h == null ? 3 : Math.max(0, Math.min(12, Number(h) || 0));
+        state.sfxNoteRepeat = localStorage.getItem('soulciety_sfx_repeat') === '1';
+      } catch (_) { state.percHumanMs = 3; }
+      const hs = document.getElementById('percHumanSlider'), hv = document.getElementById('percHumanVal');
+      hs.value = String(state.percHumanMs); hv.textContent = `${state.percHumanMs} ms`;
+      hs.addEventListener('input', (e) => {
+        state.percHumanMs = Number(e.target.value); hv.textContent = `${state.percHumanMs} ms`;
+        try { localStorage.setItem('soulciety_perc_human_ms', String(state.percHumanMs)); } catch (_) {}
+        persistConsolePreferences();
+      });
+      const rr = document.getElementById('sfxRepeatRate');
+      try { state.sfxRepeatDiv = Number(localStorage.getItem('soulciety_sfx_repeat_div')) || 4; } catch (_) { state.sfxRepeatDiv = 4; }
+      rr.value = String(state.sfxRepeatDiv);
+      rr.addEventListener('change', () => {
+        state.sfxRepeatDiv = Number(rr.value) || 4;
+        try { localStorage.setItem('soulciety_sfx_repeat_div', String(state.sfxRepeatDiv)); } catch (_) {}
+        persistConsolePreferences();
+      });
+      const rb = document.getElementById('sfxRepeatBtn');
+      rb.classList.toggle('btn-on', state.sfxNoteRepeat); rb.setAttribute('aria-pressed', String(state.sfxNoteRepeat));
+      rb.addEventListener('click', () => {
+        state.sfxNoteRepeat = !state.sfxNoteRepeat;
+        rb.classList.toggle('btn-on', state.sfxNoteRepeat); rb.setAttribute('aria-pressed', String(state.sfxNoteRepeat));
+        try { localStorage.setItem('soulciety_sfx_repeat', state.sfxNoteRepeat ? '1' : '0'); } catch (_) {}
+        persistConsolePreferences();
+      });
+    })();
+
+    document.getElementById('sfxFullLevelBtn').addEventListener('click', () => {
+      state.sfxFullLevel = !state.sfxFullLevel;
+      renderSfxPads();
+      persistConsolePreferences();
+    });
+
+    document.getElementById('sfxEditModeBtn').addEventListener('click', (e) => {
+      state.sfxEditMode = !state.sfxEditMode;
+      // Entering PROG EDIT cancels any lingering swap mode
+      if (state.sfxEditMode) { sfxSwapMode = false; sfxSwapSourceIdx = null; }
+      e.currentTarget.classList.toggle('btn-on', state.sfxEditMode);
+      e.currentTarget.textContent = state.sfxEditMode ? 'DONE' : 'PROG EDIT';
+      renderSfxPads();
+    });
+
+    document.getElementById('sfxSwapBtn').addEventListener('click', (e) => {
+      sfxSwapMode = !sfxSwapMode;
+      sfxSwapSourceIdx = null;
+      if (sfxSwapMode) { state.sfxEditMode = false; const eb = document.getElementById('sfxEditModeBtn'); if (eb) { eb.classList.remove('btn-on'); eb.textContent = 'PROG EDIT'; } }
+      e.currentTarget.classList.toggle('btn-on', sfxSwapMode);
+      e.currentTarget.textContent = sfxSwapMode ? '✅ DONE' : '↔ SWAP PAD';
+      renderSfxPads();
+      if (sfxSwapMode) notify('แตะแป้นต้น แล้วแตะแป้นปลายเพื่อสลับตำแหน่ง (กดช่องเดิมซ้ำ = ยกเลิก)', 5000);
+    });
+
+    function setSfxSwapSource(idx) {
+      sfxSwapSourceIdx = idx;
+      renderSfxPads();
+    }
+
+    async function swapSfxPads(a, b) {
+      if (a === b || a == null || b == null) return;
+      const pa = sfxPads[a]; const pb = sfxPads[b];
+      const contentKeys = ['synth', 'bundledUrl', 'name', 'fileName', 'mode', 'poly', 'muteGrp', 'level', 'tune', 'color', 'route', 'trimStart', 'trimEnd', 'buffer', 'bundledBuffer'];
+      const tmp = {};
+      contentKeys.forEach((k) => { tmp[k] = pa[k]; pa[k] = pb[k]; pb[k] = tmp[k]; });
+      // Swap persisted records (raw audio + overrides) so the sound follows the pad across reloads
+      const recA = await loadSettingFromDB(`sfx_pad_${a}`);
+      const recB = await loadSettingFromDB(`sfx_pad_${b}`);
+      await persistSfxPadToDB(a, recB ? recB.audioData : null);
+      await persistSfxPadToDB(b, recA ? recA.audioData : null);
+      renderSfxPads();
+      syncSetupMpcPadSelect();
+    }
+
+    function handleSfxSwapTap(idx) {
+      if (sfxSwapSourceIdx === null) { setSfxSwapSource(idx); return; }
+      if (sfxSwapSourceIdx === idx) { sfxSwapSourceIdx = null; renderSfxPads(); return; }
+      const a = sfxSwapSourceIdx;
+      sfxSwapSourceIdx = null;
+      swapSfxPads(a, idx);
+    }
+
+    document.getElementById('mpcLoadWavBtn').addEventListener('click', () => {
+      pendingSfxPadIdx = state.sfxSelectedPad;
+      const input = document.getElementById('sfxFileInput');
+      input.value = '';
+      input.click();
+    });
+
+    document.getElementById('mpcRenameBtn').addEventListener('click', async () => {
+      const idx = state.sfxSelectedPad;
+      const pad = sfxPads[idx];
+      if (!pad) return;
+      const nextName = await askText(`Rename ${pad.code}:`, pad.name);
+      if (nextName && nextName.trim()) {
+        pad.name = nextName.trim().slice(0, 18).toUpperCase();
+        await persistSfxPadToDB(idx);
+        renderSfxPads();
+      }
+    });
+
+    document.getElementById('mpcResetPadBtn').addEventListener('click', async () => {
+      const idx = state.sfxSelectedPad;
+      const def = SFX_DEFAULT_PADS[idx];
+      const pad = sfxPads[idx];
+      if (!def || !pad) return;
+      stopSfxPadVoices(idx, 0.015);
+      pad.name = def.name;
+      pad.fileName = def.fileName;
+      pad.mode = def.mode;
+      pad.poly = def.poly;
+      pad.muteGrp = def.muteGrp;
+      pad.level = def.level;
+      pad.tune = def.tune;
+      pad.color = def.color;
+      pad.buffer = pad.bundledBuffer || null;
+      await persistSfxPadToDB(idx, null);
+      renderSfxPads();
+    });
+
+    document.getElementById('mpcPlayModeSel').addEventListener('change', async (e) => {
+      const idx = state.sfxSelectedPad;
+      stopSfxPadVoices(idx, 0.015);
+      sfxPads[idx].mode = e.target.value;
+      await persistSfxPadToDB(idx);
+      renderSfxPads();
+    });
+
+    document.getElementById('mpcPolySel').addEventListener('change', async (e) => {
+      const idx = state.sfxSelectedPad;
+      sfxPads[idx].poly = e.target.value;
+      await persistSfxPadToDB(idx);
+      renderSfxPads();
+    });
+
+    document.getElementById('mpcMuteGrpSel').addEventListener('change', async (e) => {
+      const idx = state.sfxSelectedPad;
+      sfxPads[idx].muteGrp = Number(e.target.value) || 0;
+      await persistSfxPadToDB(idx);
+      renderSfxPads();
+    });
+
+    document.getElementById('mpcTuneSel').addEventListener('change', async (e) => {
+      const idx = state.sfxSelectedPad;
+      sfxPads[idx].tune = Number(e.target.value) || 0;
+      await persistSfxPadToDB(idx);
+      renderSfxPads();
+    });
+
+    document.getElementById('mpcColorSel').addEventListener('change', async (e) => {
+      const idx = state.sfxSelectedPad;
+      sfxPads[idx].color = e.target.value;
+      await persistSfxPadToDB(idx);
+      renderSfxPads();
+    });
+
+    document.getElementById('mpcPadLevelSlider').addEventListener('input', (e) => {
+      const idx = state.sfxSelectedPad;
+      const val = Number(e.target.value);
+      sfxPads[idx].level = val;
+      document.getElementById('mpcPadLevelVal').textContent = `${Math.round(val * 100)}%`;
+      const padEl = document.querySelector(`.sfx-pad[data-sfx-idx="${idx}"] .sfx-pad-meta`);
+      if (padEl) {
+        const pad = sfxPads[idx];
+        const routeTag = (pad.route === 'CLICK') ? 'CLK' : (pad.route === 'DATA' ? 'DATA' : ((pad.route === 'L' || pad.route === 'R' || pad.route === 'LR') ? pad.route : ''));
+        const tuneTag = (pad.tune && Number(pad.tune) !== 0) ? `${Number(pad.tune) > 0 ? '+' : ''}${pad.tune}ST` : '';
+        const lvlTag = Math.round(val * 100) !== 100 ? `${Math.round(val * 100)}%` : '';
+        const parts = [routeTag, tuneTag, lvlTag].filter(Boolean);
+        padEl.textContent = parts.join(' · ');
+      }
+    });
+
+    document.getElementById('mpcPadLevelSlider').addEventListener('change', async () => {
+      await persistSfxPadToDB(state.sfxSelectedPad);
+    });
+
+    document.getElementById('mpcSavePadBtn').addEventListener('click', async (e) => {
+      const idx = state.sfxSelectedPad;
+      const btn = e.currentTarget;
+      const pad = sfxPads[idx];
+      if (!pad) return;
+      await persistSfxPadToDB(idx);
+      if (btn) btn.textContent = 'SAVED ✓';
+      transitionStatusEl.textContent = `PAD ${pad.code} SAVED (${Math.round((pad.level ?? 1) * 100)}%)`;
+      notify(`บันทึก PAD ${pad.code} แล้ว ✓`);
+      setTimeout(() => { if (btn) btn.textContent = 'SAVE PAD'; }, 1400);
+      renderSfxPads();
+    });
+
+    document.getElementById('sfxRouteBtn').addEventListener('click', (e) => {
+      state.sfxRoute = state.sfxRoute === 'L' ? 'LR' : 'L';
+      e.currentTarget.textContent = state.sfxRoute === 'L' ? 'OUT: L' : 'OUT: L+R';
+      applySfxGains();
+      syncAllMixerSlidersUI();
+      persistConsolePreferences();
+    });
+
+    document.getElementById('sfxStopAllBtn').addEventListener('click', () => { sfxHeld.clear(); stopAllSfx(); });
+
+    const sfxHoldEditTimers = new Map(); // pointerId -> { timer, startX, startY }
+
+    // Window-level release per pointerId so multi-touch HOLD pads release independently
+    const releaseHeldSfxPointer = (e) => {
+      if (sfxHoldEditTimers.has(e.pointerId)) {
+        clearTimeout(sfxHoldEditTimers.get(e.pointerId).timer);
+        sfxHoldEditTimers.delete(e.pointerId);
+      }
+      if (sfxRepeatTimers.has(e.pointerId)) { clearInterval(sfxRepeatTimers.get(e.pointerId)); sfxRepeatTimers.delete(e.pointerId); }
+      if (!sfxHeld.has(e.pointerId)) return;
+      const padIdx = sfxHeld.get(e.pointerId);
+      sfxHeld.delete(e.pointerId);
+      if (![...sfxHeld.values()].includes(padIdx)) {
+        releaseSfxPad(padIdx);
+      }
+    };
+    window.addEventListener('pointerup', releaseHeldSfxPointer);
+    window.addEventListener('pointercancel', releaseHeldSfxPointer);
+
+    document.getElementById('sfxGainSlider').addEventListener('input', (e) => {
+      state.sfxGain = Number(e.target.value);
+      document.getElementById('sfxGainVal').textContent = `${Math.round(state.sfxGain * 100)}%`;
+      applySfxGains();
+      syncAllMixerSlidersUI();
+      persistConsolePreferences();
+    });
+
+    // ==================== MPC PAD LONG-PRESS EDITOR MODAL CONTROLLER ====================
+    let mpcPadEditorIdx = -1;
+    let padEdWaveDragMode = null; // 'start' | 'end' | null
+
+    function drawPadEditorWaveform(pad) {
+      const canvas = document.getElementById('padEdWaveCanvas');
+      const emptyEl = document.getElementById('padEdWaveEmpty');
+      if (!canvas) return;
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      const w = Math.max(240, canvas.clientWidth || 560);
+      const h = Math.max(80, canvas.clientHeight || 112);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.fillStyle = '#070a0f';
+      ctx.fillRect(0, 0, w, h);
+
+      // Center zero line
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+
+      if (!pad || !pad.buffer) {
+        if (emptyEl) emptyEl.style.display = 'flex';
+        ctx.restore();
+        return;
+      }
+      if (emptyEl) emptyEl.style.display = 'none';
+
+      const buf = pad.buffer;
+      const dur = Math.max(0.01, buf.duration);
+      const ch0 = buf.getChannelData(0);
+      const ch1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
+      const samplesPerPx = Math.max(1, Math.floor(ch0.length / w));
+
+      const tStart = Math.max(0, Math.min(dur - 0.01, Number(pad.trimStart) || 0));
+      const tEnd = (Number(pad.trimEnd) > tStart + 0.01) ? Math.min(dur, Number(pad.trimEnd)) : dur;
+      const startX = (tStart / dur) * w;
+      const endX = (tEnd / dur) * w;
+
+      // Draw waveform bars
+      for (let x = 0; x < w; x++) {
+        const s0 = Math.floor((x / w) * ch0.length);
+        const s1 = Math.min(ch0.length, s0 + samplesPerPx);
+        let peak = 0;
+        const step = Math.max(1, Math.floor((s1 - s0) / 32));
+        for (let i = s0; i < s1; i += step) {
+          let v = Math.abs(ch0[i]);
+          if (ch1) v = Math.max(v, Math.abs(ch1[i]));
+          if (v > peak) peak = v;
+        }
+        const barH = Math.max(1.5, peak * (h * 0.88));
+        const inRegion = x >= startX && x <= endX;
+        ctx.fillStyle = inRegion ? '#38bdf8' : 'rgba(100, 116, 139, 0.35)';
+        ctx.fillRect(x, (h - barH) / 2, 1.2, barH);
+      }
+
+      // Shaded trimmed-out areas
+      ctx.fillStyle = 'rgba(2, 6, 14, 0.58)';
+      if (startX > 0) ctx.fillRect(0, 0, startX, h);
+      if (endX < w) ctx.fillRect(endX, 0, w - endX, h);
+
+      // IN (Head) marker - green
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(startX, 0); ctx.lineTo(startX, h); ctx.stroke();
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(Math.max(0, Math.min(w - 28, startX)), 0, 28, 16);
+      ctx.fillStyle = '#052e16';
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText('IN', Math.max(4, Math.min(w - 22, startX + 6)), 12);
+
+      // OUT (Tail) marker - red
+      ctx.strokeStyle = '#f87171';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(endX, 0); ctx.lineTo(endX, h); ctx.stroke();
+      ctx.fillStyle = '#f87171';
+      ctx.fillRect(Math.max(0, Math.min(w - 32, endX - 32)), h - 16, 32, 16);
+      ctx.fillStyle = '#450a0a';
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText('OUT', Math.max(4, Math.min(w - 28, endX - 28)), h - 4);
+
+      ctx.restore();
+    }
+
+    function refreshMpcPadEditorUI() {
+      if (mpcPadEditorIdx < 0 || !sfxPads[mpcPadEditorIdx]) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      document.getElementById('padEdCodeBadge').textContent = `PAD ${pad.code}`;
+      const padSel = document.getElementById('padEdPadSelect');
+      if (padSel) {
+        padSel.innerHTML = sfxPads.map((p, i) => `<option value="${i}">${escapeUpdateHtml(p.code)} · ${escapeUpdateHtml(p.name)}${p.mode === 'hold' ? ' (HOLD)' : ''}</option>`).join('');
+        padSel.value = String(mpcPadEditorIdx);
+      }
+      document.getElementById('padEdName').value = pad.name || '';
+
+      const effRoute = (pad.route === 'L' || pad.route === 'R' || pad.route === 'LR' || pad.route === 'CLICK' || pad.route === 'DATA') ? pad.route : (state.sfxRoute || 'L');
+      ['L', 'LR', 'R', 'CLICK', 'DATA'].forEach((r) => {
+        const b = document.getElementById(`padEdRoute${r}`);
+        if (b) b.classList.toggle('active', effRoute === r);
+      });
+
+      const lvl = pad.level ?? 1.0;
+      document.getElementById('padEdLevel').value = lvl;
+      document.getElementById('padEdLevelVal').textContent = `${Math.round(lvl * 100)}%`;
+
+      const tune = Number(pad.tune || 0);
+      document.getElementById('padEdTune').value = tune;
+      document.getElementById('padEdTuneVal').textContent = `${tune > 0 ? '+' : ''}${tune} ST`;
+      document.getElementById('padEdMode').value = pad.mode || 'oneshot';
+      document.getElementById('padEdPoly').value = pad.poly || 'mono';
+      document.getElementById('padEdMuteGrp').value = String(pad.muteGrp || 0);
+      document.getElementById('padEdColor').value = pad.color || 'steel';
+
+      const isHoldMode = pad.mode === 'hold';
+      const rel = (typeof pad.release === 'number') ? pad.release : 0.45;
+      const relSlider = document.getElementById('padEdRelease');
+      if (relSlider) {
+        relSlider.value = rel;
+        relSlider.disabled = !isHoldMode;
+        relSlider.style.opacity = isHoldMode ? '' : '0.4';
+      }
+      document.getElementById('padEdReleaseVal').textContent = `${rel.toFixed(2)}s`;
+
+      const hasBuf = Boolean(pad.buffer);
+      const dur = hasBuf ? Math.max(0.01, pad.buffer.duration) : 0;
+      document.getElementById('padEdFileName').textContent = hasBuf
+        ? `${pad.fileName || 'Custom Sample'} (${dur.toFixed(2)}s)`
+        : (pad.synth ? `Built-in Synth (${pad.synth}) — โหลดไฟล์เสียงมาแทนที่ได้` : 'ยังไม่มีไฟล์เสียง (กดโหลดไฟล์ Sampling)');
+      document.getElementById('padEdResetBtn').textContent = pad.bundledUrl ? '↺ คืนค่าเริ่มต้น' : '🗑 ล้างแพด';
+
+      const sSlider = document.getElementById('padEdTrimStartSlider');
+      const eSlider = document.getElementById('padEdTrimEndSlider');
+      const autoBtn = document.getElementById('padEdAutoTrimBtn');
+      const fullBtn = document.getElementById('padEdResetTrimBtn');
+
+      if (hasBuf) {
+        const tStart = Math.max(0, Math.min(dur - 0.01, Number(pad.trimStart) || 0));
+        const tEnd = (Number(pad.trimEnd) > tStart + 0.01) ? Math.min(dur, Number(pad.trimEnd)) : dur;
+        pad.trimStart = Number(tStart.toFixed(3));
+        pad.trimEnd = Number(tEnd.toFixed(3));
+
+        sSlider.disabled = false; eSlider.disabled = false;
+        autoBtn.disabled = false; fullBtn.disabled = false;
+        sSlider.max = dur.toFixed(3); eSlider.max = dur.toFixed(3);
+        sSlider.value = pad.trimStart; eSlider.value = pad.trimEnd;
+        document.getElementById('padEdTrimStartVal').textContent = `${pad.trimStart.toFixed(3)}s`;
+        document.getElementById('padEdTrimEndVal').textContent = `${pad.trimEnd.toFixed(3)}s`;
+        document.getElementById('padEdTrimLenVal').textContent = `LEN ${Math.max(0.01, pad.trimEnd - pad.trimStart).toFixed(2)}s`;
+      } else {
+        sSlider.disabled = true; eSlider.disabled = true;
+        autoBtn.disabled = true; fullBtn.disabled = true;
+        sSlider.max = 1; eSlider.max = 1; sSlider.value = 0; eSlider.value = 1;
+        document.getElementById('padEdTrimStartVal').textContent = '0.000s';
+        document.getElementById('padEdTrimEndVal').textContent = '0.000s';
+        document.getElementById('padEdTrimLenVal').textContent = 'NO SAMPLE';
+      }
+
+      requestAnimationFrame(() => drawPadEditorWaveform(pad));
+    }
+
+    function openMpcPadEditor(idx) {
+      if (idx < 0 || !sfxPads[idx]) return;
+      mpcPadEditorIdx = idx;
+      state.sfxSelectedPad = idx;
+      const bd = document.getElementById('mpcPadEditorBackdrop');
+      if (bd) bd.classList.add('open');
+      refreshMpcPadEditorUI();
+    }
+
+    function closeMpcPadEditor() {
+      const bd = document.getElementById('mpcPadEditorBackdrop');
+      if (bd) bd.classList.remove('open');
+      mpcPadEditorIdx = -1;
+      renderSfxPads();
+    }
+
+    document.getElementById('padEdCloseBtn').addEventListener('click', closeMpcPadEditor);
+    document.getElementById('padEdSaveCloseBtn').addEventListener('click', async () => {
+      if (mpcPadEditorIdx >= 0) {
+        await persistSfxPadToDB(mpcPadEditorIdx);
+        notify(`บันทึก PAD ${sfxPads[mpcPadEditorIdx].code} แล้ว ✓`, 2000);
+      }
+      closeMpcPadEditor();
+    });
+    document.getElementById('mpcPadEditorBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'mpcPadEditorBackdrop') closeMpcPadEditor();
+    });
+
+    document.getElementById('padEdPadSelect').addEventListener('change', (e) => {
+      const nextIdx = Number(e.target.value);
+      if (Number.isFinite(nextIdx) && sfxPads[nextIdx]) {
+        mpcPadEditorIdx = nextIdx;
+        state.sfxSelectedPad = nextIdx;
+        refreshMpcPadEditorUI();
+      }
+    });
+
+    document.getElementById('padEdTestBtn').addEventListener('click', () => {
+      if (mpcPadEditorIdx < 0) return;
+      const testIdx = mpcPadEditorIdx;
+      const testPad = sfxPads[testIdx];
+      if (testPad && testPad.mode === 'hold') {
+        // Hold pads require a held pointer; simulate one for TEST, then stop shortly after
+        const fakeId = 'test-' + Math.random();
+        sfxHeld.set(fakeId, testIdx);
+        stopSfxPadVoices(testIdx, 0.015);
+        triggerSfxPad(testIdx, 1.0);
+        setTimeout(() => { stopSfxPadVoices(testIdx, 0.03); sfxHeld.delete(fakeId); }, 550);
+      } else {
+        triggerSfxPad(testIdx, 1.0);
+      }
+    });
+
+    document.getElementById('padEdName').addEventListener('input', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      sfxPads[mpcPadEditorIdx].name = e.target.value.slice(0, 20);
+      renderSfxPads();
+    });
+    document.getElementById('padEdName').addEventListener('change', async () => {
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+
+    ['L', 'LR', 'R', 'CLICK', 'DATA'].forEach((r) => {
+      document.getElementById(`padEdRoute${r}`).addEventListener('click', async () => {
+        if (mpcPadEditorIdx < 0) return;
+        sfxPads[mpcPadEditorIdx].route = r;
+        refreshMpcPadEditorUI();
+        renderSfxPads();
+        await persistSfxPadToDB(mpcPadEditorIdx);
+      });
+    });
+
+    document.getElementById('padEdLevel').addEventListener('input', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      const v = Number(e.target.value);
+      sfxPads[mpcPadEditorIdx].level = v;
+      document.getElementById('padEdLevelVal').textContent = `${Math.round(v * 100)}%`;
+      renderSfxPads();
+    });
+    document.getElementById('padEdLevel').addEventListener('change', async () => {
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+
+    document.getElementById('padEdTune').addEventListener('input', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      const v = Number(e.target.value) || 0;
+      sfxPads[mpcPadEditorIdx].tune = v;
+      document.getElementById('padEdTuneVal').textContent = `${v > 0 ? '+' : ''}${v} ST`;
+      renderSfxPads();
+    });
+    document.getElementById('padEdTune').addEventListener('change', async () => {
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+
+    document.getElementById('padEdMode').addEventListener('change', async (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      sfxPads[mpcPadEditorIdx].mode = e.target.value;
+      renderSfxPads();
+      refreshMpcPadEditorUI();
+      await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+    document.getElementById('padEdPoly').addEventListener('change', async (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      sfxPads[mpcPadEditorIdx].poly = e.target.value;
+      renderSfxPads();
+      await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+    document.getElementById('padEdRelease').addEventListener('input', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      const v = Math.max(0.02, Math.min(2, Number(e.target.value) || 0.02));
+      sfxPads[mpcPadEditorIdx].release = v;
+      document.getElementById('padEdReleaseVal').textContent = `${v.toFixed(2)}s`;
+    });
+    document.getElementById('padEdRelease').addEventListener('change', async () => {
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+    document.getElementById('padEdMuteGrp').addEventListener('change', async (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      sfxPads[mpcPadEditorIdx].muteGrp = Number(e.target.value) || 0;
+      renderSfxPads();
+      await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+    document.getElementById('padEdColor').addEventListener('change', async (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      sfxPads[mpcPadEditorIdx].color = e.target.value;
+      renderSfxPads();
+      await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+
+    document.getElementById('padEdLoadBtn').addEventListener('click', () => {
+      if (mpcPadEditorIdx < 0) return;
+      pendingSfxPadIdx = mpcPadEditorIdx;
+      const inp = document.getElementById('sfxFileInput');
+      inp.value = '';
+      inp.click();
+    });
+
+    document.getElementById('padEdResetBtn').addEventListener('click', async () => {
+      if (mpcPadEditorIdx < 0) return;
+      const idx = mpcPadEditorIdx;
+      const pad = sfxPads[idx];
+      const def = SFX_DEFAULT_PADS[idx];
+      // Stop any currently-playing voice on this pad (e.g. a looping pad) so reset takes effect cleanly
+      stopSfxPadVoices(idx, 0.015);
+      pad.buffer = pad.bundledBuffer || null;
+      pad.fileName = pad.bundledBuffer ? 'bundled' : '';
+      pad.name = def.name;
+      pad.level = def.level ?? 1.0;
+      pad.tune = def.tune || 0;
+      pad.mode = def.mode || 'oneshot';
+      pad.poly = def.poly || 'mono';
+      pad.muteGrp = def.muteGrp || 0;
+      pad.color = def.color || 'steel';
+      pad.route = '';
+      pad.release = 0.45;
+      pad.trimStart = 0;
+      pad.trimEnd = pad.buffer ? Number(pad.buffer.duration.toFixed(3)) : 0;
+      await persistSfxPadToDB(idx, null);
+      refreshMpcPadEditorUI();
+      renderSfxPads();
+      notify(`รีเซ็ต PAD ${pad.code} แล้ว`, 2000);
+    });
+
+    function updatePadTrimValues(newStart, newEnd, persist = false) {
+      if (mpcPadEditorIdx < 0) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      if (!pad || !pad.buffer) return;
+      const dur = Math.max(0.02, pad.buffer.duration);
+      const minGap = Math.min(0.02, dur * 0.25);
+      let s = Math.max(0, Math.min(dur - minGap, Number(newStart) || 0));
+      let e = Math.max(s + minGap, Math.min(dur, Number.isFinite(Number(newEnd)) ? Math.max(0, Number(newEnd)) : dur));
+      pad.trimStart = Number(s.toFixed(3));
+      pad.trimEnd = Number(e.toFixed(3));
+      document.getElementById('padEdTrimStartSlider').value = pad.trimStart;
+      document.getElementById('padEdTrimEndSlider').value = pad.trimEnd;
+      document.getElementById('padEdTrimStartVal').textContent = `${pad.trimStart.toFixed(3)}s`;
+      document.getElementById('padEdTrimEndVal').textContent = `${pad.trimEnd.toFixed(3)}s`;
+      document.getElementById('padEdTrimLenVal').textContent = `LEN ${(pad.trimEnd - pad.trimStart).toFixed(2)}s`;
+      drawPadEditorWaveform(pad);
+      if (persist) persistSfxPadToDB(mpcPadEditorIdx);
+    }
+
+    document.getElementById('padEdTrimStartSlider').addEventListener('input', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      updatePadTrimValues(Number(e.target.value), pad.trimEnd || pad.buffer?.duration || 1, false);
+    });
+    document.getElementById('padEdTrimStartSlider').addEventListener('change', async () => {
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+
+    document.getElementById('padEdTrimEndSlider').addEventListener('input', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      updatePadTrimValues(pad.trimStart || 0, Number(e.target.value), false);
+    });
+    document.getElementById('padEdTrimEndSlider').addEventListener('change', async () => {
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    });
+
+    document.getElementById('padEdAutoTrimBtn').addEventListener('click', async () => {
+      if (mpcPadEditorIdx < 0) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      if (!pad || !pad.buffer) return;
+      const auto = detectTightWaveformTrim(pad.buffer);
+      updatePadTrimValues(auto.startSec, auto.endSec, true);
+      notify(`✂ AUTO TRIM: ${auto.startSec.toFixed(3)}s – ${auto.endSec.toFixed(3)}s`, 2200);
+    });
+
+    document.getElementById('padEdResetTrimBtn').addEventListener('click', async () => {
+      if (mpcPadEditorIdx < 0) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      if (!pad || !pad.buffer) return;
+      updatePadTrimValues(0, pad.buffer.duration, true);
+    });
+
+    // Touch/Mouse drag directly on Pad Waveform Canvas to adjust IN / OUT handles
+    const padEdWaveCanvas = document.getElementById('padEdWaveCanvas');
+    const applyPadWavePointer = (clientX) => {
+      if (mpcPadEditorIdx < 0 || !padEdWaveDragMode) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      if (!pad || !pad.buffer) return;
+      const rect = padEdWaveCanvas.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      const sec = ratio * pad.buffer.duration;
+      if (padEdWaveDragMode === 'start') {
+        updatePadTrimValues(sec, pad.trimEnd || pad.buffer.duration, false);
+      } else {
+        updatePadTrimValues(pad.trimStart || 0, sec, false);
+      }
+    };
+    padEdWaveCanvas.addEventListener('pointerdown', (e) => {
+      if (mpcPadEditorIdx < 0) return;
+      const pad = sfxPads[mpcPadEditorIdx];
+      if (!pad || !pad.buffer) return;
+      e.preventDefault();
+      try { padEdWaveCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      const rect = padEdWaveCanvas.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      const dur = Math.max(0.01, pad.buffer.duration);
+      const startRatio = (Number(pad.trimStart) || 0) / dur;
+      const endRatio = ((Number(pad.trimEnd) || dur) / dur);
+      padEdWaveDragMode = Math.abs(ratio - startRatio) <= Math.abs(ratio - endRatio) ? 'start' : 'end';
+      applyPadWavePointer(e.clientX);
+    });
+    padEdWaveCanvas.addEventListener('pointermove', (e) => {
+      if (!padEdWaveDragMode) return;
+      e.preventDefault();
+      applyPadWavePointer(e.clientX);
+    });
+    const finishPadWaveDrag = async () => {
+      if (!padEdWaveDragMode) return;
+      padEdWaveDragMode = null;
+      if (mpcPadEditorIdx >= 0) await persistSfxPadToDB(mpcPadEditorIdx);
+    };
+    padEdWaveCanvas.addEventListener('pointerup', finishPadWaveDrag);
+    padEdWaveCanvas.addEventListener('pointercancel', finishPadWaveDrag);
+
+    document.getElementById('saveSongToDbBtn').addEventListener('click', async () => {
+      if (!state.currentAudioArrayBuffer) return notify('SELECT AUDIO FIRST');
+      const rawTitle = (songTitleInput.value || state.currentFileName || 'Untitled').trim();
+      const recordId = state.currentSongId || `song_${Date.now()}`;
+      const pitchVal = state.pitchSemitones || 0;
+      await saveSongRecordToDB({
+        id: recordId, title: rawTitle, fileName: state.currentFileName,
+        audioData: state.currentAudioArrayBuffer.slice(0),
+        songBpm: state.songBpm, downbeatOffsetSec: state.trimStartSec,
+        trimStartSec: state.trimStartSec, trimEndSec: state.trimEndSec,
+        pitchSemitones: pitchVal, dataGainL: state.dataGainL, dataGainR: state.dataGainR
+      });
+      if (state.currentFileName) {
+        await saveSettingToDB(`trim_by_file::${state.currentFileName}`, {
+          trimStartSec: state.trimStartSec,
+          trimEndSec: state.trimEndSec,
+          songBpm: state.songBpm
+        });
+      }
+      state.currentSongId = recordId; state.currentSongTitle = rawTitle;
+      for (const item of state.setlistItems) {
+        if (item.songId === recordId) {
+          item.title = rawTitle; item.songBpm = state.songBpm; item.pitchSemitones = pitchVal;
+          item.dataGainL = state.dataGainL; item.dataGainR = state.dataGainR;
+          await addSetlistItemToDB(item);
+        }
+      }
+      if (!state.setlistItems.some((i) => i.songId === recordId)) {
+        await addSetlistItemToDB({
+          queueId: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          songId: recordId, title: rawTitle, songBpm: state.songBpm, pitchSemitones: pitchVal,
+          dataGainL: state.dataGainL, dataGainR: state.dataGainR, order: state.setlistItems.length
+        });
+      }
+      state.setlistItems = await getAllSetlistItemsFromDB();
+      const savedIdx = state.setlistItems.findIndex((i) => i.songId === recordId);
+      if (savedIdx >= 0 && state.activeSetlistIndex < 0) state.activeSetlistIndex = savedIdx;
+      await refreshSavedSongsList(); renderSetlistQueueList();
+      refreshOfflineSongCountButton();
+      notify('SAVED');
+    });
+
+    const factoryPercGains = {};
+    percussionInstruments.forEach((i) => { factoryPercGains[i.id] = i.gain ?? 1.0; });
+    const presetMixerGains = {};
+    const presetGrooveMeta = {};
+    const customPresetLabels = {};
+
+    async function savePercTuneToDB() {
+      const o = {};
+      percussionInstruments.forEach((i) => { o[i.id] = i.tune || 0; });
+      try { await saveSettingToDB('perc_tune_v1', o); } catch (_) {}
+    }
+
+    async function savePercMixerGainsToDB() {
+      const key = state.activePresetKey || 'samcha';
+      if (key === 'clear') return;
+      const gains = {};
+      percussionInstruments.forEach((i) => { gains[i.id] = i.gain ?? 1.0; });
+      presetMixerGains[key] = gains;
+      await saveSettingToDB('perc_preset_gains_v1', presetMixerGains);
+    }
+
+    const DEFAULT_PERC_META = { percGridMode: '16_4', percRate: 1, percSwing: 50, percSwingBase: '16', percBars: 1 };
+    function applyPercMeta(m) {
+      const mm = Object.assign({}, DEFAULT_PERC_META, m || {});
+      state.percGridMode = PERC_GRID_MODES[mm.percGridMode] ? mm.percGridMode : '16_4';
+      state.percRate = typeof mm.percRate === 'number' ? mm.percRate : 1;
+      const rawSw = typeof mm.percSwing === 'number' ? mm.percSwing : 50;
+      state.percSwing = rawSw < 50 ? Math.round(50 + (rawSw / 75) * 25) : Math.max(50, Math.min(75, rawSw));
+      state.percSwingBase = (mm.percSwingBase === '8' || mm.percSwingBase === '16') ? mm.percSwingBase : '16';
+      state.percBars = mm.percBars === 2 ? 2 : 1;
+      state.activeStepLength = getPercTotalSteps();
+      state.editingSeqBar = 0;
+      state.seqStepIndex = 0;
+      syncPercGrooveControlsUI();
+      stepLen16Btn.classList.toggle('btn-on', state.percBars === 1);
+      stepLen32Btn.classList.toggle('btn-on', state.percBars === 2);
+      const is2Bar = state.percBars === 2;
+      seqPageBar1Btn.style.display = is2Bar ? '' : 'none';
+      seqPageBar2Btn.style.display = is2Bar ? '' : 'none';
+      copyBar1To2Btn.style.display = is2Bar ? '' : 'none';
+      seqPageBar1Btn.classList.add('btn-on');
+      seqPageBar2Btn.classList.remove('btn-on');
+    }
+
+    async function savePercPresetMetaToDB(key) {
+      if (!key || key === 'clear') return;
+      presetGrooveMeta[key] = {
+        percGridMode: state.percGridMode,
+        percRate: state.percRate,
+        percSwing: state.percSwing,
+        percSwingBase: state.percSwingBase,
+        percBars: state.percBars
+      };
+      await saveSettingToDB('perc_preset_meta_v1', presetGrooveMeta);
+    }
+
+    document.getElementById('saveGrooveBtn').addEventListener('click', async () => {
+      const key = state.activePresetKey || 'samcha';
+      const snapshot = {};
+      percussionInstruments.forEach((i) => { snapshot[i.id] = [...i.steps]; });
+      if (key !== 'clear') {
+        groovePresets[key] = snapshot;
+        const savedAll = (await loadSettingFromDB('custom_perc_presets_v2')) || {};
+        savedAll[key] = snapshot;
+        await saveSettingToDB('custom_perc_presets_v2', savedAll);
+        await savePercPresetMetaToDB(key);
+      }
+      await saveSettingToDB('custom_perc_groove', percussionInstruments.map((i) => ({ id: i.id, steps: [...i.steps] })));
+      await savePercMixerGainsToDB();
+      const btn = document.getElementById('saveGrooveBtn');
+      btn.textContent = 'SAVED ✓';
+      transitionStatusEl.textContent = `GROOVE & VOLUMES SAVED (${key.toUpperCase()})`;
+      setTimeout(() => { btn.textContent = 'SAVE OVERWRITE'; }, 1400);
+    });
+
+    let resetGrooveConfirmTimer = null;
+    document.getElementById('resetGrooveBtn').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (btn.dataset.confirmArmed !== '1') {
+        btn.dataset.confirmArmed = '1';
+        btn.textContent = 'CONFIRM RESET?';
+        btn.classList.add('btn-panic');
+        clearTimeout(resetGrooveConfirmTimer);
+        resetGrooveConfirmTimer = setTimeout(() => {
+          btn.dataset.confirmArmed = '0';
+          btn.textContent = 'RESET';
+          btn.classList.remove('btn-panic');
+        }, 3000);
+        notify('กดปุ่ม CONFIRM RESET อีกครั้งภายใน 3 วินาทีเพื่อรีเซ็ตจังหวะนี้', 2800);
+        return;
+      }
+      clearTimeout(resetGrooveConfirmTimer);
+      btn.dataset.confirmArmed = '0';
+      btn.textContent = 'RESET';
+      btn.classList.remove('btn-panic');
+
+      const key = state.activePresetKey || 'samcha';
+      const orig = factoryGroovePresets[key];
+      if (!orig) return;
+      groovePresets[key] = JSON.parse(JSON.stringify(orig));
+      percussionInstruments.forEach((inst) => {
+        if (orig[inst.id]) inst.steps = [...orig[inst.id]];
+        inst.gain = factoryPercGains[inst.id] ?? 1.0;
+      });
+      delete presetMixerGains[key];
+      delete presetGrooveMeta[key];
+      const savedAll = (await loadSettingFromDB('custom_perc_presets_v2')) || {};
+      delete savedAll[key];
+      await saveSettingToDB('custom_perc_presets_v2', savedAll);
+      await saveSettingToDB('perc_preset_gains_v1', presetMixerGains);
+      await saveSettingToDB('perc_preset_meta_v1', presetGrooveMeta);
+      applyPercMeta(null);
+      renderSequencerGrid();
+      transitionStatusEl.textContent = `RESET PRESET (${key.toUpperCase()})`;
+    });
+
+    async function renamePresetButton(btn) {
+      const key = btn.dataset.preset;
+      if (!key || key === 'clear') return;
+      const currentName = btn.textContent.trim();
+      const nextName = await askText('Rename Rhythm / ตั้งชื่อจังหวะ (รองรับภาษาไทย):', currentName);
+      if (nextName && nextName.trim()) {
+        const clean = nextName.trim().slice(0, 24);
+        btn.textContent = clean;
+        customPresetLabels[key] = clean;
+        await saveSettingToDB('perc_preset_labels_v1', customPresetLabels);
+        transitionStatusEl.textContent = `RENAMED → ${clean}`;
+      }
+    }
+
+    function loadPercPresetPattern(key) {
+      const p = groovePresets[key];
+      if (!p) return false;
+      if (key !== 'clear') { state.activePresetKey = key; persistConsolePreferences(); }
+      document.querySelectorAll('[data-preset]').forEach((b) => {
+        if (b.dataset.preset !== 'clear') b.classList.toggle('btn-on', b.dataset.preset === key);
+      });
+      const targetGains = (key !== 'clear' && presetMixerGains[key]) ? presetMixerGains[key] : factoryPercGains;
+      percussionInstruments.forEach((inst) => {
+        if (p[inst.id]) inst.steps = [...p[inst.id]];
+        if (key !== 'clear' && typeof targetGains[inst.id] === 'number') {
+          inst.gain = targetGains[inst.id];
+        }
+      });
+      if (key !== 'clear') applyPercMeta(presetGrooveMeta[key] || DEFAULT_PERC_META);
+      renderSequencerGrid();
+      return true;
+    }
+
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      let clearConfirmTimer = null;
+      btn.addEventListener('click', async () => {
+        const key = btn.dataset.preset;
+        // In SWAP mode, tapping a percussion preset pad selects/swaps instead of playing/cueing
+        if (percSwapMode && btn.dataset.percBank) { handlePercSwapTap(btn); return; }
+        if (key === 'clear') {
+          if (btn.dataset.confirmArmed !== '1') {
+            btn.dataset.confirmArmed = '1';
+            btn.textContent = 'CONFIRM CLEAR?';
+            clearTimeout(clearConfirmTimer);
+            clearConfirmTimer = setTimeout(() => {
+              btn.dataset.confirmArmed = '0';
+              btn.textContent = 'CLEAR';
+            }, 3000);
+            notify('กด CONFIRM CLEAR อีกครั้งภายใน 3 วินาทีเพื่อล้างแพตเทิร์น', 2800);
+            return;
+          }
+          clearTimeout(clearConfirmTimer);
+          btn.dataset.confirmArmed = '0';
+          btn.textContent = 'CLEAR';
+          loadPercPresetPattern('clear');
+          return;
+        }
+
+        // 1) Tap currently playing pad -> STOP Percussion immediately (and clear any queued switch)
+        if (state.activePresetKey === key && state.percPlaying) {
+          state.pendingPercPresetKey = null;
+          setPercPlaying(false);
+          return;
+        }
+        // 2) Tap a pad that is already queued for Next Bar -> cancel queue
+        if (state.pendingPercPresetKey === key) {
+          state.pendingPercPresetKey = null;
+          updatePercPlayButtonUI();
+          transitionStatusEl.textContent = state.percPlaying ? 'CANCELLED NEXT PERC' : 'READY';
+          return;
+        }
+        if (state.isDataPlaying) {
+          notify('Data Track กำลังเล่น — เพอคัสชันเล่นพร้อมกันไม่ได้');
+          return;
+        }
+        if (!groovePresets[key]) return;
+        if (!state.percEnabled) {
+          state.percEnabled = true;
+          const enBtn = document.getElementById('percEnableBtn');
+          if (enBtn) { enBtn.classList.add('btn-on'); enBtn.textContent = 'PERC: ON'; enBtn.setAttribute('aria-pressed', 'true'); }
+        }
+        await initAudioGraph();
+        await ensureAudioRunning();
+        await ensureBundledSamplesLoaded();
+        await requestScreenWakeLock();
+
+        // 3) If master clock is NOT running yet -> load & start cleanly from Beat 1 right away
+        if (!state.isRunning) {
+          state.pendingPercPresetKey = null;
+          if (!loadPercPresetPattern(key)) return;
+          state.percStartBarNumber = 1;
+          setPercPlaying(true);
+          await startMasterClock();
+          return;
+        }
+
+        // 4) Master clock IS running -> ALWAYS queue to start or switch cleanly on Beat 1 of the next bar!
+        state.pendingPercPresetKey = key;
+        updatePercPlayButtonUI();
+        const padLabel = (btn.textContent || key).trim();
+        transitionStatusEl.textContent = state.percPlaying
+          ? `NEXT BAR → ${padLabel} (BEAT 1)`
+          : `PERC ARMED → ${padLabel} (NEXT BAR BEAT 1)`;
+      });
+    });
+
+    // ===== USER-TRIGGERED PERCUSSION TRANSPORT =====
+    function updatePercPlayButtonUI() {
+      const b = document.getElementById('percPlayBtn');
+      if (b) {
+        b.textContent = state.percPlaying ? '🥁 ■ PERC' : '🥁 ▶ PERC';
+        b.classList.toggle('running', state.percPlaying);
+      }
+      document.querySelectorAll('#view-percussion .perc-preset-grid button[data-preset]').forEach((padBtn) => {
+        const isPlayingThis = Boolean(state.percPlaying && padBtn.dataset.preset === state.activePresetKey);
+        const isQueuedThis = Boolean(state.pendingPercPresetKey && padBtn.dataset.preset === state.pendingPercPresetKey);
+        padBtn.classList.toggle('perc-pad-playing', isPlayingThis);
+        padBtn.classList.toggle('perc-pad-queued', isQueuedThis);
+      });
+    }
+
+    function setPercPlaying(on) {
+      on = Boolean(on);
+      if (on && state.isDataPlaying) on = false;
+      if (state.percPlaying === on) { updatePercPlayButtonUI(); return; }
+      state.percPlaying = on;
+      const badge = document.getElementById('autoLinkBadge');
+      if (badge) badge.classList.toggle('linked', on);
+      if (!on) {
+        seqUiQueue.length = 0;
+        highlightSequencerStep(-1);
+        if (audioCtx) chokeActiveChingVoices(audioCtx.currentTime);
+      }
+      applyPercGains();
+      updatePercPlayButtonUI();
+      updateModeBadge();
+    }
+
+    document.getElementById('percPlayBtn').addEventListener('click', async () => {
+      if (state.percPlaying) {
+        setPercPlaying(false);
+        return;
+      }
+      if (state.isDataPlaying) { notify('Data Track กำลังเล่น — เพอคัสชันเล่นพร้อมกันไม่ได้'); return; }
+      if (!state.percEnabled) {
+        state.percEnabled = true;
+        percEnableBtn.classList.add('btn-on');
+        percEnableBtn.textContent = 'PERC: ON';
+      }
+      if (!state.isRunning) {
+        setPercPlaying(true);
+        await startMasterClock(); // starts clock with percussion at step 1
+        return;
+      }
+      await initAudioGraph();
+      await ensureAudioRunning();
+      await ensureBundledSamplesLoaded();
+      if (!state.isRunning || state.isDataPlaying) return;
+      // Join on the exact next unscheduled main beat of the running metronome (never clamp/shift phase!)
+      const g = getActivePercGrid();
+      const total = Math.max(1, getPercTotalSteps());
+      let beat = state.currentBeat + (state.currentSubStep === 0 ? 0 : 1);
+      let barNum = state.currentBarNumber;
+      if (beat >= state.beatsPerBar) { beat = 0; barNum += 1; }
+      let beatTime = state.nextNoteTime;
+      if (state.currentSubStep !== 0) {
+        const count = getActiveSubPattern().durations.length;
+        for (let s = state.currentSubStep; s < count; s++) beatTime += getStepDurationSec(s);
+      }
+      const beatDur = getQuarterNoteDurationSec();
+      while (beatTime < audioCtx.currentTime + 0.015) {
+        beatTime += beatDur;
+        beat += 1;
+        if (beat >= state.beatsPerBar) { beat = 0; barNum += 1; }
+      }
+      const stepInBar = Math.round((beat / state.beatsPerBar) * g.stepsPerBar) % g.stepsPerBar;
+      const barOffset = state.percBars === 2 ? ((barNum - 1) % 2) * g.stepsPerBar : 0;
+      state.seqStepIndex = (barOffset + stepInBar) % total;
+      state.nextSeqStepTime = beatTime;
+      seqUiQueue.length = 0;
+      setPercPlaying(true);
+    });
+
+    const percEnableBtn = document.getElementById('percEnableBtn');
+    percEnableBtn.addEventListener('click', () => {
+      state.percEnabled = !state.percEnabled;
+      percEnableBtn.classList.toggle('btn-on', state.percEnabled);
+      percEnableBtn.textContent = `PERC: ${state.percEnabled ? 'ON' : 'OFF'}`;
+      applyPercGains();
+      persistConsolePreferences();
+    });
+
+    document.getElementById('percGainLSlider').addEventListener('input', (e) => {
+      state.percGainL = Number(e.target.value);
+      document.getElementById('percGainLVal').textContent = `${Math.round(state.percGainL * 100)}%`;
+      applyPercGains();
+      syncAllMixerSlidersUI();
+      persistConsolePreferences();
+    });
+
+    document.getElementById('percGainRSlider').addEventListener('input', (e) => {
+      state.percGainR = Number(e.target.value);
+      document.getElementById('percGainRVal').textContent = `${Math.round(state.percGainR * 100)}%`;
+      applyPercGains();
+      syncAllMixerSlidersUI();
+      persistConsolePreferences();
+    });
+
+    function populateDataSpeedDropdown() {
+      if (!dataSpeedSelectEl) return;
+      const baseBpm = Math.max(30, Math.min(280, Math.round(state.songBpm || 120)));
+      const minDelta = Math.max(-25, 30 - baseBpm);
+      const maxDelta = Math.min(25, 280 - baseBpm);
+      dataSpeedSelectEl.innerHTML = '';
+      for (let d = minDelta; d <= maxDelta; d++) {
+        const target = baseBpm + d;
+        const opt = document.createElement('option');
+        opt.value = String(d);
+        if (d === 0) opt.textContent = `${target} BPM (ORIG)`;
+        else if (d > 0) opt.textContent = `${target} BPM (+${d})`;
+        else opt.textContent = `${target} BPM (${d})`;
+        dataSpeedSelectEl.appendChild(opt);
+      }
+      const clamped = Math.max(minDelta, Math.min(maxDelta, Math.round(state.dataSpeedBpmDelta || 0)));
+      state.dataSpeedBpmDelta = clamped;
+      dataSpeedSelectEl.value = String(clamped);
+    }
+
+    function setPitchSemitones(st) {
+      state.pitchSemitones = Math.max(-12, Math.min(12, Math.round(st || 0)));
+      if (pitchSelectEl) pitchSelectEl.value = String(state.pitchSemitones);
+      applyPitchRatioToActiveNodes();
+      autoSaveLoadedSongMeta();
+    }
+
+    function setDataSpeedBpmDelta(delta) {
+      state.dataSpeedBpmDelta = Math.max(-25, Math.min(25, Math.round(delta || 0)));
+      if (dataSpeedSelectEl) dataSpeedSelectEl.value = String(state.dataSpeedBpmDelta);
+      // Pre-render the pitch-preserving stretched copy so PLAY / the switch is clean
+      if (state.dataBuffer && audioCtx) requestStretch(state.dataBuffer, getEffectiveDataSpeedRate());
+      // Keep the metronome tempo locked to the data tempo so the handoff after the song stays in time
+      if (state.expressionMode === 'none') {
+        setBpm(Math.max(30, Math.min(280, (state.songBpm || 120) + state.dataSpeedBpmDelta)), false);
+      }
+      updatePlaybackRateIfPlaying();
+      applyPitchRatioToActiveNodes();
+      updateDataProgressMeter();
+    }
+
+    function resetTempKeyAndSpeed() {
+      state.pitchSemitones = 0;
+      state.dataSpeedBpmDelta = 0;
+      if (pitchSelectEl) pitchSelectEl.value = '0';
+      populateDataSpeedDropdown();
+      updatePlaybackRateIfPlaying();
+      applyPitchRatioToActiveNodes();
+    }
+
+    if (pitchSelectEl) {
+      pitchSelectEl.addEventListener('change', (e) => setPitchSemitones(Number(e.target.value)));
+    }
+    if (dataSpeedSelectEl) {
+      dataSpeedSelectEl.addEventListener('change', (e) => setDataSpeedBpmDelta(Number(e.target.value)));
+    }
+    document.getElementById('resetPitchBtn').addEventListener('click', () => setPitchSemitones(0));
+    document.getElementById('resetSpeedBtn').addEventListener('click', () => setDataSpeedBpmDelta(0));
+    populateDataSpeedDropdown();
+
+    function updatePlaybackRateIfPlaying() {
+      if (!(audioCtx && state.dataSourceNode && state.isDataPlaying)) return;
+      const speedRate = getEffectiveDataSpeedRate();
+      // Only act when the DATA speed really changed (BPM edits of the metronome must not restart the song)
+      if (Math.abs(speedRate - (state.dataSpeedRate || 1)) < 1e-6) return;
+      const curFileSec = getCurrentDataFileSec();
+      const { startSec } = getEffectiveTrimBounds();
+      launchDataBufferAt(audioCtx.currentTime, Math.max(0, (curFileSec - startSec) / speedRate));
+      updateDataProgressMeter();
+    }
+
+    function shouldDeferToBar() {
+      return !!(state.isRunning && !state.isDataPlaying && state.percPlaying);
+    }
+    function requestBpmChange(val) {
+      val = Math.max(30, Math.min(280, Math.round(val)));
+      if (shouldDeferToBar()) {
+        state.pendingBpm = val;
+        transitionStatusEl.textContent = 'NEXT BAR: ' + val + ' BPM';
+        return;
+      }
+      setBpm(val, true);
+    }
+
+    // Loading/queuing a song while the metronome is audibly running must NOT change its tempo.
+    // The song tempo is applied only once the data actually starts (metronome is silent then, so the handoff stays in time).
+    function applyLoadedSongBpm(arming) {
+      const metroAudible = state.isRunning && !state.isDataPlaying;
+      if (metroAudible) { state.deferredSongBpm = true; return; }
+      state.deferredSongBpm = false;
+      state.baseAnchorBpm = state.songBpm;
+      setBpm(state.songBpm);
+    }
+
+    function setBpm(nextBpm, shouldPersist = true, keepAnchor = false) {
+      state.bpm = Math.max(30, Math.min(280, Math.round(nextBpm)));
+      if (!keepAnchor) state.baseAnchorBpm = state.bpm;
+      bpmDisplay.textContent = state.bpm;
+      if (bpmSlider) bpmSlider.value = state.bpm;
+      if (typeof syncVerticalBpmFaderUI === 'function') syncVerticalBpmFaderUI(state.bpm);
+      if (typeof updateToggleButton === 'function') updateToggleButton();
+      const directEl = document.getElementById('bpmDirectInput');
+      if (directEl && document.activeElement !== directEl) directEl.value = state.bpm;
+      updatePlaybackRateIfPlaying();
+      updateDataProgressMeter();
+      if (shouldPersist) persistConsolePreferences();
+    }
+
+    function updateModeBadge() {
+      modeBadgeEl.classList.remove('data', 'armed', 'panic');
+      armDataBtn.classList.toggle('armed', state.armDataNextBar);
+      updateToggleButton();
+
+      if (state.panicMutedAll) {
+        modeBadgeEl.textContent = 'PANIC MUTED'; modeBadgeEl.classList.add('panic');
+        transitionStatusEl.textContent = 'MUTED ALL'; return;
+      }
+      if (!state.isRunning) {
+        modeBadgeEl.textContent = 'STOPPED'; transitionStatusEl.textContent = 'READY'; return;
+      }
+      if (state.expressionMode === 'hold') {
+        modeBadgeEl.textContent = 'HOLD / FERMATA'; modeBadgeEl.classList.add('armed');
+        transitionStatusEl.textContent = 'PAUSED ON HOLD';
+        return;
+      }
+      if (state.expressionMode === 'ritard') {
+        modeBadgeEl.textContent = 'RITARDANDO'; modeBadgeEl.classList.add('armed');
+        transitionStatusEl.textContent = 'SLOWING DOWN...';
+        return;
+      }
+      if (state.expressionMode === 'accel') {
+        modeBadgeEl.textContent = 'ACCELERANDO'; modeBadgeEl.classList.add('armed');
+        transitionStatusEl.textContent = 'SPEEDING UP...';
+        return;
+      }
+      if (state.armDataNextBar) {
+        modeBadgeEl.textContent = 'ARMED → BAR 1'; modeBadgeEl.classList.add('armed');
+        transitionStatusEl.textContent = 'WAIT BEAT 1';
+      } else if (state.isDataPlaying && state.exitToLiveNextBar) {
+        modeBadgeEl.textContent = 'QUEUED → LIVE'; modeBadgeEl.classList.add('armed');
+        transitionStatusEl.textContent = 'EXIT BEAT 1';
+      } else if (state.isDataPlaying) {
+        modeBadgeEl.textContent = 'DATA ACTIVE'; modeBadgeEl.classList.add('data');
+        transitionStatusEl.textContent = state.currentSongTitle || 'PLAYING';
+      } else {
+        modeBadgeEl.textContent = 'LIVE RUNNING';
+        transitionStatusEl.textContent = state.percPlaying ? 'METRO + PERC PLAYING' : 'METRO RUNNING';
+      }
+    }
+
+    function syncTimeSigButtonsUI() {
+      const currentTs = `${state.beatsPerBar}/${state.beatUnit}`;
+      const tsSelectEl = document.getElementById('tsSelect');
+      if (tsSelectEl) {
+        let opt = Array.from(tsSelectEl.options).find((o) => o.value === currentTs);
+        if (!opt) {
+          opt = document.createElement('option');
+          opt.value = currentTs;
+          opt.textContent = `${currentTs} (Custom)`;
+          opt.dataset.custom = '1';
+          tsSelectEl.appendChild(opt);
+        }
+        tsSelectEl.value = currentTs;
+      }
+      document.getElementById('beatsInput').value = state.beatsPerBar;
+      document.getElementById('unitSelect').value = String(state.beatUnit);
+    }
+
+    function buildBeatLeds() {
+      beatLedsEl.innerHTML = '';
+      for (let i = 0; i < state.beatsPerBar; i++) {
+        const d = document.createElement('div');
+        d.className = 'b-cell'; d.textContent = i + 1;
+        beatLedsEl.appendChild(d);
+      }
+      document.getElementById('tsLabel').textContent = `${state.beatsPerBar}/${state.beatUnit}`;
+      syncTimeSigButtonsUI();
+      updateBarIndicatorUI();
+    }
+
+    function getNaturalBeatLedClass(beatIndex, isTrueBeat1) {
+      if (beatIndex === 0 || isTrueBeat1) return 'lit1';
+      const ts = `${state.beatsPerBar}/${state.beatUnit}`;
+      if (ts === '4/4' && beatIndex === 2) return 'lit2';
+      if (ts === '5/4' && beatIndex === 3) return 'lit2';
+      if (ts === '6/8' && beatIndex === 3) return 'lit2';
+      if (ts === '7/8' && (beatIndex === 2 || beatIndex === 4)) return 'lit2';
+      if (ts === '9/8' && (beatIndex === 3 || beatIndex === 6)) return 'lit2';
+      if (ts === '12/8' && (beatIndex === 3 || beatIndex === 6 || beatIndex === 9)) return 'lit2';
+      return 'litn';
+    }
+
+    function clearBeatLights() {
+      document.querySelectorAll('.b-cell').forEach((el) => el.classList.remove('lit1', 'lit2', 'litn'));
+      subIndicatorEl.textContent = 'B- / - · S- / -';
+    }
+
+    function renderBeatIndicator(beatIndex, subStepIndex, isTrueBeat1) {
+      if (subStepIndex === 0) {
+        const cls = getNaturalBeatLedClass(beatIndex, isTrueBeat1);
+        document.querySelectorAll('.b-cell').forEach((el, idx) => {
+          el.classList.remove('lit1', 'lit2', 'litn');
+          if (idx === beatIndex) el.classList.add(cls);
+        });
+      }
+      subIndicatorEl.textContent = `B${beatIndex + 1}/${state.beatsPerBar} · S${subStepIndex + 1}/${state.subdivision}`;
+    }
+
+    function updateToggleButton() {
+      const metroActive = state.isRunning && !state.isDataPlaying;
+      const pendingNext = metroActive && (state.armNextTempoCountIn || state.nextTempoCountInActive || hasPendingNextCue());
+      toggleBtn.classList.remove('running', 'btn-stop', 'btn-go', 'btn-arm', 'btn-live', 'next-tempo-blink', 'next-tempo-blink-fast');
+      if (!metroActive) {
+        toggleBtn.textContent = '▶ START METRO';
+        toggleBtn.classList.add('btn-go');
+      } else if (state.nextTempoCountInActive) {
+        toggleBtn.textContent = `🎙 COUNT → ${state.nextCueBpm}`;
+        toggleBtn.classList.add('running', 'btn-live', 'next-tempo-blink-fast');
+      } else if (state.armNextTempoCountIn) {
+        toggleBtn.textContent = `⏳ NEXT (${state.nextCueBpm})`;
+        toggleBtn.classList.add('running', 'btn-arm', 'next-tempo-blink-fast');
+      } else if (pendingNext) {
+        const tsTxt = state.nextCueTs && state.nextCueTs !== 'SAME' ? ` ${state.nextCueTs}` : '';
+        toggleBtn.textContent = `🎙 NEXT (${state.nextCueBpm}${tsTxt})`;
+        toggleBtn.classList.add('running', 'btn-arm', 'next-tempo-blink');
+      } else {
+        toggleBtn.textContent = '■ STOP METRO';
+        toggleBtn.classList.add('running', 'btn-stop');
+      }
+
+      const playDataBtnEl = document.getElementById('playDataBtn');
+      if (playDataBtnEl) {
+        playDataBtnEl.textContent = state.isDataPlaying ? '❚❚ PAUSE DATA' : '▶ PLAY DATA';
+        playDataBtnEl.classList.toggle('running', state.isDataPlaying);
+        playDataBtnEl.classList.toggle('btn-stop', state.isDataPlaying);
+        playDataBtnEl.classList.toggle('btn-go', !state.isDataPlaying);
+      }
+      if (typeof syncVerticalBpmFaderUI === 'function') syncVerticalBpmFaderUI();
+    }
+
+    document.getElementById('dataFileInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        await initAudioGraph();
+        await ensureAudioRunning();
+        const raw = await file.arrayBuffer();
+        const decoded = await audioCtx.decodeAudioData(raw.slice(0));
+        haltDataPlaybackForLoad();
+        state.currentSongId = null; state.activeSetlistIndex = -1;
+        state.currentAudioArrayBuffer = raw.slice(0); state.currentFileName = file.name;
+        songTitleInput.value = file.name.replace(/\.[^/.]+$/, '');
+        state.currentSongTitle = songTitleInput.value.trim();
+        state.dataBuffer = decoded;
+        state.waveformPeaks = computeWaveformPeaks(decoded);
+        state.seekOffsetSec = 0; state.currentBarNumber = 1;
+        const detected = analyzeRightChannelClicks(decoded);
+        state.detectedClickSync = detected;
+        const savedFileTrim = await loadSettingFromDB(`trim_by_file::${file.name}`);
+        if (savedFileTrim) {
+          state.trimStartSec = savedFileTrim.trimStartSec ?? 0;
+          state.trimEndSec = savedFileTrim.trimEndSec ?? Number(decoded.duration.toFixed(3));
+          state.downbeatOffsetSec = state.trimStartSec;
+          state.songBpm = savedFileTrim.songBpm || (detected.found ? detected.bpm : 120);
+          document.getElementById('songBpmInput').value = state.songBpm;
+          document.getElementById('offsetSecInput').value = state.downbeatOffsetSec.toFixed(3);
+          applyLoadedSongBpm(false);
+          transitionStatusEl.textContent = 'SAVED TRIM RESTORED';
+        } else {
+          const autoTrim = detectTightWaveformTrim(decoded);
+          state.trimStartSec = autoTrim.startSec;
+          state.trimEndSec = autoTrim.endSec;
+          state.downbeatOffsetSec = state.trimStartSec;
+          if (detected.found) {
+            state.songBpm = detected.bpm;
+            document.getElementById('songBpmInput').value = state.songBpm;
+            applyLoadedSongBpm(false);
+          } else {
+            // No click detected in the new file: reset to a neutral 120 (don't carry over the previous track's tempo)
+            state.songBpm = 120;
+            document.getElementById('songBpmInput').value = '120';
+            applyLoadedSongBpm(false);
+          }
+          document.getElementById('offsetSecInput').value = state.downbeatOffsetSec.toFixed(3);
+          transitionStatusEl.textContent = `AUTO-TRIMMED (${formatClockTime(state.trimStartSec)}–${formatClockTime(state.trimEndSec)})`;
+        }
+        resetTempKeyAndSpeed();
+        updateRClickSyncBadge();
+        document.getElementById('dataFileName').textContent = file.name;
+        document.getElementById('dataDurationLabel').textContent = `${decoded.duration.toFixed(1)}s`;
+        updateDataProgressMeter();
+      } catch (_) {
+        notify(`ไม่สามารถถอดรหัสไฟล์เสียง "${file.name}" ได้`, 5000);
+      }
+    });
+
+    let songMetaSaveTimer = null;
+    function autoSaveLoadedSongMeta() {
+      if (!state.currentSongId) return;
+      clearTimeout(songMetaSaveTimer);
+      // Snapshot values at edit time: if the user loads/switches a different track within the
+      // 350ms debounce window, this pending save writes the OLD track's snapshot, not the new one.
+      const savedId = state.currentSongId;
+      const meta = {
+        title: (state.currentSongTitle || '').trim(),
+        songBpm: state.songBpm,
+        trimStartSec: state.trimStartSec,
+        trimEndSec: state.trimEndSec,
+        downbeatOffsetSec: state.trimStartSec,
+        pitchSemitones: state.pitchSemitones || 0,
+        dataGainL: state.dataGainL,
+        dataGainR: state.dataGainR,
+        fileName: state.currentFileName
+      };
+      songMetaSaveTimer = setTimeout(async () => {
+        try {
+          const song = await getSongByIdFromDB(savedId);
+          if (!song) return;
+          const cleanTitle = meta.title || song.title || 'Untitled';
+          song.title = cleanTitle;
+          song.songBpm = meta.songBpm;
+          song.trimStartSec = meta.trimStartSec;
+          song.trimEndSec = meta.trimEndSec;
+          song.downbeatOffsetSec = meta.downbeatOffsetSec;
+          song.pitchSemitones = meta.pitchSemitones;
+          song.dataGainL = meta.dataGainL;
+          song.dataGainR = meta.dataGainR;
+          await saveSongRecordToDB(song);
+          if (meta.fileName) {
+            await saveSettingToDB(`trim_by_file::${meta.fileName}`, {
+              trimStartSec: meta.trimStartSec,
+              trimEndSec: meta.trimEndSec,
+              songBpm: meta.songBpm
+            });
+          }
+          let queueChanged = false;
+          for (const item of state.setlistItems) {
+            if (item.songId === savedId) {
+              item.title = cleanTitle;
+              item.songBpm = meta.songBpm;
+              item.pitchSemitones = meta.pitchSemitones;
+              item.dataGainL = meta.dataGainL;
+              item.dataGainR = meta.dataGainR;
+              await addSetlistItemToDB(item);
+              queueChanged = true;
+            }
+          }
+          if (queueChanged) renderLiveQueuePanel();
+        } catch (_) {}
+      }, 350);
+    }
+
+    // Explicit save: persists TRIM + L/R volume (+ BPM/pitch) immediately for this song, with feedback.
+    async function saveSongSettingsNow() {
+      if (!state.currentSongId && !state.currentFileName) return notify('โหลดเพลงก่อนจึงจะบันทึกค่าได้ครับ', 3000);
+      clearTimeout(songMetaSaveTimer);
+      const meta = {
+        songBpm: state.songBpm,
+        trimStartSec: state.trimStartSec,
+        trimEndSec: state.trimEndSec,
+        downbeatOffsetSec: state.trimStartSec,
+        pitchSemitones: state.pitchSemitones || 0,
+        dataGainL: state.dataGainL,
+        dataGainR: state.dataGainR
+      };
+      if (state.currentSongId) {
+        const song = await getSongByIdFromDB(state.currentSongId);
+        if (song) {
+          song.songBpm = meta.songBpm;
+          song.trimStartSec = meta.trimStartSec;
+          song.trimEndSec = meta.trimEndSec;
+          song.downbeatOffsetSec = meta.downbeatOffsetSec;
+          song.pitchSemitones = meta.pitchSemitones;
+          song.dataGainL = meta.dataGainL;
+          song.dataGainR = meta.dataGainR;
+          await saveSongRecordToDB(song);
+        }
+      }
+      if (state.currentFileName) {
+        await saveSettingToDB(`trim_by_file::${state.currentFileName}`, {
+          trimStartSec: meta.trimStartSec,
+          trimEndSec: meta.trimEndSec,
+          songBpm: meta.songBpm
+        });
+      }
+      for (const item of state.setlistItems) {
+        if (item.songId === state.currentSongId) {
+          item.songBpm = meta.songBpm;
+          item.pitchSemitones = meta.pitchSemitones;
+          item.dataGainL = meta.dataGainL;
+          item.dataGainR = meta.dataGainR;
+          await addSetlistItemToDB(item);
+        }
+      }
+      notify(`บันทึก TRIM + ความดัง L/R แล้ว ✓ (${formatClockTime(state.trimStartSec)}–${formatClockTime(state.trimEndSec)} · L ${Math.round(state.dataGainL * 100)}% / R ${Math.round(state.dataGainR * 100)}%)`, 3500);
+    }
+
+    songTitleInput.addEventListener('input', (e) => {
+      state.currentSongTitle = e.target.value;
+      if (state.dataBuffer) {
+        document.getElementById('dataFileName').textContent = state.currentSongTitle.trim() || state.currentFileName || 'No Track Loaded';
+      }
+      autoSaveLoadedSongMeta();
+    });
+    document.getElementById('songBpmInput').addEventListener('input', (e) => {
+      state.songBpm = Math.max(30, Math.min(280, Number(e.target.value) || 120));
+      populateDataSpeedDropdown();
+      updatePlaybackRateIfPlaying();
+      updateDataProgressMeter();
+      autoSaveLoadedSongMeta();
+    });
+    document.getElementById('offsetSecInput').addEventListener('input', (e) => {
+      state.downbeatOffsetSec = Math.max(0, Number(e.target.value) || 0);
+      state.trimStartSec = state.downbeatOffsetSec;
+      updateDataProgressMeter();
+      autoSaveLoadedSongMeta();
+    });
+
+    armDataBtn.addEventListener('click', async () => {
+      if (!state.dataBuffer) return notify('LOAD DATA TRACK FIRST');
+      if (!state.isRunning) await startMasterClock();
+      state.exitToLiveNextBar = false; state.armDataNextBar = !state.armDataNextBar;
+      updateModeBadge();
+    });
+
+    autoHandoffBtn.addEventListener('click', () => {
+      state.autoHandoff = !state.autoHandoff;
+      autoHandoffBtn.classList.toggle('btn-on', state.autoHandoff);
+      autoHandoffBtn.textContent = state.autoHandoff ? 'AUTO HANDOFF: ON' : 'AUTO HANDOFF: OFF';
+      if (!state.autoHandoff) {
+        state.exitToLiveNextBar = false;
+      }
+      updateModeBadge();
+      persistConsolePreferences();
+    });
+
+    document.getElementById('dataGainLSlider').addEventListener('input', (e) => {
+      state.dataGainL = Number(e.target.value);
+      applyDataGains(); syncAllMixerSlidersUI(); persistConsolePreferences(); autoSaveLoadedSongMeta();
+    });
+    document.getElementById('dataGainRSlider').addEventListener('input', (e) => {
+      state.dataGainR = Number(e.target.value);
+      applyDataGains(); syncAllMixerSlidersUI(); persistConsolePreferences(); autoSaveLoadedSongMeta();
+    });
+    document.getElementById('saveSongSettingsBtn').addEventListener('click', () => {
+      saveSongSettingsNow();
+    });
+
+    document.getElementById('playDataBtn').addEventListener('click', async () => {
+      if (!state.dataBuffer) return notify('กรุณาโหลดเพลงดาต้าก่อนครับ');
+      await initAudioGraph();
+      await ensureAudioRunning();
+      // Single Play/Pause toggle (djay Pro style): tap while playing to pause in-place
+      if (state.isDataPlaying) {
+        const pausedElapsed = Math.max(0, getCurrentElapsedSec());
+        stopMasterClock();
+        state.seekOffsetSec = pausedElapsed;
+        updateDataProgressMeter();
+        updateToggleButton();
+        updateModeBadge();
+        return;
+      }
+      await requestScreenWakeLock();
+      if (state.autoHandoff && state.isRunning && !state.isDataPlaying) {
+        state.exitToLiveNextBar = false;
+        state.armDataNextBar = true;
+        updateModeBadge();
+        return;
+      }
+      if (!state.isRunning) {
+        state.isRunning = true;
+        startSchedulerTimer();
+      }
+      launchDataBufferAt(audioCtx.currentTime + 0.01, state.seekOffsetSec || 0);
+      updateToggleButton();
+      updateModeBadge();
+    });
+
+    // djay Pro CUE button: stop (if playing) and jump cleanly to Trim-In (มาร์คตัดหัวเพลง)
+    document.getElementById('cueTrimStartBtn')?.addEventListener('click', () => {
+      if (!state.dataBuffer) return notify('กรุณาโหลดเพลงดาต้าก่อนครับ');
+      if (state.isDataPlaying) {
+        stopMasterClock();
+      }
+      state.seekOffsetSec = 0;
+      state.currentBarNumber = 1;
+      updateDataProgressMeter();
+      updateBarIndicatorUI();
+      updateToggleButton();
+      updateModeBadge();
+      transitionStatusEl.textContent = `CUE → IN (${formatClockTime(state.trimStartSec || 0)})`;
+    });
+
+    // Long-press on START/NEXT/STOP button always stops metronome immediately
+    let toggleHoldTimer = null;
+    let toggleDidHoldStop = false;
+    toggleBtn.addEventListener('pointerdown', () => {
+      toggleDidHoldStop = false;
+      clearTimeout(toggleHoldTimer);
+      if (state.isRunning && !state.isDataPlaying) {
+        toggleHoldTimer = setTimeout(() => {
+          toggleDidHoldStop = true;
+          stopMasterClock();
+          if (typeof notify === 'function') notify('■ หยุดเมโทรนอมแล้ว', 1600);
+        }, 480);
+      }
+    });
+    const cancelToggleHold = () => { if (toggleHoldTimer) { clearTimeout(toggleHoldTimer); toggleHoldTimer = null; } };
+    toggleBtn.addEventListener('pointerup', cancelToggleHold);
+    toggleBtn.addEventListener('pointercancel', cancelToggleHold);
+    toggleBtn.addEventListener('pointerleave', cancelToggleHold);
+    toggleBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    toggleBtn.addEventListener('click', async () => {
+      if (toggleDidHoldStop) {
+        toggleDidHoldStop = false;
+        return;
+      }
+      if (state.isDataPlaying && audioCtx) {
+        // Always wait for the end of the Data Track's current bar before entering Metronome
+        state.queuedManualNextSong = null;
+        state.exitToLiveNextBar = !state.exitToLiveNextBar;
+        transitionStatusEl.textContent = state.exitToLiveNextBar
+          ? 'QUEUED: DATA → METRO (NEXT BAR)'
+          : 'DATA PLAYING';
+        updateToggleButton();
+        updateModeBadge();
+      } else if (state.isRunning) {
+        if (state.armNextTempoCountIn || hasPendingNextCue()) {
+          const nextBtn = document.getElementById('countInNextBtn');
+          if (nextBtn) nextBtn.click();
+        } else {
+          stopMasterClock();
+        }
+      } else {
+        await startMasterClock();
+      }
+    });
+
+    if (bpmSlider) {
+      bpmSlider.addEventListener('input', (e) => requestBpmChange(Number(e.target.value)));
+    }
+
+    function syncVerticalBpmFaderUI() {
+      const nowBpm = Math.max(30, Math.min(280, Math.round(Number(state.bpm) || 120)));
+      const nextBpm = Math.max(30, Math.min(280, Math.round(Number(state.nextCueBpm) || nowBpm)));
+      const hasNext = typeof hasPendingNextCue === 'function' ? hasPendingNextCue() : (nextBpm !== nowBpm);
+      const nextDispEl = document.getElementById('nextBpmDisplay');
+      const nextCardEl = document.getElementById('bpmNextCard');
+      if (nextDispEl) nextDispEl.textContent = String(nextBpm);
+      if (nextCardEl) nextCardEl.classList.toggle('has-next', hasNext);
+    }
+
+    (function initInlineBpmSteppers() {
+      const applyInlineStep = (target, delta) => {
+        if (state.stageLocked) return;
+        if (target === 'next') {
+          const base = Number(state.nextCueBpm) || Number(state.bpm) || 120;
+          if (typeof setNextCueBpm === 'function') setNextCueBpm(base + delta);
+        } else {
+          const hadNext = typeof hasPendingNextCue === 'function' && hasPendingNextCue();
+          const base = Number(state.pendingBpm || state.bpm) || 120;
+          const nextVal = Math.max(30, Math.min(280, Math.round(base + delta)));
+          requestBpmChange(nextVal);
+          if (!hadNext && typeof setNextCueBpm === 'function') setNextCueBpm(nextVal);
+        }
+      };
+
+      document.querySelectorAll('[data-inline-bpm-target]').forEach((btn) => {
+        const target = btn.dataset.inlineBpmTarget;
+        const delta = Number(btn.dataset.inlineBpmDelta) || 0;
+        let holdTimer = null;
+        let repeatTimer = null;
+        let handledByPointer = false;
+
+        const stopRepeat = () => {
+          clearTimeout(holdTimer); holdTimer = null;
+          clearInterval(repeatTimer); repeatTimer = null;
+        };
+
+        btn.addEventListener('pointerdown', (e) => {
+          if (state.stageLocked) return;
+          if (e.button !== undefined && e.button !== 0) return;
+          e.stopPropagation();
+          e.preventDefault();
+          handledByPointer = true;
+          applyInlineStep(target, delta);
+          stopRepeat();
+          holdTimer = setTimeout(() => {
+            repeatTimer = setInterval(() => applyInlineStep(target, delta), 90);
+          }, 360);
+        });
+
+        btn.addEventListener('pointerup', stopRepeat);
+        btn.addEventListener('pointercancel', stopRepeat);
+        btn.addEventListener('pointerleave', stopRepeat);
+
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (handledByPointer) {
+            handledByPointer = false;
+            return;
+          }
+          applyInlineStep(target, delta);
+        });
+      });
+
+      syncVerticalBpmFaderUI();
+    })();
+
+    // Universal double-tap / double-click reset to default value for all range sliders
+    (function initUniversalSliderDoubleTapReset() {
+      const tapState = new WeakMap();
+      function resetRangeToDefault(el) {
+        if (!el || el.disabled) return;
+        const defVal = el.dataset.defaultValue !== undefined ? el.dataset.defaultValue : el.defaultValue;
+        if (defVal === undefined || defVal === '') return;
+        el.value = defVal;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      document.addEventListener('pointerdown', (e) => {
+        const el = e.target;
+        if (!el || el.tagName !== 'INPUT' || el.type !== 'range' || el.disabled) return;
+        const nowTs = performance.now();
+        const prev = tapState.get(el);
+        if (prev && (nowTs - prev.ts) < 340 && Math.abs(e.clientX - prev.x) < 28 && Math.abs(e.clientY - prev.y) < 28) {
+          e.preventDefault();
+          tapState.delete(el);
+          resetRangeToDefault(el);
+          return;
+        }
+        tapState.set(el, { ts: nowTs, x: e.clientX, y: e.clientY });
+      }, true);
+      document.addEventListener('dblclick', (e) => {
+        const el = e.target;
+        if (!el || el.tagName !== 'INPUT' || el.type !== 'range' || el.disabled) return;
+        resetRangeToDefault(el);
+      });
+    })();
+
+    // Long-press on Percussion Rhythm Pads -> Full-Screen Percussion Groove Studio (with custom pad name & color)
+    (function initPercussionPadStudio() {
+      const META_KEY = 'soulciety_perc_pad_meta_v1';
+      let padMeta = {};
+      try { padMeta = JSON.parse(localStorage.getItem(META_KEY) || '{}') || {}; } catch (_) { padMeta = {}; }
+      let editingPresetKey = null;
+
+      function applyAllPercPadMetaUI() {
+        document.querySelectorAll('#view-percussion .perc-preset-grid button[data-preset]').forEach((btn) => {
+          const key = btn.dataset.preset;
+          if (!key || key === 'clear') return;
+          if (!btn.dataset.defaultLabel) btn.dataset.defaultLabel = btn.textContent.trim();
+          const m = padMeta[key];
+          if (m?.name) btn.textContent = m.name;
+          if (m?.color) btn.dataset.padColor = m.color;
+        });
+      }
+
+      function savePercPadMeta() {
+        try { localStorage.setItem(META_KEY, JSON.stringify(padMeta)); } catch (_) {}
+      }
+
+      function openPercEditorForPreset(presetKey, btn) {
+        if (!presetKey || presetKey === 'clear') return;
+        // Pre-fill Web Audio lookahead queue BEFORE touching DOM so rhythm never stutters on iPadOS
+        if (state.isRunning && typeof scheduler === 'function') {
+          try { scheduler(); } catch (_) {}
+        }
+        editingPresetKey = presetKey;
+        // Skip redundant pattern reload & IndexedDB write if this preset is already loaded
+        if (state.activePresetKey !== presetKey && typeof loadPercPresetPattern === 'function') {
+          loadPercPresetPattern(presetKey);
+        }
+        const curName = padMeta[presetKey]?.name || btn?.textContent?.trim() || presetKey;
+        const curColor = padMeta[presetKey]?.color || btn?.dataset?.padColor || 'teal';
+        const nameInp = document.getElementById('percPadNameInput');
+        const colorSel = document.getElementById('percPadColorSelect');
+        const badge = document.getElementById('percEditorPadBadge');
+        if (nameInp) nameInp.value = curName;
+        if (colorSel) colorSel.value = curColor;
+        if (badge) badge.textContent = curName;
+        const bd = document.getElementById('percEditorModalBackdrop');
+        if (bd) bd.classList.add('open');
+        syncPercSelectedInstsForCurrentPattern();
+        const pickerDrawer = document.getElementById('ezInstPickerDrawer');
+        if (pickerDrawer) pickerDrawer.classList.remove('open');
+        requestAnimationFrame(() => {
+          if (state.isRunning && typeof scheduler === 'function') {
+            try { scheduler(); } catch (_) {}
+          }
+          renderSequencerGrid(true);
+        });
+      }
+
+      function closePercEditorModal() {
+        const bd = document.getElementById('percEditorModalBackdrop');
+        if (bd) bd.classList.remove('open');
+        editingPresetKey = null;
+      }
+
+      document.querySelectorAll('#view-percussion .perc-preset-grid button[data-preset]').forEach((btn) => {
+        if (!btn.dataset.preset || btn.dataset.preset === 'clear') return;
+        let holdTimer = null;
+        let startX = 0;
+        let startY = 0;
+        let didHold = false;
+
+        btn.addEventListener('pointerdown', (e) => {
+          if (state.stageLocked) return;
+          const liveKey = btn.dataset.preset;
+          if (!liveKey || liveKey === 'clear') return;
+          didHold = false;
+          startX = e.clientX;
+          startY = e.clientY;
+          clearTimeout(holdTimer);
+          holdTimer = setTimeout(() => {
+            didHold = true;
+            openPercEditorForPreset(liveKey, btn);
+          }, 480);
+        });
+        btn.addEventListener('pointermove', (e) => {
+          if (!holdTimer) return;
+          if (Math.abs(e.clientX - startX) > 12 || Math.abs(e.clientY - startY) > 12) {
+            clearTimeout(holdTimer);
+            holdTimer = null;
+          }
+        });
+        const cancelHold = () => {
+          if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        };
+        btn.addEventListener('pointerup', cancelHold);
+        btn.addEventListener('pointercancel', cancelHold);
+        btn.addEventListener('contextmenu', (e) => e.preventDefault());
+        btn.addEventListener('click', (e) => {
+          if (didHold) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            didHold = false;
+          }
+        }, true);
+      });
+
+      const nameInp = document.getElementById('percPadNameInput');
+      const colorSel = document.getElementById('percPadColorSelect');
+      if (nameInp) {
+        nameInp.addEventListener('input', () => {
+          if (!editingPresetKey) return;
+          const val = nameInp.value.trim();
+          const badge = document.getElementById('percEditorPadBadge');
+          if (badge && val) badge.textContent = val;
+        });
+      }
+
+      const saveCloseBtn = document.getElementById('percEditorSaveCloseBtn');
+      if (saveCloseBtn) {
+        saveCloseBtn.addEventListener('click', () => {
+          if (editingPresetKey) {
+            const newName = (nameInp?.value || '').trim();
+            const newColor = colorSel?.value || 'teal';
+            padMeta[editingPresetKey] = {
+              name: newName || editingPresetKey,
+              color: newColor
+            };
+            savePercPadMeta();
+            applyAllPercPadMetaUI();
+          }
+          // Trigger existing groove overwrite save so pattern edits persist too
+          const saveGrooveBtn = document.getElementById('saveGrooveBtn');
+          if (saveGrooveBtn) saveGrooveBtn.click();
+          closePercEditorModal();
+        });
+      }
+
+      const closeBtn = document.getElementById('percEditorCloseBtn');
+      if (closeBtn) closeBtn.addEventListener('click', closePercEditorModal);
+
+      const bd = document.getElementById('percEditorModalBackdrop');
+      if (bd) {
+        bd.addEventListener('click', (e) => {
+          if (e.target === bd) closePercEditorModal();
+        });
+      }
+
+      window.applyAllPercPadMetaUI = applyAllPercPadMetaUI;
+      applyAllPercPadMetaUI();
+    })();
+    document.querySelectorAll('[data-bpm-delta]').forEach((b) => b.addEventListener('click', () => requestBpmChange((state.pendingBpm || state.bpm) + Number(b.dataset.bpmDelta))));
+
+    const bpmDirectInput = document.getElementById('bpmDirectInput');
+    bpmDirectInput.addEventListener('focus', () => bpmDirectInput.select());
+    bpmDirectInput.addEventListener('change', () => {
+      const val = Number(bpmDirectInput.value);
+      if (Number.isFinite(val) && val >= 30 && val <= 280) requestBpmChange(val);
+      else bpmDirectInput.value = state.bpm;
+    });
+    bpmDirectInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        bpmDirectInput.blur();
+      }
+    });
+
+    const bpmKeypadBox = document.getElementById('bpmKeypadBox');
+    const bpmKeypadReadout = document.getElementById('bpmKeypadReadout');
+    const toggleBpmKeypadBtn = document.getElementById('toggleBpmKeypadBtn');
+    let bpmKeypadBuffer = '';
+
+    let bpmKeypadTarget = 'now'; // 'now' | 'next'
+
+    function toggleBpmKeypad(forceState = null, targetMode = null) {
+      if (targetMode) bpmKeypadTarget = targetMode;
+      const isCurrentlyOpen = bpmKeypadBox.classList.contains('open');
+      const nextOpen = forceState !== null ? forceState : !isCurrentlyOpen;
+      bpmKeypadBox.classList.toggle('open', nextOpen);
+      bpmKeypadBox.classList.toggle('target-next', bpmKeypadTarget === 'next');
+      toggleBpmKeypadBtn.classList.toggle('btn-on', nextOpen);
+      const titleEl = document.getElementById('bpmKeypadTitle');
+      if (titleEl) {
+        titleEl.textContent = bpmKeypadTarget === 'next' ? 'ENTER NEXT BPM (30–280)' : 'ENTER BPM (30–280)';
+        titleEl.style.color = bpmKeypadTarget === 'next' ? '#38bdf8' : '#f0a13a';
+      }
+      if (nextOpen) {
+        bpmKeypadBuffer = '';
+        bpmKeypadReadout.textContent = String(bpmKeypadTarget === 'next' ? (state.nextCueBpm || state.bpm) : state.bpm);
+      }
+    }
+
+    toggleBpmKeypadBtn.addEventListener('click', () => {
+      toggleBpmKeypad(null, 'now');
+      toggleBpmKeypadBtn.setAttribute('aria-expanded', String(bpmKeypadBox.classList.contains('open')));
+    });
+    const bpmNowTapEl = document.getElementById('bpmNowTapArea');
+    const bpmNextTapEl = document.getElementById('bpmNextTapArea');
+    const bpmNowCardEl = document.getElementById('bpmNowCard');
+    const bpmNextCardEl = document.getElementById('bpmNextCard');
+
+    function bindBpmReadoutTapAndScrub(tapEl, cardEl, targetMode) {
+      if (!tapEl) return;
+      const HOLD_MS = 220;
+      const DRAG_THRESHOLD_PX = 10;
+      const PX_PER_BPM = 4;
+
+      let pointerActive = false;
+      let pointerId = null;
+      let holdTimer = null;
+      let scrubActive = false;
+      let suppressNextClick = false;
+      let startY = 0;
+      let anchorY = 0;
+      let startVal = 120;
+      let lastAppliedVal = 120;
+      let hadNextAtStart = false;
+
+      const openKeypad = () => {
+        if (state.stageLocked) return;
+        const shouldOpen = !(bpmKeypadBox.classList.contains('open') && bpmKeypadTarget === targetMode);
+        toggleBpmKeypad(shouldOpen, targetMode);
+      };
+
+      const applyScrubVal = (val) => {
+        const clamped = Math.max(30, Math.min(280, Math.round(val)));
+        if (clamped === lastAppliedVal) return;
+        lastAppliedVal = clamped;
+        if (targetMode === 'next') {
+          if (typeof setNextCueBpm === 'function') setNextCueBpm(clamped);
+        } else {
+          requestBpmChange(clamped);
+          if (!hadNextAtStart && typeof setNextCueBpm === 'function') setNextCueBpm(clamped);
+        }
+      };
+
+      const enterScrubMode = (currentY, vibrateFeedback = false) => {
+        if (scrubActive) return;
+        scrubActive = true;
+        anchorY = currentY;
+        if (cardEl) cardEl.classList.add('scrubbing');
+        if (vibrateFeedback && navigator.vibrate) {
+          try { navigator.vibrate(12); } catch (_) {}
+        }
+      };
+
+      const endPointer = () => {
+        if (!pointerActive) return;
+        clearTimeout(holdTimer); holdTimer = null;
+        if (scrubActive) {
+          suppressNextClick = true;
+          setTimeout(() => { suppressNextClick = false; }, 350);
+        }
+        pointerActive = false;
+        pointerId = null;
+        scrubActive = false;
+        if (cardEl) cardEl.classList.remove('scrubbing');
+      };
+
+      tapEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      tapEl.addEventListener('pointerdown', (e) => {
+        if (state.stageLocked) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        pointerActive = true;
+        pointerId = e.pointerId;
+        scrubActive = false;
+        suppressNextClick = false;
+        startY = e.clientY;
+        anchorY = e.clientY;
+        hadNextAtStart = typeof hasPendingNextCue === 'function' && hasPendingNextCue();
+        startVal = targetMode === 'next'
+          ? (Number(state.nextCueBpm) || Number(state.bpm) || 120)
+          : (Number(state.pendingBpm || state.bpm) || 120);
+        lastAppliedVal = Math.round(startVal);
+        try { tapEl.setPointerCapture(e.pointerId); } catch (_) {}
+
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(() => {
+          if (!pointerActive) return;
+          enterScrubMode(anchorY, true);
+        }, HOLD_MS);
+      });
+
+      tapEl.addEventListener('pointermove', (e) => {
+        if (!pointerActive || (pointerId !== null && e.pointerId !== pointerId)) return;
+        if (!scrubActive) {
+          anchorY = e.clientY;
+          if (Math.abs(e.clientY - startY) < DRAG_THRESHOLD_PX) return;
+          clearTimeout(holdTimer); holdTimer = null;
+          enterScrubMode(e.clientY, false);
+          return;
+        }
+        e.preventDefault();
+        const dy = anchorY - e.clientY; // Drag UP = faster, Drag DOWN = slower
+        applyScrubVal(startVal + dy / PX_PER_BPM);
+      });
+
+      tapEl.addEventListener('pointerup', endPointer);
+      tapEl.addEventListener('pointercancel', endPointer);
+
+      tapEl.addEventListener('click', (e) => {
+        if (suppressNextClick) {
+          e.preventDefault();
+          e.stopPropagation();
+          suppressNextClick = false;
+          return;
+        }
+        openKeypad();
+      });
+
+      tapEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openKeypad(); }
+      });
+    }
+
+    bindBpmReadoutTapAndScrub(bpmNowTapEl, bpmNowCardEl, 'now');
+    bindBpmReadoutTapAndScrub(bpmNextTapEl, bpmNextCardEl, 'next');
+
+    document.querySelectorAll('[data-kp]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.kp;
+        if (key === 'close') {
+          toggleBpmKeypad(false);
+        } else if (key === 'clr') {
+          bpmKeypadBuffer = '';
+          bpmKeypadReadout.textContent = '---';
+        } else if (key === 'bksp') {
+          bpmKeypadBuffer = bpmKeypadBuffer.slice(0, -1);
+          bpmKeypadReadout.textContent = bpmKeypadBuffer || '---';
+        } else if (key === 'set') {
+          const val = Number(bpmKeypadBuffer);
+          if (Number.isFinite(val) && val >= 30 && val <= 280) {
+            if (bpmKeypadTarget === 'next') {
+              setNextCueBpm(val);
+            } else {
+              const hadNext = typeof hasPendingNextCue === 'function' && hasPendingNextCue();
+              requestBpmChange(val);
+              if (!hadNext) setNextCueBpm(val);
+            }
+          }
+          toggleBpmKeypad(false);
+        } else if (key === 'setnext') {
+          const val = Number(bpmKeypadBuffer || state.bpm);
+          if (Number.isFinite(val) && val >= 30 && val <= 280) {
+            setNextCueBpm(val);
+          }
+          toggleBpmKeypad(false);
+        } else {
+          if (bpmKeypadBuffer.length >= 3) bpmKeypadBuffer = '';
+          bpmKeypadBuffer += key;
+          bpmKeypadReadout.textContent = bpmKeypadBuffer;
+        }
+      });
+    });
+
+    // Close floating BPM keypad when tapping outside the card on the dimmed backdrop
+    bpmKeypadBox.addEventListener('click', (e) => {
+      if (e.target === bpmKeypadBox) toggleBpmKeypad(false);
+    });
+
+    // Live +/- stepper buttons inside the floating BPM keypad (-5, -1, +1, +5)
+    document.querySelectorAll('[data-kp-delta]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const delta = Number(btn.dataset.kpDelta) || 0;
+        const fallback = bpmKeypadTarget === 'next' ? (state.nextCueBpm || state.bpm) : state.bpm;
+        const currentVal = Number(bpmKeypadBuffer) || fallback;
+        const nextVal = Math.max(30, Math.min(280, Math.round(currentVal + delta)));
+        bpmKeypadBuffer = String(nextVal);
+        bpmKeypadReadout.textContent = String(nextVal);
+        if (bpmKeypadTarget === 'next') {
+          setNextCueBpm(nextVal);
+        } else {
+          const hadNext = typeof hasPendingNextCue === 'function' && hasPendingNextCue();
+          requestBpmChange(nextVal);
+          if (!hadNext) setNextCueBpm(nextVal);
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-bpm-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = Number(btn.dataset.bpmPreset);
+        if (bpmKeypadTarget === 'next') {
+          setNextCueBpm(val);
+        } else {
+          const hadNext = typeof hasPendingNextCue === 'function' && hasPendingNextCue();
+          requestBpmChange(val);
+          if (!hadNext) setNextCueBpm(val);
+        }
+        toggleBpmKeypad(false);
+      });
+    });
+
+    tapBtn.addEventListener('click', () => {
+      const now = performance.now();
+      if (state.tapTimes.length && now - state.tapTimes[state.tapTimes.length - 1] > 2000) state.tapTimes = [];
+      state.tapTimes.push(now);
+      if (state.tapTimes.length > 5) state.tapTimes.shift();
+      if (state.tapTimes.length >= 2) {
+        let sum = 0;
+        for (let i = 1; i < state.tapTimes.length; i++) sum += state.tapTimes[i] - state.tapTimes[i - 1];
+        requestBpmChange(60000 / (sum / (state.tapTimes.length - 1)));
+      }
+    });
+
+    document.getElementById('tsSelect').addEventListener('change', (e) => {
+      const val = e.target.value;
+      const [beats, unit] = val.split('/').map(Number);
+      if (!beats || !unit) return;
+      if (shouldDeferToBar()) { state.pendingMeter = { beats, unit }; transitionStatusEl.textContent = 'NEXT BAR: ' + beats + '/' + unit; return; }
+      state.beatsPerBar = beats; state.beatUnit = unit; state.currentBeat = 0; state.currentSubStep = 0;
+      state.pendingOneBarCut = null; state.activeOneBarCut = null;
+      updateOneBarCutButtonsUI();
+      buildBeatLeds();
+      persistConsolePreferences();
+    });
+
+    document.querySelectorAll('#oneBarCutStrip [data-onebar-cut]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const label = btn.dataset.onebarCut;
+        const [beats, unit] = label.split('/').map(Number);
+        if (!beats || !unit) return;
+        if (state.pendingOneBarCut && state.pendingOneBarCut.label === label) {
+          state.pendingOneBarCut = null;
+          updateOneBarCutButtonsUI();
+          transitionStatusEl.textContent = '1-BAR CUT CANCELLED';
+          return;
+        }
+        state.pendingOneBarCut = { beats, unit, label };
+        updateOneBarCutButtonsUI();
+        const baseLabel = state.activeOneBarCut
+          ? `${state.activeOneBarCut.prevBeats}/${state.activeOneBarCut.prevUnit}`
+          : `${state.beatsPerBar}/${state.beatUnit}`;
+        transitionStatusEl.textContent = `NEXT CUT ${label} → ${baseLabel}`;
+      });
+    });
+
+    document.getElementById('applyCustomTsBtn').addEventListener('click', () => {
+      if (shouldDeferToBar()) {
+        state.pendingMeter = { beats: Math.max(1, Math.min(16, Math.round(Number(document.getElementById('beatsInput').value) || 4))), unit: Number(document.getElementById('unitSelect').value) || 4 };
+        transitionStatusEl.textContent = 'NEXT BAR: ' + state.pendingMeter.beats + '/' + state.pendingMeter.unit;
+        return;
+      }
+      state.beatsPerBar = Math.max(1, Math.min(16, Math.round(Number(document.getElementById('beatsInput').value) || 4)));
+      state.beatUnit = Number(document.getElementById('unitSelect').value) || 4;
+      state.pendingOneBarCut = null;
+      state.activeOneBarCut = null;
+      updateOneBarCutButtonsUI();
+      state.currentBeat = 0; state.currentSubStep = 0;
+      buildBeatLeds();
+      persistConsolePreferences();
+    });
+
+    const nextCueBpmInput = document.getElementById('nextCueBpmInput');
+    const nextCueTsSelect = document.getElementById('nextCueTsSelect');
+    const countInNextBtn = document.getElementById('countInNextBtn');
+
+    function setNextCueBpm(val) {
+      state.nextCueBpm = Math.max(30, Math.min(280, Math.round(Number(val) || 120)));
+      if (nextCueBpmInput) nextCueBpmInput.value = state.nextCueBpm;
+      updateNextCueButtonUI();
+      persistConsolePreferences();
+    }
+
+    if (nextCueBpmInput) {
+      nextCueBpmInput.addEventListener('change', (e) => setNextCueBpm(e.target.value));
+      nextCueBpmInput.addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        if (v >= 30 && v <= 280) {
+          state.nextCueBpm = Math.round(v);
+          updateNextCueButtonUI();
+        }
+      });
+    }
+
+    document.querySelectorAll('[data-next-bpm-delta]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setNextCueBpm(state.nextCueBpm + Number(btn.dataset.nextBpmDelta));
+      });
+    });
+
+    if (nextCueTsSelect) {
+      nextCueTsSelect.addEventListener('change', (e) => {
+        state.nextCueTs = e.target.value || 'SAME';
+        updateNextCueButtonUI();
+        persistConsolePreferences();
+      });
+    }
+
+    if (countInNextBtn) {
+      countInNextBtn.addEventListener('click', async () => {
+        await initAudioGraph();
+        await ensureAudioRunning();
+
+        // Sync latest typed BPM before firing
+        if (nextCueBpmInput) {
+          state.nextCueBpm = Math.max(30, Math.min(280, Math.round(Number(nextCueBpmInput.value) || state.nextCueBpm || 120)));
+          nextCueBpmInput.value = state.nextCueBpm;
+        }
+
+        // Toggle off if already armed (also undo the exit-to-live we armed ourselves)
+        if (state.armNextTempoCountIn) {
+          state.armNextTempoCountIn = false;
+          if (state.countInArmedExit) {
+            state.exitToLiveNextBar = false;
+            state.countInArmedExit = false;
+          }
+          updateNextCueButtonUI();
+          updateModeBadge();
+          return;
+        }
+
+        // If Data Track is playing, arm handoff to Live + Count-In into Next Tempo at bar boundary
+        if (state.isDataPlaying) {
+          state.armNextTempoCountIn = true;
+          state.queuedManualNextSong = null;
+          state.exitToLiveNextBar = true;
+          state.countInArmedExit = true;
+          updateNextCueButtonUI();
+          updateModeBadge();
+          transitionStatusEl.textContent = `ARMED: DATA → 1-2-3-4 → ${state.nextCueBpm} BPM`;
+          return;
+        }
+
+        // If Metronome is STOPPED: switch immediately to Next Tempo, count 1-2-3-4, and continue playing!
+        if (!state.isRunning) {
+          applyNextCueTempoNow();
+          state.voiceCountState = 'counting';
+          state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
+          state.nextTempoCountInActive = true;
+          updateVoiceCountButtonUI();
+          transitionStatusEl.textContent = `COUNT-IN 1-2-3-4 → ${state.bpm} BPM`;
+          await startMasterClock();
+          return;
+        }
+
+        // If Metronome/Percussion is RUNNING: arm for exact Beat 1 of next bar!
+        state.armNextTempoCountIn = true;
+        updateNextCueButtonUI();
+        transitionStatusEl.textContent = `ARMED NEXT BAR: 1-2-3-4 → ${state.nextCueBpm} BPM`;
+      });
+    }
+
+    const voiceCountBtn = document.getElementById('voiceCountBtn');
+    voiceCountBtn.addEventListener('click', async () => {
+      if (state.isDataPlaying) return;
+      if (state.voiceCountState !== 'idle') {
+        state.voiceCountState = 'idle';
+        state.voiceCountBeatsLeft = 0;
+        state.nextTempoCountInActive = false;
+        state.armNextTempoCountIn = false;
+        updateVoiceCountButtonUI();
+        return;
+      }
+      if (!state.isRunning) {
+        state.voiceCountState = 'counting';
+        state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
+        updateVoiceCountButtonUI();
+        await startMasterClock();
+      } else {
+        state.voiceCountState = 'armed';
+        state.voiceCountBeatsLeft = Math.max(1, state.beatsPerBar || 4);
+        updateVoiceCountButtonUI();
+      }
+    });
+
+    document.querySelectorAll('[data-vc-load]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        pendingVoiceCountIdx = Number(btn.dataset.vcLoad);
+        const inp = document.getElementById('voiceCountFileInput');
+        inp.value = '';
+        inp.click();
+      });
+    });
+
+    document.getElementById('voiceCountFileInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || pendingVoiceCountIdx === null) return;
+      const idx = pendingVoiceCountIdx;
+      pendingVoiceCountIdx = null;
+      try {
+        await initAudioGraph();
+        await ensureAudioRunning();
+        const raw = await file.arrayBuffer();
+        voiceCountSlots[idx].buffer = await audioCtx.decodeAudioData(raw.slice(0));
+        voiceCountSlots[idx].name = file.name;
+        voiceCountSlots[idx].cleared = false;
+        await saveSettingToDB(`voice_count_${idx}`, { name: file.name, audioData: raw.slice(0) });
+        refreshVoiceCountUI();
+      } catch (_) {
+        notify(`ไม่สามารถถอดรหัสไฟล์เสียง "${file.name}" ได้`, 5000);
+      }
+    });
+
+    document.querySelectorAll('[data-vc-test]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await initAudioGraph();
+        await ensureAudioRunning();
+        triggerVoiceCountBeat(Number(btn.dataset.vcTest), audioCtx.currentTime);
+      });
+    });
+
+    document.querySelectorAll('[data-vc-clr]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const idx = Number(btn.dataset.vcClr);
+        voiceCountSlots[idx].buffer = null;
+        voiceCountSlots[idx].cleared = true;
+        voiceCountSlots[idx].name = `Default ${idx + 1}`;
+        await saveSettingToDB(`voice_count_${idx}`, { cleared: true });
+        refreshVoiceCountUI();
+      });
+    });
+
+    async function loadSavedVoiceCountsFromDB() {
+      // Pass 1: read flags first (no audio needed) so a user CLR is honoured before bundled WAVs load
+      const saved = [];
+      for (let i = 0; i < voiceCountSlots.length; i++) {
+        let s = null;
+        try { s = await loadSettingFromDB(`voice_count_${i}`); } catch (_) {}
+        saved.push(s);
+        if (s && s.cleared) voiceCountSlots[i].cleared = true;
+      }
+      // Pass 2: custom WAVs (bundled defaults are loaded once by ensureBundledSamplesLoaded)
+      for (let i = 0; i < voiceCountSlots.length; i++) {
+        const s = saved[i];
+        if (s && s.audioData) {
+          try {
+            await initAudioGraph();
+            voiceCountSlots[i].buffer = await audioCtx.decodeAudioData(s.audioData.slice(0));
+            voiceCountSlots[i].name = s.name || `Count ${i + 1}`;
+            voiceCountSlots[i].cleared = false;
+          } catch (_) {}
+        }
+      }
+      refreshVoiceCountUI();
+    }
+
+    const accentBtn = document.getElementById('accentBtn');
+    accentBtn.addEventListener('click', () => {
+      state.accentBeat1 = !state.accentBeat1;
+      accentBtn.classList.toggle('btn-on', state.accentBeat1);
+      accentBtn.textContent = `ACCENT 1: ${state.accentBeat1 ? 'ON' : 'OFF'}`;
+      document.querySelectorAll('#metroKitPresets button').forEach((b) => {
+        b.classList.toggle('btn-on', Number(b.dataset.metroKit) === state.metroSoundKit);
+      });
+      updateVoiceCountButtonUI();
+      persistConsolePreferences();
+    });
+
+    document.querySelectorAll('#metroKitPresets button').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        state.metroSoundKit = Number(btn.dataset.metroKit) || 1;
+        document.querySelectorAll('#metroKitPresets button').forEach((b) => {
+          b.classList.toggle('btn-on', Number(b.dataset.metroKit) === state.metroSoundKit);
+        });
+        persistConsolePreferences();
+        await initAudioGraph();
+        await ensureAudioRunning();
+        await ensureBundledSamplesLoaded();
+        if (!state.isRunning) {
+          triggerMetroSlotType('accent', audioCtx.currentTime, state.metroAccentVol ?? 1.0);
+        }
+        refreshMetroSlotUI();
+      });
+    });
+
+    document.addEventListener('pointerdown', () => {
+      if (!audioCtx) initAudioGraph().catch(() => {});
+    }, { once: true });
+
+    function applySubdivisionPatternUI() {
+      const displayKey = state.pendingSubdivisionPattern || state.subdivisionPattern;
+      const pat = SUBDIVISION_PATTERNS[displayKey] || getActiveSubPattern();
+      state.subdivision = getActiveSubPattern().durations.length;
+      const lbl = document.getElementById('subLabel');
+      if (lbl) lbl.textContent = pat.name;
+      const sel = document.getElementById('subSelect');
+      if (sel && sel.value !== displayKey) sel.value = displayKey;
+    }
+
+    const subSelectEl = document.getElementById('subSelect');
+    if (subSelectEl) {
+      subSelectEl.addEventListener('change', (e) => {
+        const key = e.target.value;
+        if (!SUBDIVISION_PATTERNS[key]) return;
+        // If running mid-beat, defer switch to exact next main beat so main tempo never drifts or freezes
+        if (state.isRunning && !state.isDataPlaying && state.currentSubStep !== 0) {
+          state.pendingSubdivisionPattern = key;
+        } else {
+          state.pendingSubdivisionPattern = null;
+          state.subdivisionPattern = key;
+          state.subdivision = SUBDIVISION_PATTERNS[key].durations.length;
+          state.currentSubStep = 0;
+        }
+        applySubdivisionPatternUI();
+        persistConsolePreferences();
+      });
+    }
+
+    function syncAllMixerSlidersUI() {
+      const pct = (v) => `${Math.round((v ?? 0) * 100)}%`;
+      const pairs = [
+        ['dataGainLSlider', 'dataGainLVal', state.dataGainL],
+        ['dataGainRSlider', 'dataGainRVal', state.dataGainR],
+        ['setupDataLSlider', 'setupDataLVal', state.dataGainL],
+        ['setupDataRSlider', 'setupDataRVal', state.dataGainR],
+        ['gainLSlider', 'gainLVal', state.gainL],
+        ['gainRSlider', 'gainRVal', state.gainR],
+        ['setupMetroLSlider', 'setupMetroLVal', state.gainL],
+        ['setupMetroRSlider', 'setupMetroRVal', state.gainR],
+        ['percGainLSlider', 'percGainLVal', state.percGainL],
+        ['percGainRSlider', 'percGainRVal', state.percGainR],
+        ['setupPercLSlider', 'setupPercLVal', state.percGainL],
+        ['setupPercRSlider', 'setupPercRVal', state.percGainR],
+        ['sfxGainSlider', 'sfxGainVal', state.sfxGain],
+        ['setupSfxSlider', 'setupSfxVal', state.sfxGain]
+      ];
+      pairs.forEach(([sliderId, valId, val]) => {
+        const s = document.getElementById(sliderId);
+        const l = document.getElementById(valId);
+        if (s) s.value = val;
+        if (l) l.textContent = pct(val);
+      });
+    }
+
+    function syncLimiterSlidersUI() {
+      const dB = (v) => `${(Number(v) || 0).toFixed(1)} dB`;
+      const set = (sliderId, valId, val) => {
+        const s = document.getElementById(sliderId);
+        const l = document.getElementById(valId);
+        if (s) s.value = val;
+        if (l) l.textContent = dB(val);
+      };
+      set('limCeilingLSlider', 'limCeilingLVal', state.limiterCeilingL);
+      set('limCeilingRSlider', 'limCeilingRVal', state.limiterCeilingR);
+      set('limThreshLSlider', 'limThreshLVal', state.limiterThreshL);
+      set('limThreshRSlider', 'limThreshRVal', state.limiterThreshR);
+    }
+
+    document.getElementById('setupDataLSlider')?.addEventListener('input', (e) => {
+      state.dataGainL = Number(e.target.value);
+      applyDataGains(); syncAllMixerSlidersUI(); persistConsolePreferences(); autoSaveLoadedSongMeta();
+    });
+    document.getElementById('setupDataRSlider')?.addEventListener('input', (e) => {
+      state.dataGainR = Number(e.target.value);
+      applyDataGains(); syncAllMixerSlidersUI(); persistConsolePreferences(); autoSaveLoadedSongMeta();
+    });
+    document.getElementById('setupMetroLSlider')?.addEventListener('input', (e) => {
+      state.gainL = Number(e.target.value);
+      applyClickGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
+    });
+    document.getElementById('setupMetroRSlider')?.addEventListener('input', (e) => {
+      state.gainR = Number(e.target.value);
+      applyClickGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
+    });
+    document.getElementById('setupPercLSlider')?.addEventListener('input', (e) => {
+      state.percGainL = Number(e.target.value);
+      applyPercGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
+    });
+    document.getElementById('setupPercRSlider')?.addEventListener('input', (e) => {
+      state.percGainR = Number(e.target.value);
+      applyPercGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
+    });
+    document.getElementById('setupSfxSlider')?.addEventListener('input', (e) => {
+      state.sfxGain = Number(e.target.value);
+      applySfxGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
+    });
+
+    // StageRhythm-style vertical-fader MIXER (look & function)
+    const scGain = { data: Math.max(state.dataGainL || 0, state.dataGainR || 0), metro: Math.max(state.gainL || 0, state.gainR || 0), perc: Math.max(state.percGainL || 0, state.percGainR || 0), sfx: state.sfxGain };
+    const scMute = {};
+    let scSolo = null;
+    const scBuses = {
+      data:  { fader: 'scFaderData',  db: 'scDbData',  set: (v) => { state.dataGainL = v; state.dataGainR = v; applyDataGains(); } },
+      metro: { fader: 'scFaderMetro', db: 'scDbMetro', set: (v) => { state.gainL = v; state.gainR = v; applyClickGains(); } },
+      perc:  { fader: 'scFaderPerc',  db: 'scDbPerc',  set: (v) => { state.percGainL = v; state.percGainR = v; applyPercGains(); } },
+      sfx:   { fader: 'scFaderSfx',   db: 'scDbSfx',   set: (v) => { state.sfxGain = v; applySfxGains(); } }
+    };
+    const scDb = (g) => (g <= 0.0001 ? '-∞ dB' : (20 * Math.log10(g)).toFixed(1) + ' dB');
+    function scSetMeter(id, val) {
+      const stripEl = document.querySelector('.fader-strip[data-bus="' + id + '"]');
+      const mf = stripEl && stripEl.querySelector('.ch-v-meter-fill');
+      if (mf) mf.style.height = Math.min(100, Math.max(0, (val / 1.5) * 80)) + '%';
+      const peak = stripEl && stripEl.querySelector('.ch-v-meter-peak');
+      if (peak) peak.style.opacity = val > 0.005 ? '0.9' : '0';
+    }
+    function scApply(id) {
+      const cfg = scBuses[id];
+      const audible = !scMute[id] && (scSolo == null || scSolo === id);
+      const val = audible ? scGain[id] : 0;
+      cfg.set(val);
+      const f = document.getElementById(cfg.fader); const db = document.getElementById(cfg.db);
+      if (f) f.value = String(audible ? scGain[id] : 0);
+      if (db) db.textContent = scDb(val);
+      scSetMeter(id, val);
+      syncAllMixerSlidersUI();
+    }
+    for (const id of Object.keys(scBuses)) {
+      const cfg = scBuses[id];
+      const f = document.getElementById(cfg.fader);
+      if (f) f.value = String(scGain[id]);
+      f?.addEventListener('input', (e) => {
+        scGain[id] = Number(e.target.value);
+        scApply(id);
+        persistConsolePreferences();
+        if (typeof autoSaveLoadedSongMeta === 'function') autoSaveLoadedSongMeta();
+      });
+    }
+    document.querySelectorAll('.sc-mute').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.msBus; scMute[id] = !scMute[id];
+      b.setAttribute('aria-pressed', String(scMute[id]));
+      scApply(id); persistConsolePreferences();
+    }));
+    document.querySelectorAll('.sc-solo').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.msBus;
+      scSolo = (scSolo === id) ? null : id;
+      document.querySelectorAll('.sc-solo').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.msBus === scSolo)));
+      Object.keys(scBuses).forEach((k) => scApply(k));
+      persistConsolePreferences();
+    }));
+    Object.keys(scBuses).forEach((id) => {
+      const db = document.getElementById(scBuses[id].db); if (db) db.textContent = scDb(scGain[id]);
+      scSetMeter(id, scGain[id]);
+    });
+    // Per-bus EQ (StageRhythm-style) — UI wiring
+    function scEqLoadUI() {
+      const s = scBusEq[scEqTarget];
+      const on = document.getElementById('scEqOn');
+      if (on) { const active = Boolean(s && s.on); on.setAttribute('aria-pressed', String(active)); on.textContent = active ? 'EQ: ON' : 'EQ: OFF'; }
+      if (!s) return;
+      s.bands.forEach((b, i) => {
+        const el = document.getElementById('scEq' + i); const val = document.getElementById('scEq' + i + 'Val'); const f = document.getElementById('scEq' + i + 'F');
+        if (el) el.value = String(b.gain);
+        if (val) val.textContent = b.gain.toFixed(1) + ' dB';
+        if (f) f.textContent = String(b.freq);
+      });
+    }
+    document.getElementById('scEqBus')?.addEventListener('change', (e) => { scEqTarget = e.target.value; scEqLoadUI(); });
+    for (let i = 0; i < 4; i++) {
+      document.getElementById('scEq' + i)?.addEventListener('input', (e) => {
+        const s = scBusEq[scEqTarget]; if (!s) return;
+        const v = Number(e.target.value); s.bands[i].gain = v; s.on = true;
+        const val = document.getElementById('scEq' + i + 'Val'); if (val) val.textContent = v.toFixed(1) + ' dB';
+        scApplyBusEq(scEqTarget);
+      });
+    }
+    document.getElementById('scEqOn')?.addEventListener('click', () => { const s = scBusEq[scEqTarget]; if (!s) return; s.on = !s.on; scApplyBusEq(scEqTarget); scEqLoadUI(); });
+    document.getElementById('scEqFlat')?.addEventListener('click', () => { const s = scBusEq[scEqTarget]; if (!s) return; s.bands.forEach((b) => { b.gain = 0; }); s.on = false; scApplyBusEq(scEqTarget); scEqLoadUI(); });
+    scEqLoadUI();
+
+    // FX: REVERB per bus (StageRhythm-style) — UI wiring
+    const scRevMap = [['scRevPerc', 'scRevPercVal', 'perc'], ['scRevData', 'scRevDataVal', 'data'], ['scRevMetro', 'scRevMetroVal', 'metro'], ['scRevSfx', 'scRevSfxVal', 'sfx']];
+    function scRevLoadUI() {
+      scEnsureRevState();
+      const on = document.getElementById('scRevOnBtn'); if (on) { const a = !!state.revOn; on.setAttribute('aria-pressed', String(a)); on.textContent = a ? 'REVERB: ON' : 'REVERB: OFF'; }
+      scRevMap.forEach(([id, valId, key]) => { const el = document.getElementById(id); if (el) el.value = String(state.busRev[key] || 0); const v = document.getElementById(valId); if (v) v.textContent = Math.round((state.busRev[key] || 0) * 100) + '%'; });
+      const amt = document.getElementById('scRevAmt'); if (amt) amt.value = String(state.revAmount || 0); const av = document.getElementById('scRevAmtVal'); if (av) av.textContent = Math.round((state.revAmount || 0) * 100) + '%';
+    }
+    scRevMap.forEach(([id, valId, key]) => { document.getElementById(id)?.addEventListener('input', (e) => { state.busRev[key] = Number(e.target.value); scApplyRevAll(); scRevLoadUI(); persistConsolePreferences(); }); });
+    document.getElementById('scRevAmt')?.addEventListener('input', (e) => { state.revAmount = Number(e.target.value); scApplyRevAll(); scRevLoadUI(); persistConsolePreferences(); });
+    document.getElementById('scRevOnBtn')?.addEventListener('click', () => { state.revOn = !state.revOn; scApplyRevAll(); scRevLoadUI(); persistConsolePreferences(); });
+    scRevLoadUI();
+
+    document.getElementById('limCeilingLSlider')?.addEventListener('input', (e) => {
+      state.limiterCeilingL = Number(e.target.value);
+      applyLimiterSettings(); syncLimiterSlidersUI(); persistConsolePreferences();
+    });
+    document.getElementById('limCeilingRSlider')?.addEventListener('input', (e) => {
+      state.limiterCeilingR = Number(e.target.value);
+      applyLimiterSettings(); syncLimiterSlidersUI(); persistConsolePreferences();
+    });
+    document.getElementById('limThreshLSlider')?.addEventListener('input', (e) => {
+      state.limiterThreshL = Number(e.target.value);
+      applyLimiterSettings(); syncLimiterSlidersUI(); persistConsolePreferences();
+    });
+    document.getElementById('limThreshRSlider')?.addEventListener('input', (e) => {
+      state.limiterThreshR = Number(e.target.value);
+      applyLimiterSettings(); syncLimiterSlidersUI(); persistConsolePreferences();
+    });
+    document.getElementById('saveMasterMixerBtn')?.addEventListener('click', async () => {
+      await persistConsolePreferences();
+      await savePercMixerGainsToDB();
+      const btn = document.getElementById('saveMasterMixerBtn');
+      btn.textContent = 'SAVED ✓';
+      setTimeout(() => { btn.textContent = 'SAVE MIXER'; }, 1400);
+    });
+
+    function applyClickChannelSetting(ch, resetFaders = false) {
+      const side = ch === 'L' ? 'L' : 'R';
+      state.clickChannel = side;
+      state.route = side;
+      const sel = document.getElementById('clickChannelSelect');
+      if (sel) sel.value = side;
+
+      const dL = document.getElementById('dataGainLLabel');
+      const dR = document.getElementById('dataGainRLabel');
+      const sdL = document.getElementById('setupDataLLabel');
+      const sdR = document.getElementById('setupDataRLabel');
+      const leftDataText = side === 'L' ? 'METRONOME DATA' : 'DATA';
+      const rightDataText = side === 'L' ? 'DATA' : 'METRONOME DATA';
+      if (dL) dL.textContent = leftDataText;
+      if (dR) dR.textContent = rightDataText;
+      if (sdL) sdL.textContent = leftDataText;
+      if (sdR) sdR.textContent = rightDataText;
+
+      const mL = document.getElementById('metroGainLLabel');
+      const mR = document.getElementById('metroGainRLabel');
+      const pL = document.getElementById('percGainLLabel');
+      const pR = document.getElementById('percGainRLabel');
+      if (mL) mL.textContent = side === 'L' ? 'METRO L (MAIN)' : 'METRO L';
+      if (mR) mR.textContent = side === 'R' ? 'METRO R (MAIN)' : 'METRO R';
+      if (pL) pL.textContent = side === 'R' ? 'PERC L (MAIN)' : 'PERC L';
+      if (pR) pR.textContent = side === 'L' ? 'PERC R (MAIN)' : 'PERC R';
+
+      // Sync double-tap reset defaults to match selected Click Channel
+      const metroLDef = side === 'L' ? '1' : '0';
+      const metroRDef = side === 'R' ? '1' : '0';
+      const percLDef = side === 'R' ? '1' : '0';
+      const percRDef = side === 'L' ? '1' : '0';
+      ['gainLSlider', 'setupMetroLSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = metroLDef; });
+      ['gainRSlider', 'setupMetroRSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = metroRDef; });
+      ['percGainLSlider', 'setupPercLSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = percLDef; });
+      ['percGainRSlider', 'setupPercRSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = percRDef; });
+
+      if (resetFaders) {
+        state.gainL = side === 'L' ? 1.0 : 0.0;
+        state.gainR = side === 'R' ? 1.0 : 0.0;
+        state.percGainL = side === 'R' ? 1.0 : 0.0;
+        state.percGainR = side === 'L' ? 1.0 : 0.0;
+        state.sfxRoute = side === 'R' ? 'L' : 'LR';
+        applyClickGains();
+        applyPercGains();
+        if (typeof applySfxGains === 'function') applySfxGains();
+        syncAllMixerSlidersUI();
+      }
+      if (state.dataBuffer) {
+        state.detectedClickSync = analyzeRightChannelClicks(state.dataBuffer);
+      }
+      updateRClickSyncBadge();
+    }
+
+    const clickChannelSelEl = document.getElementById('clickChannelSelect');
+    if (clickChannelSelEl) {
+      clickChannelSelEl.addEventListener('change', (e) => {
+        applyClickChannelSetting(e.target.value, true);
+        persistConsolePreferences();
+        notify(`ตั้งแชนแนลเมโทรนอมเป็นข้าง ${state.clickChannel === 'L' ? 'ซ้าย (L)' : 'ขวา (R)'} เรียบร้อย`);
+      });
+    }
+
+    document.getElementById('gainLSlider').addEventListener('input', (e) => {
+      state.gainL = Number(e.target.value);
+      applyClickGains(); syncAllMixerSlidersUI();
+      persistConsolePreferences();
+    });
+    document.getElementById('gainRSlider').addEventListener('input', (e) => {
+      state.gainR = Number(e.target.value);
+      applyClickGains(); syncAllMixerSlidersUI();
+      persistConsolePreferences();
+    });
+
+    function syncMetroAndPercLayerSliders() {
+      const pairs = [
+        ['metroAccentVolSlider',   'metroAccentVolVal',   state.metroAccentVol ?? 1.0],
+        ['metroBeatVolSlider',     'metroBeatVolVal',     state.metroBeatVol ?? 1.0],
+        ['metroSubVolSlider',      'metroSubVolVal',      state.metroSubVol ?? 1.0],
+        ['voiceCountVolSlider',    'voiceCountVolVal',    state.voiceCountVol ?? 1.0],
+        ['voiceCountVolSliderSlot','voiceCountVolValSlot',state.voiceCountVol ?? 1.0],
+        ['percVelSSlider',         'percVelSVal',         state.percVelS ?? 0.50],
+        ['percVelMSlider',         'percVelMVal',         state.percVelM ?? 0.75],
+        ['percVelHSlider',         'percVelHVal',         state.percVelH ?? 1]
+      ];
+      pairs.forEach(([sliderId, valId, v]) => {
+        const s = document.getElementById(sliderId);
+        const l = document.getElementById(valId);
+        if (s) s.value = v;
+        if (l) l.textContent = `${Math.round(v * 100)}%`;
+      });
+    }
+
+    [
+      ['metroAccentVolSlider',    'metroAccentVolVal',    'metroAccentVol'],
+      ['metroBeatVolSlider',      'metroBeatVolVal',      'metroBeatVol'],
+      ['metroSubVolSlider',       'metroSubVolVal',       'metroSubVol'],
+      ['voiceCountVolSlider',     'voiceCountVolVal',     'voiceCountVol'],
+      ['voiceCountVolSliderSlot', 'voiceCountVolValSlot', 'voiceCountVol'],
+      ['percVelSSlider',          'percVelSVal',          'percVelS'],
+      ['percVelMSlider',          'percVelMVal',          'percVelM'],
+      ['percVelHSlider',          'percVelHVal',          'percVelH']
+    ].forEach(([sliderId, valId, stateKey]) => {
+      const s = document.getElementById(sliderId);
+      const l = document.getElementById(valId);
+      if (!s) return;
+      s.addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state[stateKey] = v;
+        if (l) l.textContent = `${Math.round(v * 100)}%`;
+        if (stateKey === 'voiceCountVol') syncMetroAndPercLayerSliders();
+      });
+      s.addEventListener('change', () => persistConsolePreferences());
+    });
+
+    document.getElementById('testVoiceCountAllBtn')?.addEventListener('click', async () => {
+      await initAudioGraph();
+      await ensureAudioRunning();
+      const beatSec = 60 / Math.max(30, Math.min(280, state.bpm || 120));
+      const base = audioCtx.currentTime + 0.03;
+      for (let i = 0; i < 4; i++) {
+        triggerVoiceCountBeat(i, base + i * beatSec);
+      }
+    });
+
+    document.getElementById('saveMetroLevelsBtn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      await persistConsolePreferencesNow();
+      if (btn) btn.textContent = 'SAVED ✓';
+      transitionStatusEl.textContent = 'METRONOME LEVELS SAVED';
+      notify('บันทึกความดังเมโทรนอมและเสียงนับ 1-2-3-4 แล้ว ✓');
+      setTimeout(() => { if (btn) btn.textContent = 'SAVE LEVELS'; }, 1400);
+    });
+
+    document.getElementById('resetMetroLevelsBtn')?.addEventListener('click', async () => {
+      state.metroAccentVol = 1.0;
+      state.metroBeatVol = 1.0;
+      state.metroSubVol = 1.0;
+      state.voiceCountVol = 1.0;
+      syncMetroAndPercLayerSliders();
+      await persistConsolePreferences();
+      transitionStatusEl.textContent = 'METRONOME LEVELS RESET';
+    });
+
+    document.getElementById('savePercLayersBtn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      await persistConsolePreferencesNow();
+      if (btn) btn.textContent = 'SAVED ✓';
+      transitionStatusEl.textContent = `PERC LAYERS SAVED (S:${Math.round(state.percVelS * 100)}% M:${Math.round(state.percVelM * 100)}% H:${Math.round(state.percVelH * 100)}%)`;
+      notify('บันทึกความดัง Percussion Velocity Layers แล้ว ✓');
+      setTimeout(() => { if (btn) btn.textContent = 'SAVE LAYERS'; }, 1400);
+    });
+
+    document.getElementById('resetPercLayersBtn')?.addEventListener('click', async () => {
+      state.percVelS = 0.50;
+      state.percVelM = 0.75;
+      state.percVelH = 1;
+      syncMetroAndPercLayerSliders();
+      await persistConsolePreferences();
+      transitionStatusEl.textContent = 'PERC LAYERS RESET';
+    });
+
+    const percGridModeSelect = document.getElementById('percGridModeSelect');
+    const percRateSelect = document.getElementById('percRateSelect');
+    const percSwingSlider = document.getElementById('percSwingSlider');
+    const percSwingVal = document.getElementById('percSwingVal');
+
+    function syncPercGrooveControlsUI() {
+      if (percGridModeSelect) percGridModeSelect.value = state.percGridMode || '16_4';
+      if (percRateSelect) percRateSelect.value = String(state.percRate || 1);
+      const swDisplay = Math.max(50, Math.min(75, Math.round(state.percSwing || 50)));
+      if (percSwingSlider) percSwingSlider.value = String(swDisplay);
+      if (percSwingVal) percSwingVal.textContent = `${swDisplay}%`;
+      const swBaseSel = document.getElementById('percSwingBaseSelect');
+      if (swBaseSel) swBaseSel.value = state.percSwingBase || '16';
+      const edHumSl = document.getElementById('percEditorHumanSlider');
+      const edHumVl = document.getElementById('percEditorHumanVal');
+      if (edHumSl) edHumSl.value = String(state.percHumanMs || 0);
+      if (edHumVl) edHumVl.textContent = `${state.percHumanMs || 0}ms`;
+      document.querySelectorAll('[data-swing-preset]').forEach((b) => {
+        b.classList.toggle('btn-on', Math.abs(Number(b.dataset.swingPreset) - swDisplay) <= 1);
+      });
+      state.activeStepLength = getPercTotalSteps();
+    }
+
+    if (percGridModeSelect) {
+      percGridModeSelect.addEventListener('change', (e) => {
+        state.percGridMode = PERC_GRID_MODES[e.target.value] ? e.target.value : '16_4';
+        state.activeStepLength = getPercTotalSteps();
+        state.seqStepIndex = 0;
+        renderSequencerGrid();
+        persistConsolePreferences();
+      });
+    }
+
+    if (percRateSelect) {
+      percRateSelect.addEventListener('change', (e) => {
+        state.percRate = Number(e.target.value) || 1.0;
+        persistConsolePreferences();
+      });
+    }
+
+    if (percSwingSlider) {
+      percSwingSlider.addEventListener('input', (e) => {
+        state.percSwing = Math.max(50, Math.min(75, Number(e.target.value) || 50));
+        syncPercGrooveControlsUI();
+      });
+      percSwingSlider.addEventListener('change', () => persistConsolePreferences());
+    }
+    const percSwingBaseSelectEl = document.getElementById('percSwingBaseSelect');
+    if (percSwingBaseSelectEl) {
+      percSwingBaseSelectEl.addEventListener('change', (e) => {
+        state.percSwingBase = e.target.value === '8' ? '8' : '16';
+        syncPercGrooveControlsUI();
+        persistConsolePreferences();
+      });
+    }
+    document.querySelectorAll('[data-swing-preset]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.percSwing = Math.max(50, Math.min(75, Number(b.dataset.swingPreset) || 50));
+        syncPercGrooveControlsUI();
+        persistConsolePreferences();
+      });
+    });
+    const percEditorHumanSliderEl = document.getElementById('percEditorHumanSlider');
+    if (percEditorHumanSliderEl) {
+      percEditorHumanSliderEl.addEventListener('input', (e) => {
+        state.percHumanMs = Math.max(0, Math.min(12, Number(e.target.value) || 0));
+        const hs = document.getElementById('percHumanSlider');
+        const hv = document.getElementById('percHumanVal');
+        if (hs) hs.value = String(state.percHumanMs);
+        if (hv) hv.textContent = `${state.percHumanMs} ms`;
+        syncPercGrooveControlsUI();
+        try { localStorage.setItem('soulciety_perc_human_ms', String(state.percHumanMs)); } catch (_) {}
+        persistConsolePreferences();
+      });
+    }
+
+    (async function bootApp() {
+      let idbPrefs = null;
+      let lsPrefs = null;
+      try { idbPrefs = await loadSettingFromDB('console_prefs_v1'); } catch (_) {}
+      try {
+        const rawLs = localStorage.getItem('soulciety_prefs_v1');
+        if (rawLs) lsPrefs = JSON.parse(rawLs);
+      } catch (_) {}
+      const prefs = (lsPrefs && (!idbPrefs || (lsPrefs.savedAt || 0) > (idbPrefs.savedAt || 0)))
+        ? lsPrefs
+        : (idbPrefs || lsPrefs);
+      if (prefs) {
+        if (typeof prefs.bpm === 'number') {
+          state.bpm = prefs.bpm;
+          state.baseAnchorBpm = prefs.bpm;
+        }
+        if (typeof prefs.beatsPerBar === 'number') state.beatsPerBar = prefs.beatsPerBar;
+        if (typeof prefs.beatUnit === 'number') state.beatUnit = prefs.beatUnit;
+        if (typeof prefs.subdivisionPattern === 'string' && SUBDIVISION_PATTERNS[prefs.subdivisionPattern]) {
+          state.subdivisionPattern = prefs.subdivisionPattern;
+          state.subdivision = SUBDIVISION_PATTERNS[prefs.subdivisionPattern].durations.length;
+        } else if (typeof prefs.subdivision === 'number') {
+          const legacyMap = { 1: 'quarter', 2: 'eighth', 3: 'triplet', 4: 'sixteenth' };
+          state.subdivisionPattern = legacyMap[prefs.subdivision] || 'quarter';
+          state.subdivision = SUBDIVISION_PATTERNS[state.subdivisionPattern].durations.length;
+        }
+        if (typeof prefs.accentBeat1 === 'boolean') state.accentBeat1 = prefs.accentBeat1;
+        if (typeof prefs.metroSoundKit === 'number' && prefs.metroSoundKit >= 1 && prefs.metroSoundKit <= 4) state.metroSoundKit = prefs.metroSoundKit;
+        if (typeof prefs.metroAccentVol === 'number') state.metroAccentVol = prefs.metroAccentVol;
+        if (typeof prefs.metroBeatVol === 'number') state.metroBeatVol = prefs.metroBeatVol;
+        if (typeof prefs.metroSubVol === 'number') state.metroSubVol = prefs.metroSubVol;
+        if (typeof prefs.voiceCountVol === 'number') state.voiceCountVol = prefs.voiceCountVol;
+        if (typeof prefs.percVelS === 'number') state.percVelS = prefs.percVelS;
+        if (typeof prefs.percVelM === 'number') state.percVelM = prefs.percVelM;
+        if (typeof prefs.percVelH === 'number') state.percVelH = prefs.percVelH;
+        if (typeof prefs.percHumanMs === 'number') state.percHumanMs = Math.max(0, Math.min(12, prefs.percHumanMs));
+        if (typeof prefs.sfxNoteRepeat === 'boolean') state.sfxNoteRepeat = prefs.sfxNoteRepeat;
+        if (typeof prefs.sfxRepeatDiv === 'number') state.sfxRepeatDiv = [2, 4, 6, 8].includes(Math.round(prefs.sfxRepeatDiv)) ? Math.round(prefs.sfxRepeatDiv) : 4;
+        if (typeof prefs.percEnabled === 'boolean') state.percEnabled = prefs.percEnabled;
+        if (typeof prefs.route === 'string') state.route = prefs.route;
+        if (typeof prefs.clickChannel === 'string') state.clickChannel = prefs.clickChannel === 'L' ? 'L' : 'R';
+        if (typeof prefs.gainL === 'number') state.gainL = prefs.gainL;
+        if (typeof prefs.gainR === 'number') state.gainR = prefs.gainR;
+        applyClickChannelSetting(state.clickChannel || 'R', false);
+        if (typeof prefs.dataGainL === 'number') state.dataGainL = prefs.dataGainL;
+        if (typeof prefs.dataGainR === 'number') state.dataGainR = prefs.dataGainR;
+        if (typeof prefs.percRoute === 'string') state.percRoute = prefs.percRoute;
+        if (typeof prefs.percGainL === 'number') state.percGainL = prefs.percGainL;
+        if (typeof prefs.percGainR === 'number') state.percGainR = prefs.percGainR;
+        if (typeof prefs.autoMuteClickOnData === 'boolean') state.autoMuteClickOnData = prefs.autoMuteClickOnData;
+        if (typeof prefs.autoMutePercOnData === 'boolean') state.autoMutePercOnData = prefs.autoMutePercOnData;
+        if (typeof prefs.percGridMode === 'string' && PERC_GRID_MODES[prefs.percGridMode]) state.percGridMode = prefs.percGridMode;
+        if (typeof prefs.percRate === 'number' && prefs.percRate >= 0.5 && prefs.percRate <= 2) state.percRate = prefs.percRate;
+        if (typeof prefs.percSwing === 'number') {
+        state.percSwing = prefs.percSwing < 50 ? Math.round(50 + (prefs.percSwing / 75) * 25) : Math.max(50, Math.min(75, prefs.percSwing));
+      }
+      if (prefs.percSwingBase === '8' || prefs.percSwingBase === '16') state.percSwingBase = prefs.percSwingBase;
+        if (prefs.percBars === 1 || prefs.percBars === 2) state.percBars = prefs.percBars;
+        else if (prefs.activeStepLength === 32) state.percBars = 2;
+        state.activeStepLength = getPercTotalSteps();
+        if (typeof prefs.tempoMapEnabled === 'boolean') state.tempoMapEnabled = prefs.tempoMapEnabled;
+        if (Array.isArray(prefs.tempoMapCues)) state.tempoMapCues = prefs.tempoMapCues;
+        if (typeof prefs.autoHandoff === 'boolean') state.autoHandoff = prefs.autoHandoff;
+        if (typeof prefs.autoChainSongs === 'boolean') state.autoChainSongs = prefs.autoChainSongs;
+        if (typeof prefs.nextCueBpm === 'number') state.nextCueBpm = Math.max(30, Math.min(280, Math.round(prefs.nextCueBpm)));
+        if (typeof prefs.nextCueTs === 'string') state.nextCueTs = prefs.nextCueTs;
+        if (typeof prefs.sfxGain === 'number') state.sfxGain = prefs.sfxGain;
+        if (typeof prefs.sfxRoute === 'string') state.sfxRoute = prefs.sfxRoute === 'L' ? 'L' : 'LR';
+        if (typeof prefs.sfxFullLevel === 'boolean') state.sfxFullLevel = prefs.sfxFullLevel;
+        if (typeof prefs.limiterThreshL === 'number') state.limiterThreshL = Math.max(-30, Math.min(0, prefs.limiterThreshL));
+        if (typeof prefs.limiterThreshR === 'number') state.limiterThreshR = Math.max(-30, Math.min(0, prefs.limiterThreshR));
+        if (typeof prefs.limiterCeilingL === 'number') state.limiterCeilingL = Math.max(-12, Math.min(0, prefs.limiterCeilingL));
+        if (typeof prefs.limiterCeilingR === 'number') state.limiterCeilingR = Math.max(-12, Math.min(0, prefs.limiterCeilingR));
+        if (typeof prefs.masterOutGain === 'number') state.masterOutGain = Math.max(0, Math.min(2, prefs.masterOutGain));
+        if (prefs.scMixerEq) state.scMixerEq = prefs.scMixerEq;
+        if (prefs.scMixerRev) {
+          try { scEnsureRevState(); } catch (_) {}
+          if (typeof prefs.scMixerRev.on === 'boolean') state.revOn = prefs.scMixerRev.on;
+          if (typeof prefs.scMixerRev.amount === 'number') state.revAmount = Math.max(0, Math.min(1, prefs.scMixerRev.amount));
+          const sends = prefs.scMixerRev.sends || {};
+          ['data','metro','perc','sfx'].forEach((k) => { if (typeof sends[k] === 'number') state.busRev[k] = Math.max(0, Math.min(1, sends[k])); });
+          if (typeof scApplyRevAll === 'function') { try { scApplyRevAll(); } catch (_) {} }
+        }
+        if (typeof syncLimiterSlidersUI === 'function') syncLimiterSlidersUI();
+        if (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].includes(prefs.sfxBank)) state.sfxBank = prefs.sfxBank;
+      if (PERC_ALL_BANKS.includes(prefs.percBank) || LEGACY_PERC_BANK_MAP[prefs.percBank]) {
+        setPercBank(prefs.percBank);
+      }
+      if (typeof prefs.keepScreenAwake === 'boolean') {
+        state.keepScreenAwake = prefs.keepScreenAwake;
+        if (typeof updateKeepAwakeButtonUI === 'function') updateKeepAwakeButtonUI();
+      }
+      if (typeof prefs.ritardBars === 'number') state.ritardBars = Math.max(1, Math.min(4, Math.round(prefs.ritardBars)));
+      if (typeof prefs.ritardEndPct === 'number') state.ritardEndPct = Math.max(35, Math.min(85, prefs.ritardEndPct));
+      if (typeof prefs.ritardCurveExp === 'number') state.ritardCurveExp = Math.max(0.4, Math.min(2.6, prefs.ritardCurveExp));
+      if (typeof prefs.ritardAutoSubEnabled === 'boolean') state.ritardAutoSubEnabled = prefs.ritardAutoSubEnabled;
+      if (typeof prefs.ritardAutoSubBpm === 'number') state.ritardAutoSubBpm = Math.max(40, Math.min(100, prefs.ritardAutoSubBpm));
+      if (typeof prefs.accelBars === 'number') state.accelBars = Math.max(1, Math.min(4, Math.round(prefs.accelBars)));
+      if (typeof prefs.accelEndPct === 'number') state.accelEndPct = Math.max(110, Math.min(180, prefs.accelEndPct));
+      if (typeof prefs.accelCurveExp === 'number') state.accelCurveExp = Math.max(0.4, Math.min(2.6, prefs.accelCurveExp));
+        if (typeof prefs.activePresetKey === 'string' && prefs.activePresetKey !== 'clear' && groovePresets[prefs.activePresetKey]) {
+          state.activePresetKey = prefs.activePresetKey;
+        }
+        if (typeof prefs.driveAutoSync === 'boolean' && typeof driveState !== 'undefined') {
+          driveState.autoCacheEnabled = prefs.driveAutoSync;
+        }
+        if (typeof prefs.driveFolderUrl === 'string' && typeof driveState !== 'undefined') {
+          driveState.folderUrl = prefs.driveFolderUrl.trim();
+        }
+        if (typeof prefs.driveFolderId === 'string' && typeof driveState !== 'undefined') {
+          driveState.folderId = prefs.driveFolderId.trim();
+        }
+      }
+
+      percEnableBtn.classList.toggle('btn-on', state.percEnabled);
+      percEnableBtn.textContent = `PERC: ${state.percEnabled ? 'ON' : 'OFF'}`;
+      if (nextCueBpmInput) nextCueBpmInput.value = state.nextCueBpm;
+      if (nextCueTsSelect) nextCueTsSelect.value = state.nextCueTs || 'SAME';
+      updateNextCueButtonUI();
+
+      autoHandoffBtn.classList.toggle('btn-on', state.autoHandoff);
+      autoHandoffBtn.textContent = state.autoHandoff ? 'AUTO HANDOFF: ON' : 'AUTO HANDOFF: OFF';
+      autoChainBtn.classList.toggle('btn-on', state.autoChainSongs);
+      autoChainBtn.setAttribute('aria-pressed', String(state.autoChainSongs));
+      autoChainBtn.textContent = state.autoChainSongs ? 'AUTO-NEXT\nON' : 'AUTO-NEXT\nOFF';
+      updateNextUpBannerUI();
+      document.getElementById('sfxGainSlider').value = state.sfxGain;
+      document.getElementById('sfxGainVal').textContent = `${Math.round(state.sfxGain * 100)}%`;
+      document.getElementById('sfxRouteBtn').textContent = state.sfxRoute === 'L' ? 'OUT: L' : 'OUT: L+R';
+
+      const _phSlider = document.getElementById('percHumanSlider');
+      const _phVal = document.getElementById('percHumanVal');
+      if (_phSlider) _phSlider.value = String(state.percHumanMs);
+      if (_phVal) _phVal.textContent = `${state.percHumanMs} ms`;
+      const _sfxRepeatRateEl = document.getElementById('sfxRepeatRate');
+      if (_sfxRepeatRateEl) _sfxRepeatRateEl.value = String(state.sfxRepeatDiv);
+      const _sfxRepeatBtnEl = document.getElementById('sfxRepeatBtn');
+      if (_sfxRepeatBtnEl) { _sfxRepeatBtnEl.classList.toggle('btn-on', state.sfxNoteRepeat); _sfxRepeatBtnEl.setAttribute('aria-pressed', String(state.sfxNoteRepeat)); }
+
+      setBpm(state.bpm, false);
+      buildBarQuickMap();
+      buildBeatLeds();
+
+      accentBtn.classList.toggle('btn-on', state.accentBeat1);
+      accentBtn.textContent = `ACCENT 1: ${state.accentBeat1 ? 'ON' : 'OFF'}`;
+      document.querySelectorAll('#metroKitPresets button').forEach((b) => {
+        b.classList.toggle('btn-on', Number(b.dataset.metroKit) === state.metroSoundKit);
+      });
+      updateVoiceCountButtonUI();
+
+      toggleTempoMapBtn.classList.toggle('btn-on', state.tempoMapEnabled);
+      toggleTempoMapBtn.textContent = `MAP: ${state.tempoMapEnabled ? 'ON' : 'OFF'}`;
+      renderTempoMapList();
+
+      applySubdivisionPatternUI();
+
+      syncAllMixerSlidersUI();
+      syncMetroAndPercLayerSliders();
+
+      syncPercGrooveControlsUI();
+      stepLen8Btn.classList.toggle('btn-on', false);
+      stepLen16Btn.classList.toggle('btn-on', state.percBars === 1);
+      stepLen32Btn.classList.toggle('btn-on', state.percBars === 2);
+      const is2BarBoot = state.percBars === 2;
+      seqPageBar1Btn.style.display = is2BarBoot ? '' : 'none';
+      seqPageBar2Btn.style.display = is2BarBoot ? '' : 'none';
+      copyBar1To2Btn.style.display = is2BarBoot ? '' : 'none';
+
+      refreshMetroSlotUI();
+      updateDataProgressMeter();
+
+      const savedPresets = await loadSettingFromDB('custom_perc_presets_v2');
+      if (savedPresets && typeof savedPresets === 'object') {
+        Object.keys(savedPresets).forEach((k) => {
+          if (groovePresets[k]) groovePresets[k] = savedPresets[k];
+        });
+      }
+      const savedPresetGains = await loadSettingFromDB('perc_preset_gains_v1');
+      if (savedPresetGains && typeof savedPresetGains === 'object') {
+        Object.assign(presetMixerGains, savedPresetGains);
+      }
+      const savedPresetMeta = await loadSettingFromDB('perc_preset_meta_v1');
+      if (savedPresetMeta && typeof savedPresetMeta === 'object') {
+        Object.assign(presetGrooveMeta, savedPresetMeta);
+      }
+      // Restore any reordered percussion pad layout (SWAP PAD) — must run BEFORE
+      // applying custom preset labels so swapped textContent gets overwritten with the
+      // correct per-preset custom name.
+      let migratedFromLegacy4Banks = false;
+      try {
+        const savedPercPadOrder = await loadSettingFromDB('perc_pad_order_v1');
+        if (Array.isArray(savedPercPadOrder) && savedPercPadOrder.length) {
+          if (savedPercPadOrder.length <= 48 && savedPercPadOrder.every((it) => !it || !it.preset || !String(it.preset).startsWith('fac_'))) {
+            migratedFromLegacy4Banks = true;
+          }
+          applyPercPadLayout(savedPercPadOrder);
+          if (migratedFromLegacy4Banks) await persistPercPadLayout();
+        }
+      } catch (_) {}
+      const savedPresetLabels = await loadSettingFromDB('perc_preset_labels_v1');
+      if (savedPresetLabels && typeof savedPresetLabels === 'object') {
+        Object.assign(customPresetLabels, savedPresetLabels);
+        document.querySelectorAll('[data-preset]').forEach((b) => {
+          const k = b.dataset.preset;
+          if (k && customPresetLabels[k]) b.textContent = customPresetLabels[k];
+        });
+      }
+      if (typeof window.applyAllPercPadMetaUI === 'function') window.applyAllPercPadMetaUI();
+
+      // One-time automatic migration for existing users updating to 8 Percussion Banks (Factory F1–F4 + User U1–U4)
+      try {
+        const alreadyMigrated8 = localStorage.getItem('soulciety_perc_8bank_migrated_v1') === '1';
+        if (!alreadyMigrated8) {
+          const hasLegacyBankPref = Boolean(prefs && LEGACY_PERC_BANK_MAP[prefs.percBank]);
+          const hasLegacyUserData = Boolean(
+            migratedFromLegacy4Banks ||
+            hasLegacyBankPref ||
+            (savedPresets && Object.keys(savedPresets).length > 0) ||
+            (savedPresetLabels && Object.keys(savedPresetLabels).length > 0) ||
+            (localStorage.getItem('soulciety_perc_pad_meta_v1') && localStorage.getItem('soulciety_perc_pad_meta_v1') !== '{}')
+          );
+          if (hasLegacyUserData) {
+            if (!state.percBank || !['U1', 'U2', 'U3', 'U4'].includes(state.percBank)) {
+              setPercBank(LEGACY_PERC_BANK_MAP[prefs?.percBank] || 'U1');
+            }
+            persistConsolePreferences();
+            setTimeout(() => {
+              if (typeof notify === 'function') {
+                notify('อัปเดต 8 Bank: ย้ายจังหวะเดิมของคุณไปฝั่ง USER (U1–U4) อัตโนมัติแล้ว · ฝั่ง FACTORY (F1–F4) มีจังหวะมาตรฐาน 48 แบบ', 6500);
+              }
+            }, 900);
+          }
+          localStorage.setItem('soulciety_perc_8bank_migrated_v1', '1');
+        }
+      } catch (_) {}
+
+      const activeKey = state.activePresetKey || 'fac_f1_01';
+      document.querySelectorAll('[data-preset]').forEach((b) => {
+        if (b.dataset.preset !== 'clear') b.classList.toggle('btn-on', b.dataset.preset === activeKey);
+      });
+      if (presetMixerGains[activeKey]) {
+        percussionInstruments.forEach((inst) => {
+          if (typeof presetMixerGains[activeKey][inst.id] === 'number') {
+            inst.gain = presetMixerGains[activeKey][inst.id];
+          }
+        });
+      }
+      try {
+        const savedTune = await loadSettingFromDB('perc_tune_v1');
+        if (savedTune) percussionInstruments.forEach((i) => { if (typeof savedTune[i.id] === 'number') i.tune = savedTune[i.id]; });
+      } catch (_) {}
+      const savedGroove = await loadSettingFromDB('custom_perc_groove');
+      if (Array.isArray(savedGroove)) {
+        savedGroove.forEach((savedInst) => {
+          const target = percussionInstruments.find((i) => i.id === savedInst.id);
+          if (target && Array.isArray(savedInst.steps)) target.steps = [...savedInst.steps];
+        });
+      }
+
+      // Keep an imported queue across the post-import reload; otherwise start with a clean empty Queue
+      let keepImportedQueue = false;
+      try {
+        if (localStorage.getItem('soulciety_keep_imported_queue') === '1') {
+          keepImportedQueue = true;
+          localStorage.removeItem('soulciety_keep_imported_queue');
+        }
+      } catch (_) {}
+      if (keepImportedQueue) {
+        state.setlistItems = await getAllSetlistItemsFromDB();
+      } else {
+        await clearAndReplaceSetlistInDB([]);
+        state.setlistItems = [];
+      }
+      state.activeSetlistIndex = -1;
+      renderSequencerGrid();
+      renderSfxPads();
+      refreshVoiceCountUI();
+      loadSavedVoiceCountsFromDB().catch(() => {}).then(() => loadSavedMetroSlotsFromDB()).then(() => loadSavedSfxPadsFromDB()).catch(() => {});
+      updateModeBadge();
+      await refreshSavedSongsList();
+      renderSetlistQueueList();
+      applyStageLockUI();
+      initInstallAppPrompt();
+      initOfflineSongPicker();
+      initGoogleDriveLibrary();
+    })();
+
+    // ===== KEYBOARD-AWARE SEARCH LAYOUT (iPad on-screen keyboard) =====
+    // Measures the height of the iPad software keyboard via window.visualViewport
+    // and re-flows the two song-search surfaces (Google Drive library + offline
+    // picker modal) so the results always sit above the keyboard instead of being
+    // covered by it while typing.
+    function applySearchListCaps(isOpen) {
+      const vv = window.visualViewport;
+      const targets = [
+        ['driveLibraryList', '46dvh'],
+        ['offlinePickerList', '58dvh'],
+      ];
+      for (const [id, fallback] of targets) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (!isOpen || !vv) { el.style.maxHeight = fallback; continue; }
+        // Cap the list so its bottom edge stays above the keyboard. getBoundingClientRect
+        // is relative to the visual viewport (already scroll-adjusted), so this is
+        // accurate even after Safari scrolls the focused input into view.
+        const top = el.getBoundingClientRect().top || 0;
+        const space = vv.height - top - 12;
+        const capped = Math.max(110, Math.min(Math.floor(space), Math.floor(vv.height * 0.9)));
+        el.style.maxHeight = capped + 'px';
+      }
+    }
+
+    function applyKeyboardInset() {
+      const vv = window.visualViewport;
+      const root = document.documentElement;
+      if (!vv || typeof vv.height !== 'number') {
+        root.classList.remove('kbd-open');
+        root.style.removeProperty('--kbd-h');
+        applySearchListCaps(false);
+        return;
+      }
+      const kbdH = Math.max(0, Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0)));
+      root.style.setProperty('--kbd-h', kbdH + 'px');
+      const isOpen = kbdH > 100;
+      root.classList.toggle('kbd-open', isOpen);
+      applySearchListCaps(isOpen);
+    }
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', applyKeyboardInset);
+      window.visualViewport.addEventListener('scroll', applyKeyboardInset);
+    }
+    window.addEventListener('resize', applyKeyboardInset);
+    window.addEventListener('orientationchange', () => setTimeout(applyKeyboardInset, 80));
+    ['driveSearchInput', 'offlinePickerSearchInput'].forEach((id) => {
+      const el = document.getElementById(id);
+      el?.addEventListener('focus', () => {
+        setTimeout(applyKeyboardInset, 60);
+        setTimeout(applyKeyboardInset, 280);
+      });
+      el?.addEventListener('blur', () => setTimeout(applyKeyboardInset, 60));
+    });
+    applyKeyboardInset();
+
+    // ===== PWA AUTOMATIC INSTALL PROMPT (iPad Safari + Chrome/Edge/Android) =====
+    let deferredInstallPrompt = null;
+    function isRunningStandalonePwa() {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    function initInstallAppPrompt() {
+      if (DISABLE_UPDATE_AND_INSTALL_NUDGES) return;
+      const btn = document.getElementById('installAppBtn');
+      const banner = document.getElementById('installAppBanner');
+      const goBtn = document.getElementById('installBannerGoBtn');
+      const dismissBtn = document.getElementById('installBannerDismissBtn');
+      const iosModal = document.getElementById('iosInstallBackdrop');
+      const closeIos = () => iosModal?.classList.remove('open');
+      document.getElementById('iosInstallCloseBtn')?.addEventListener('click', closeIos);
+      document.getElementById('iosInstallOkBtn')?.addEventListener('click', closeIos);
+
+      if (isRunningStandalonePwa()) return;
+
+      const showInstallUI = () => {
+        if (isRunningStandalonePwa()) return;
+        if (btn) btn.style.display = '';
+        if (banner && !sessionStorage.getItem('soulciety_install_dismissed')) {
+          banner.classList.add('show');
+        }
+      };
+
+      const triggerInstall = async () => {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          try {
+            const choice = await deferredInstallPrompt.userChoice;
+            if (choice?.outcome === 'accepted') {
+              if (banner) banner.classList.remove('show');
+              if (btn) btn.style.display = 'none';
+            }
+          } catch (_) {}
+          deferredInstallPrompt = null;
+        } else {
+          // iPad / iPhone Safari or browsers without beforeinstallprompt: show clear visual guide
+          iosModal?.classList.add('open');
+        }
+      };
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        showInstallUI();
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        if (banner) banner.classList.remove('show');
+        if (btn) btn.style.display = 'none';
+        notify('ติดตั้ง STAGE CONSOLE เรียบร้อย ✓');
+      });
+
+      btn?.addEventListener('click', triggerInstall);
+      goBtn?.addEventListener('click', triggerInstall);
+      dismissBtn?.addEventListener('click', () => {
+        banner?.classList.remove('show');
+        try { sessionStorage.setItem('soulciety_install_dismissed', '1'); } catch (_) {}
+      });
+
+      // Automatically surface install recommendation on non-standalone devices (especially iPad Safari)
+      setTimeout(showInstallUI, 1200);
+    }
+
+    // ===== GOOGLE DRIVE USER-LINK DATA TRACK SYNC & ORGANIZED OFFLINE LIBRARY =====
+    const DRIVE_SYNC_API = 'https://soulciety-drive-sync.krumum-piano.workers.dev';
+    const VALID_DRIVE_ID_RE = /^[a-zA-Z0-9_-]{10,80}$/;
+
+    function parseDriveFolderIdFromInput(rawInput) {
+      const text = String(rawInput || '').trim();
+      if (!text) return '';
+      // Match /folders/<ID> (supports /drive/folders/, /drive/u/0/folders/, /drive/mobile/folders/)
+      const folderMatch = text.match(/\/folders\/([a-zA-Z0-9_-]{10,80})/);
+      if (folderMatch) return folderMatch[1];
+      // Match ?id=<ID> or &id=<ID> (e.g. open?id= or embeddedfolderview?id=)
+      try {
+        const u = new URL(text);
+        const idParam = (u.searchParams.get('id') || '').trim();
+        if (VALID_DRIVE_ID_RE.test(idParam)) return idParam;
+        return '';
+      } catch (_) {}
+      const idFallback = text.match(/[?&]id=([a-zA-Z0-9_-]{10,80})/);
+      if (idFallback) return idFallback[1];
+      // Accept raw Google Drive Folder ID (typically 25–44 chars; require >= 15 chars to reject casual words)
+      if (/^[a-zA-Z0-9_-]{15,80}$/.test(text)) return text;
+      return '';
+    }
+
+    function formatByteSize(bytes) {
+      const b = Number(bytes) || 0;
+      if (b <= 0) return '0 MB';
+      if (b < 1024 * 1024) return `${(b / 1024).toFixed(0)} KB`;
+      if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+      return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    }
+
+    async function requestPersistentOfflineStorage() {
+      try {
+        if (navigator.storage && typeof navigator.storage.persist === 'function') {
+          const already = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+          if (!already) await navigator.storage.persist();
+        }
+      } catch (_) {}
+    }
+
+    const driveState = {
+      folderUrl: '',
+      folderId: '',
+      files: [],
+      cachedIds: new Set(),
+      cachedSizeById: new Map(),
+      orphanDriveIds: [],
+      downloadingIds: new Set(),
+      filterMode: 'all', // 'all' | 'offline' | 'cloud'
+      syncing: false,
+      autoCacheEnabled: true,
+      bgRunning: false,
+      manualDownloadActive: false,
+      quotaHit: false,
+      lastSyncedAt: null
+    };
+
+    async function refreshDriveCachedIdSet() {
+      try {
+        const metas = await getAllSongsMetaFromDB();
+        const nextIds = new Set();
+        const nextSizes = new Map();
+        const currentFolderFileIds = new Set(driveState.files.map((f) => `gdrive_${f.id}`));
+        const orphans = [];
+        for (const m of metas) {
+          if (!m || !m.hasAudio) continue;
+          if (String(m.id).startsWith('gdrive_')) {
+            nextIds.add(m.id);
+            nextSizes.set(m.id, m.fileSizeBytes || 0);
+            if (driveState.files.length > 0 && !currentFolderFileIds.has(m.id)) {
+              orphans.push(m.id);
+            }
+          }
+        }
+        driveState.cachedIds = nextIds;
+        driveState.cachedSizeById = nextSizes;
+        driveState.orphanDriveIds = orphans;
+      } catch (_) {}
+    }
+
+    function updateDriveProgressUI(active, label = '', done = 0, total = 0) {
+      const wrap = document.getElementById('driveSyncProgressWrap');
+      const lblEl = document.getElementById('driveSyncProgressLabel');
+      const pctEl = document.getElementById('driveSyncProgressPct');
+      const barEl = document.getElementById('driveSyncProgressBar');
+      if (!wrap) return;
+      if (!active || total <= 0) {
+        wrap.style.display = 'none';
+        return;
+      }
+      const pct = Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+      wrap.style.display = 'flex';
+      if (lblEl) lblEl.textContent = label || `กำลังจัดเก็บออฟไลน์ (${done}/${total})`;
+      if (pctEl) pctEl.textContent = `${done}/${total} (${pct}%)`;
+      if (barEl) barEl.style.transform = `scaleX(${pct / 100})`;
+    }
+
+    function updateDriveBadges() {
+      const cntEl = document.getElementById('driveCountLabel');
+      const badgeEl = document.getElementById('driveOfflineBadge');
+      const storageEl = document.getElementById('driveStorageBadge');
+      const metaEl = document.getElementById('driveFolderMetaText');
+      const orphanBtn = document.getElementById('driveCleanOrphansBtn');
+      const total = driveState.files.length;
+      let cachedCount = 0;
+      let folderBytes = 0;
+      for (const f of driveState.files) {
+        const sid = `gdrive_${f.id}`;
+        if (driveState.cachedIds.has(sid)) {
+          cachedCount++;
+          folderBytes += driveState.cachedSizeById.get(sid) || 0;
+        }
+      }
+      if (cntEl) cntEl.textContent = String(total);
+      if (badgeEl) {
+        badgeEl.textContent = `OFFLINE ${cachedCount}/${total}`;
+        badgeEl.classList.toggle('data', total > 0 && cachedCount === total);
+      }
+      if (storageEl) {
+        let totalDriveBytes = 0;
+        driveState.cachedSizeById.forEach((sz) => { totalDriveBytes += sz; });
+        storageEl.textContent = formatByteSize(folderBytes || totalDriveBytes);
+      }
+      if (orphanBtn) {
+        const nOrphan = driveState.orphanDriveIds.length;
+        orphanBtn.style.display = nOrphan > 0 ? '' : 'none';
+        if (nOrphan > 0) orphanBtn.textContent = `ล้างไฟล์เก่า (${nOrphan})`;
+      }
+      if (metaEl) {
+        if (!driveState.folderId) {
+          metaEl.textContent = 'ยังไม่ได้ใส่ลิ้งก์ Google Drive — วางลิ้งก์โฟลเดอร์ด้านบนแล้วกด "บันทึก & ซิงก์" (ตั้งค่าแชร์: ทุกคนที่มีลิ้งก์ดูได้)';
+        } else {
+          const syncTime = driveState.lastSyncedAt
+            ? `ซิงก์ล่าสุด ${new Date(driveState.lastSyncedAt).toLocaleString('th-TH', { hour12: false })}`
+            : 'พร้อมซิงก์';
+          const netTxt = navigator.onLine ? 'ออนไลน์' : 'โหมดออฟไลน์ (เล่นเพลงที่เก็บไว้ได้ทันที)';
+          metaEl.textContent = `โฟลเดอร์: ${driveState.folderId.slice(0, 12)}… · ${syncTime} · ${netTxt}`;
+        }
+      }
+    }
+
+    // ===== OFFLINE SONG PICKER MODAL (FRONT PAGE QUEUE) =====
+    let cachedOfflineSongsSnapshot = [];
+
+    async function loadAllOfflineSongsMeta() {
+      try {
+        const all = await getAllSongsMetaFromDB();
+        cachedOfflineSongsSnapshot = all
+          .filter((s) => s && s.hasAudio)
+          .map((s) => ({
+            id: s.id,
+            source: s.source || (String(s.id || '').startsWith('gdrive_') ? 'gdrive' : 'local'),
+            driveFolderId: s.driveFolderId || null,
+            fileSizeBytes: s.fileSizeBytes || 0,
+            title: s.title || (s.fileName || '').replace(/\.[^/.]+$/, '') || 'Untitled',
+            fileName: s.fileName || '',
+            songBpm: s.songBpm || 120
+          }))
+          .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }));
+      } catch (_) {
+        cachedOfflineSongsSnapshot = [];
+      }
+      const btnCnt = document.getElementById('offlineSongCountBtn');
+      if (btnCnt) btnCnt.textContent = String(cachedOfflineSongsSnapshot.length);
+      return cachedOfflineSongsSnapshot;
+    }
+
+    function refreshOfflineSongCountButton() {
+      loadAllOfflineSongsMeta().then(() => {
+        const bd = document.getElementById('offlinePickerBackdrop');
+        if (bd && bd.classList.contains('open')) renderOfflinePickerList();
+      }).catch(() => {});
+    }
+
+    const queueAddLocks = new Map();
+    async function ensureSongInQueue(song) {
+      const existingIdx = state.setlistItems.findIndex((i) => i.songId === song.id);
+      if (existingIdx >= 0) return existingIdx;
+      if (queueAddLocks.has(song.id)) return queueAddLocks.get(song.id);
+      const task = (async () => {
+        try {
+          const againIdx = state.setlistItems.findIndex((i) => i.songId === song.id);
+          if (againIdx >= 0) return againIdx;
+          const nextOrder = state.setlistItems.reduce((m, i) => Math.max(m, Number(i.order) || 0), -1) + 1;
+          await addSetlistItemToDB({
+            queueId: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            songId: song.id,
+            title: song.title,
+            songBpm: song.songBpm || 120,
+            pitchSemitones: song.pitchSemitones || 0,
+            dataGainL: song.dataGainL ?? 1.0,
+            dataGainR: song.dataGainR ?? 1.0,
+            order: nextOrder
+          });
+          state.setlistItems = await getAllSetlistItemsFromDB();
+          renderSetlistQueueList();
+          return state.setlistItems.findIndex((i) => i.songId === song.id);
+        } finally {
+          queueAddLocks.delete(song.id);
+        }
+      })();
+      queueAddLocks.set(song.id, task);
+      return task;
+    }
+
+    function renderOfflinePickerList() {
+      const listEl = document.getElementById('offlinePickerList');
+      const badgeEl = document.getElementById('offlinePickerCountBadge');
+      if (!listEl) return;
+      const q = (document.getElementById('offlinePickerSearchInput')?.value || '').trim().toLowerCase();
+      const all = cachedOfflineSongsSnapshot;
+      if (badgeEl) badgeEl.textContent = `${all.length} เพลงพร้อมเล่น`;
+      listEl.innerHTML = '';
+
+      if (!all.length) {
+        const empty = document.createElement('div');
+        empty.className = 'dim-txt';
+        empty.style.padding = '12px';
+        empty.style.textAlign = 'center';
+        empty.textContent = 'ยังไม่มีเพลงออฟไลน์ในเครื่อง — ไปที่แท็บ SETUP เพื่อวางลิ้งก์ Google Drive แล้วกดซิงก์เก็บลงเครื่อง หรือกด "+ ไฟล์เครื่อง"';
+        listEl.appendChild(empty);
+        return;
+      }
+
+      const filtered = q
+        ? all.filter((s) => s.title.toLowerCase().includes(q) || s.fileName.toLowerCase().includes(q) || String(s.songBpm).includes(q))
+        : all;
+
+      if (!filtered.length) {
+        const none = document.createElement('div');
+        none.className = 'dim-txt';
+        none.style.padding = '10px';
+        none.textContent = `ไม่พบเพลงออฟไลน์ที่ตรงกับ "${q}"`;
+        listEl.appendChild(none);
+        return;
+      }
+
+      const queuedIds = new Set(state.setlistItems.map((i) => i.songId));
+      const slice = filtered.slice(0, 200);
+      slice.forEach((song) => {
+        const inQueue = queuedIds.has(song.id);
+        const row = document.createElement('div');
+        row.className = 'drive-row offline-ready';
+
+        const meta = document.createElement('div');
+        meta.className = 'drive-row-meta';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'drive-row-title';
+        titleEl.textContent = song.title;
+
+        const sub = document.createElement('div');
+        sub.className = 'drive-row-sub';
+        const bpmEl = document.createElement('span');
+        bpmEl.textContent = `${song.songBpm} BPM`;
+        const srcEl = document.createElement('span');
+        srcEl.textContent = song.source === 'gdrive' ? '☁ DRIVE' : '📁 LOCAL';
+        const szEl = document.createElement('span');
+        if (song.fileSizeBytes > 0) szEl.textContent = formatByteSize(song.fileSizeBytes);
+        const okEl = document.createElement('span');
+        okEl.style.color = '#4ade80';
+        okEl.style.fontWeight = '700';
+        okEl.textContent = inQueue ? '✓ IN QUEUE' : '✓ OFFLINE';
+        sub.append(bpmEl, srcEl);
+        if (song.fileSizeBytes > 0) sub.append(szEl);
+        sub.append(okEl);
+        meta.append(titleEl, sub);
+
+        const btns = document.createElement('div');
+        btns.style.display = 'flex';
+        btns.style.gap = '4px';
+        btns.style.flexShrink = '0';
+
+        const addBtn = document.createElement('button');
+        addBtn.className = 'btn-sm btn-on';
+        addBtn.textContent = '+ คิว';
+        addBtn.addEventListener('click', async () => {
+          const qIdx = await ensureSongInQueue(song);
+          if (!state.dataBuffer && !state.isDataPlaying && qIdx >= 0) {
+            await recallSongById(song.id, qIdx, false);
+          }
+          renderOfflinePickerList();
+          notify(`เพิ่ม "${song.title}" เข้าคิวแล้ว ✓`);
+        });
+
+        const loadBtn = document.createElement('button');
+        loadBtn.className = 'btn-sm btn-go';
+        loadBtn.textContent = '▶ โหลด';
+        loadBtn.addEventListener('click', async () => {
+          haltDataPlaybackForLoad();
+          const qIdx = await ensureSongInQueue(song);
+          await recallSongById(song.id, qIdx, false);
+          document.getElementById('offlinePickerBackdrop')?.classList.remove('open');
+          notify(`โหลด "${song.title}" ลงคิวและแสดง Waveform แล้ว ✓`);
+        });
+
+        btns.append(addBtn, loadBtn);
+        row.append(meta, btns);
+        listEl.appendChild(row);
+      });
+
+      if (filtered.length > 200) {
+        const more = document.createElement('div');
+        more.className = 'dim-txt';
+        more.style.padding = '6px';
+        more.style.textAlign = 'center';
+        more.textContent = `แสดง 200 จาก ${filtered.length} เพลง — พิมพ์ค้นหาด้านบนเพื่อกรอง`;
+        listEl.appendChild(more);
+      }
+    }
+
+    function initOfflineSongPicker() {
+      const bd = document.getElementById('offlinePickerBackdrop');
+      const openBtn = document.getElementById('openOfflinePickerBtn');
+      const closeBtn = document.getElementById('offlinePickerCloseBtn');
+      const searchEl = document.getElementById('offlinePickerSearchInput');
+      openBtn?.addEventListener('click', async () => {
+        await loadAllOfflineSongsMeta();
+        if (searchEl) searchEl.value = '';
+        renderOfflinePickerList();
+        bd?.classList.add('open');
+        setTimeout(() => searchEl?.focus(), 40);
+      });
+      closeBtn?.addEventListener('click', () => bd?.classList.remove('open'));
+      bd?.addEventListener('click', (e) => { if (e.target === bd) bd.classList.remove('open'); });
+      searchEl?.addEventListener('input', () => renderOfflinePickerList());
+      refreshOfflineSongCountButton();
+    }
+
+    async function downloadDriveFileToDB(item, silent = false) {
+      const songId = `gdrive_${item.id}`;
+      // Dedup synchronously: share any in-flight download for the same Drive file so two rapid
+      // concurrent calls never start a duplicate download (the previous check ran after an await).
+      if (driveState.downloadingPromises && driveState.downloadingPromises.has(item.id)) {
+        return driveState.downloadingPromises.get(item.id);
+      }
+      if (!driveState.downloadingPromises) driveState.downloadingPromises = new Map();
+      driveState.downloadingIds.add(item.id);
+      if (!silent) renderDriveLibraryList();
+
+      const task = (async () => {
+      try {
+        const existing = await getSongByIdFromDB(songId);
+        if (existing && existing.audioData) {
+          driveState.cachedIds.add(songId);
+          return existing;
+        }
+        // Try Worker proxy first (guaranteed CORS + virus-scan bypass), fallback to direct usercontent
+        let resp = null;
+        try {
+          resp = await fetch(`${DRIVE_SYNC_API}/download?id=${encodeURIComponent(item.id)}`);
+          if (!resp.ok) resp = null;
+        } catch (_) { resp = null; }
+        if (!resp) {
+          resp = await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(item.id)}&export=download&confirm=t`);
+        }
+        if (!resp || !resp.ok) throw new Error(`HTTP ${resp ? resp.status : 'NET'}`);
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html')) throw new Error('Drive returned HTML instead of audio');
+        const expectedLen = Number(resp.headers.get('content-length') || 0);
+        const raw = await resp.arrayBuffer();
+        if (raw.byteLength < 2048) throw new Error('Audio payload too small');
+        if (expectedLen > 0 && raw.byteLength < expectedLen * 0.98) throw new Error('Truncated audio download');
+
+        const savedTrim = await loadSettingFromDB(`trim_by_file::${item.name}`);
+        const record = {
+          id: songId,
+          source: 'gdrive',
+          driveFolderId: driveState.folderId || null,
+          driveFileId: item.id,
+          fileSizeBytes: raw.byteLength,
+          syncedAt: Date.now(),
+          title: item.title || item.name.replace(/\.[^/.]+$/, ''),
+          fileName: item.name,
+          audioData: raw,
+          songBpm: savedTrim?.songBpm ?? null,
+          downbeatOffsetSec: savedTrim?.trimStartSec ?? null,
+          trimStartSec: savedTrim?.trimStartSec ?? null,
+          trimEndSec: savedTrim?.trimEndSec ?? null,
+          pitchSemitones: 0,
+          dataGainL: 1.0,
+          dataGainR: 1.0
+        };
+        await requestPersistentOfflineStorage();
+        await saveSongRecordToDB(record);
+        driveState.cachedIds.add(songId);
+        driveState.cachedSizeById.set(songId, raw.byteLength);
+        updateDriveBadges();
+        refreshOfflineSongCountButton();
+        return record;
+      } catch (err) {
+        if (err && err.name === 'QuotaExceededError') {
+          driveState.quotaHit = true;
+          driveState.autoCacheEnabled = false;
+          driveState.manualDownloadActive = false;
+          const btn = document.getElementById('driveCacheAllBtn');
+          if (btn) { btn.textContent = 'AUTO-CACHE: FULL'; btn.classList.remove('btn-on'); }
+          notify('พื้นที่แคชบนอุปกรณ์เต็ม — เพลงที่โหลดไว้แล้วเล่นออฟไลน์ได้ปกติ', 6000);
+        } else if (!silent) {
+          notify(`โหลดเพลง "${item.title}" ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)`, 5000);
+        }
+        return null;
+      } finally {
+        driveState.downloadingIds.delete(item.id);
+        driveState.downloadingPromises?.delete(item.id);
+        renderDriveLibraryList();
+      }
+      })();
+      driveState.downloadingPromises.set(item.id, task);
+      return task;
+    }
+
+    async function runDriveBackgroundCache(forceManual = false) {
+      if (forceManual) driveState.manualDownloadActive = true;
+      if (driveState.bgRunning || driveState.quotaHit || !navigator.onLine) return;
+      if (!driveState.autoCacheEnabled && !driveState.manualDownloadActive) return;
+      if (!driveState.files.length) return;
+      driveState.bgRunning = true;
+      await requestPersistentOfflineStorage();
+      const attempted = new Set();
+      const dlAllBtn = document.getElementById('driveDownloadAllBtn');
+      if (dlAllBtn && driveState.manualDownloadActive) dlAllBtn.textContent = '⬇ กำลังโหลด...';
+      try {
+        while ((driveState.autoCacheEnabled || driveState.manualDownloadActive) && !driveState.quotaHit && navigator.onLine) {
+          const total = driveState.files.length;
+          let cachedCount = 0;
+          for (const f of driveState.files) {
+            if (driveState.cachedIds.has(`gdrive_${f.id}`)) cachedCount++;
+          }
+          // Pick next uncached item from the latest driveState.files so newly synced items are included
+          const item = driveState.files.find((f) => !driveState.cachedIds.has(`gdrive_${f.id}`) && !attempted.has(f.id));
+          if (!item) {
+            updateDriveProgressUI(false);
+            if (driveState.manualDownloadActive) {
+              notify(`จัดเก็บเพลงออฟไลน์ครบแล้ว (${cachedCount}/${total} เพลง) ✓`, 4500);
+            }
+            break;
+          }
+          updateDriveProgressUI(true, `กำลังเก็บลงเครื่อง: ${item.title}`, cachedCount, total);
+          // Pause background downloading while live audio is running to guarantee zero stage stutter
+          while ((state.isRunning || state.isDataPlaying) && (driveState.autoCacheEnabled || driveState.manualDownloadActive) && navigator.onLine) {
+            updateDriveProgressUI(true, 'พักการดาวน์โหลดชั่วคราวขณะเล่นสด...', cachedCount, total);
+            await new Promise((r) => setTimeout(r, 1500));
+          }
+          if ((!driveState.autoCacheEnabled && !driveState.manualDownloadActive) || driveState.quotaHit || !navigator.onLine) break;
+          attempted.add(item.id);
+          await downloadDriveFileToDB(item, true);
+          await new Promise((r) => setTimeout(r, 200));
+        }
+      } finally {
+        driveState.bgRunning = false;
+        driveState.manualDownloadActive = false;
+        updateDriveProgressUI(false);
+        if (dlAllBtn) dlAllBtn.textContent = '⬇ โหลดทั้งหมด';
+        await refreshDriveCachedIdSet();
+        updateDriveBadges();
+        renderDriveLibraryList();
+      }
+    }
+
+    function renderDriveLibraryList() {
+      const el = document.getElementById('driveLibraryList');
+      if (!el) return;
+      const q = (document.getElementById('driveSearchInput')?.value || '').trim().toLowerCase();
+      el.innerHTML = '';
+
+      if (!driveState.folderId && !driveState.files.length) {
+        const empty = document.createElement('div');
+        empty.className = 'dim-txt';
+        empty.style.padding = '8px';
+        empty.textContent = 'ยังไม่ได้ตั้งค่าลิ้งก์โฟลเดอร์ Google Drive — วางลิ้งก์ด้านบนแล้วกด "บันทึก & ซิงก์"';
+        el.appendChild(empty);
+        updateDriveBadges();
+        return;
+      }
+
+      if (!driveState.files.length) {
+        const empty = document.createElement('div');
+        empty.className = 'dim-txt';
+        empty.style.padding = '8px';
+        empty.textContent = navigator.onLine
+          ? (driveState.syncing ? 'กำลังดึงรายชื่อเพลงจาก Google Drive...' : 'กด ↻ SYNC NOW เพื่อดึงเพลงจากโฟลเดอร์ Google Drive ของคุณ')
+          : 'ออฟไลน์ — ยังไม่มีรายชื่อเพลงในแคช (เชื่อมต่อเน็ตแล้วกด ↻ SYNC NOW ครั้งแรก)';
+        el.appendChild(empty);
+        updateDriveBadges();
+        return;
+      }
+
+      let filtered = driveState.files;
+      if (driveState.filterMode === 'offline') {
+        filtered = filtered.filter((f) => driveState.cachedIds.has(`gdrive_${f.id}`));
+      } else if (driveState.filterMode === 'cloud') {
+        filtered = filtered.filter((f) => !driveState.cachedIds.has(`gdrive_${f.id}`));
+      }
+      if (q) {
+        filtered = filtered.filter((f) => f.title.toLowerCase().includes(q) || f.name.toLowerCase().includes(q));
+      }
+
+      const MAX_VISIBLE = 150;
+      const slice = filtered.slice(0, MAX_VISIBLE);
+
+      if (!slice.length) {
+        const none = document.createElement('div');
+        none.className = 'dim-txt';
+        none.style.padding = '8px';
+        none.textContent = q
+          ? `ไม่พบเพลงที่ตรงกับ "${q}"`
+          : (driveState.filterMode === 'offline' ? 'ยังไม่มีเพลงที่โหลดออฟไลน์ไว้' : 'โหลดครบทุกเพลงแล้ว ✓');
+        el.appendChild(none);
+        updateDriveBadges();
+        return;
+      }
+
+      slice.forEach((item) => {
+        const songId = `gdrive_${item.id}`;
+        const isCached = driveState.cachedIds.has(songId);
+        const isDl = driveState.downloadingIds.has(item.id);
+        const szBytes = driveState.cachedSizeById.get(songId) || 0;
+
+        const row = document.createElement('div');
+        row.className = `drive-row ${isCached ? 'offline-ready' : ''}`;
+
+        const meta = document.createElement('div');
+        meta.className = 'drive-row-meta';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'drive-row-title';
+        titleEl.textContent = item.title;
+
+        const sub = document.createElement('div');
+        sub.className = 'drive-row-sub';
+        // BPM is never read from the filename — it is detected from the metronome click when the track is loaded.
+        const st = document.createElement('span');
+        st.style.fontWeight = '700';
+        if (isDl) { st.style.color = '#fbbf24'; st.textContent = '⬇ LOADING...'; }
+        else if (isCached) { st.style.color = '#4ade80'; st.textContent = szBytes > 0 ? `✓ OFFLINE (${formatByteSize(szBytes)})` : '✓ OFFLINE'; }
+        else { st.style.color = '#7aa3f0'; st.textContent = '☁ DRIVE'; }
+        sub.appendChild(st);
+        meta.append(titleEl, sub);
+
+        const btns = document.createElement('div');
+        btns.style.display = 'flex';
+        btns.style.gap = '4px';
+        btns.style.flexShrink = '0';
+
+        const loadBtn = document.createElement('button');
+        loadBtn.className = 'btn-sm btn-go guard';
+        loadBtn.textContent = '▶';
+        loadBtn.title = 'Load track to deck';
+        loadBtn.addEventListener('click', async () => {
+          const rec = await downloadDriveFileToDB(item, false);
+          if (!rec) return;
+          haltDataPlaybackForLoad();
+          const qIdx = await ensureSongInQueue(rec);
+          await recallSongById(rec.id, qIdx, false);
+          notify(`โหลด "${rec.title}" ลงคิวพร้อมเล่น ✓`);
+        });
+
+        const addQBtn = document.createElement('button');
+        addQBtn.className = 'btn-sm btn-on guard';
+        addQBtn.textContent = '+Q';
+        addQBtn.title = 'Add to Queue';
+        addQBtn.addEventListener('click', async () => {
+          const rec = await downloadDriveFileToDB(item, false);
+          if (!rec) return;
+          const alreadyInQueue = state.setlistItems.some((i) => i.songId === rec.id);
+          await ensureSongInQueue(rec);
+          notify(alreadyInQueue ? `"${rec.title}" อยู่ในคิวแล้ว` : `เพิ่ม "${rec.title}" เข้าคิวแล้ว ✓`);
+        });
+
+        btns.append(loadBtn, addQBtn);
+
+        if (isCached) {
+          const delBtn = document.createElement('button');
+          delBtn.className = 'btn-sm btn-panic guard';
+          delBtn.textContent = '🗑';
+          delBtn.title = 'ลบแคชออฟไลน์ของเพลงนี้';
+          delBtn.addEventListener('click', async () => {
+            try { await deleteSongFromDB(songId); } catch (_) {}
+            driveState.cachedIds.delete(songId);
+            driveState.cachedSizeById.delete(songId);
+            state.setlistItems = await getAllSetlistItemsFromDB();
+            renderSetlistQueueList();
+            refreshOfflineSongCountButton();
+            renderDriveLibraryList();
+            notify(`ลบแคชออฟไลน์ "${item.title}" แล้ว`);
+          });
+          btns.append(delBtn);
+        }
+
+        row.append(meta, btns);
+        el.appendChild(row);
+      });
+
+      if (filtered.length > MAX_VISIBLE) {
+        const more = document.createElement('div');
+        more.className = 'dim-txt';
+        more.style.padding = '6px';
+        more.style.textAlign = 'center';
+        more.textContent = `แสดง ${MAX_VISIBLE} จาก ${filtered.length} เพลง — พิมพ์ค้นหาด้านบนเพื่อกรอง`;
+        el.appendChild(more);
+      }
+      updateDriveBadges();
+      applyStageLockUI();
+    }
+
+    async function syncDriveCatalog(forceNoCache = false) {
+      if (!driveState.folderId) {
+        if (forceNoCache) notify('กรุณาวางลิ้งก์โฟลเดอร์ Google Drive ก่อนกดซิงก์ครับ', 4500);
+        renderDriveLibraryList();
+        return;
+      }
+      if (driveState.syncing || !navigator.onLine) return;
+      driveState.syncing = true;
+      const syncBtn = document.getElementById('driveSyncNowBtn');
+      if (syncBtn) syncBtn.textContent = '↻ SYNCING...';
+      try {
+        const url = `${DRIVE_SYNC_API}/list?folderId=${encodeURIComponent(driveState.folderId)}${forceNoCache ? '&nocache=1' : ''}`;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        if (Array.isArray(data.files)) {
+          driveState.files = data.files;
+          driveState.lastSyncedAt = Date.now();
+          const catPayload = {
+            folderId: driveState.folderId,
+            folderUrl: driveState.folderUrl,
+            syncedAt: driveState.lastSyncedAt,
+            files: data.files
+          };
+          await saveSettingToDB('drive_catalog_v1', catPayload);
+          try { localStorage.setItem('soulciety_drive_catalog_v1', JSON.stringify(catPayload)); } catch (_) {}
+          await refreshDriveCachedIdSet();
+          renderDriveLibraryList();
+          if (forceNoCache) notify(`ซิงก์ Google Drive สำเร็จ: พบ ${data.files.length} เพลง ✓`);
+          runDriveBackgroundCache(false);
+        }
+      } catch (_) {
+        if (forceNoCache) notify('ซิงก์ Google Drive ไม่สำเร็จ — ตรวจสอบลิ้งก์และสิทธิ์แชร์ ("ทุกคนที่มีลิ้งก์ดูได้")', 6000);
+      } finally {
+        driveState.syncing = false;
+        if (syncBtn) syncBtn.textContent = '↻ SYNC NOW';
+        renderDriveLibraryList();
+      }
+    }
+
+    async function initGoogleDriveLibrary() {
+      const linkInput = document.getElementById('driveFolderLinkInput');
+      const saveLinkBtn = document.getElementById('saveDriveLinkBtn');
+      const clearLinkBtn = document.getElementById('clearDriveLinkBtn');
+      const downloadAllBtn = document.getElementById('driveDownloadAllBtn');
+      const cleanOrphansBtn = document.getElementById('driveCleanOrphansBtn');
+      const searchEl = document.getElementById('driveSearchInput');
+
+      searchEl?.addEventListener('input', () => renderDriveLibraryList());
+
+      document.querySelectorAll('[data-drive-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          driveState.filterMode = btn.dataset.driveFilter || 'all';
+          document.querySelectorAll('[data-drive-filter]').forEach((b) => {
+            b.classList.toggle('btn-on', b === btn);
+          });
+          renderDriveLibraryList();
+        });
+      });
+
+      const applyAndSaveDriveLink = async () => {
+        const raw = (linkInput?.value || '').trim();
+        const parsedId = parseDriveFolderIdFromInput(raw);
+        if (!parsedId) {
+          notify('ลิ้งก์โฟลเดอร์ Google Drive ไม่ถูกต้อง — กรุณาวางลิ้งก์โฟลเดอร์หรือ Folder ID', 5500);
+          return;
+        }
+        const canonicalUrl = raw.startsWith('http') ? raw : `https://drive.google.com/drive/folders/${parsedId}`;
+        const folderChanged = driveState.folderId && driveState.folderId !== parsedId;
+        driveState.folderId = parsedId;
+        driveState.folderUrl = canonicalUrl;
+        driveState.quotaHit = false;
+        if (folderChanged) {
+          driveState.files = [];
+          driveState.lastSyncedAt = null;
+        }
+        if (linkInput) linkInput.value = canonicalUrl;
+        persistConsolePreferences();
+        updateDriveBadges();
+        if (navigator.onLine) {
+          await syncDriveCatalog(true);
+        } else {
+          notify('บันทึกลิ้งก์โฟลเดอร์แล้ว — ระบบจะซิงก์ให้เมื่อเชื่อมต่ออินเทอร์เน็ต ✓', 5000);
+          renderDriveLibraryList();
+        }
+      };
+
+      saveLinkBtn?.addEventListener('click', applyAndSaveDriveLink);
+      linkInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); applyAndSaveDriveLink(); }
+      });
+
+      clearLinkBtn?.addEventListener('click', async () => {
+        driveState.folderId = '';
+        driveState.folderUrl = '';
+        driveState.files = [];
+        driveState.lastSyncedAt = null;
+        driveState.manualDownloadActive = false;
+        if (linkInput) linkInput.value = '';
+        persistConsolePreferences();
+        try { await saveSettingToDB('drive_catalog_v1', { folderId: '', folderUrl: '', syncedAt: null, files: [] }); } catch (_) {}
+        try { localStorage.removeItem('soulciety_drive_catalog_v1'); } catch (_) {}
+        await refreshDriveCachedIdSet();
+        renderDriveLibraryList();
+        notify('ล้างลิ้งก์ Google Drive แล้ว (ไฟล์ที่โหลดออฟไลน์ไว้ยังคงอยู่ในเครื่อง)');
+      });
+
+      document.getElementById('driveSyncNowBtn')?.addEventListener('click', () => {
+        if (!driveState.folderId) return notify('กรุณาวางลิ้งก์โฟลเดอร์ Google Drive แล้วกด "บันทึก & ซิงก์" ก่อนครับ', 4500);
+        if (!navigator.onLine) return notify('ขณะนี้ออฟไลน์ — เชื่อมต่อเน็ตเพื่อซิงก์เพลงใหม่');
+        syncDriveCatalog(true);
+      });
+
+      downloadAllBtn?.addEventListener('click', async () => {
+        if (!driveState.folderId) return notify('กรุณาวางลิ้งก์โฟลเดอร์ Google Drive ก่อนครับ', 4500);
+        if (!navigator.onLine) return notify('ขณะนี้ออฟไลน์ — ต้องเชื่อมต่อเน็ตเพื่อดาวน์โหลดเพลงลงเครื่อง', 4500);
+        driveState.quotaHit = false;
+        if (!driveState.files.length) await syncDriveCatalog(true);
+        runDriveBackgroundCache(true);
+      });
+
+      cleanOrphansBtn?.addEventListener('click', async () => {
+        const targets = [...driveState.orphanDriveIds];
+        if (!targets.length) return;
+        for (const sid of targets) {
+          try { await deleteSongFromDB(sid); } catch (_) {}
+        }
+        state.setlistItems = await getAllSetlistItemsFromDB();
+        renderSetlistQueueList();
+        await refreshDriveCachedIdSet();
+        refreshOfflineSongCountButton();
+        renderDriveLibraryList();
+        notify(`ล้างไฟล์แคชเก่าที่ไม่ตรงกับโฟลเดอร์ปัจจุบันแล้ว (${targets.length} ไฟล์) ✓`, 4500);
+      });
+
+      const cacheBtn = document.getElementById('driveCacheAllBtn');
+      if (cacheBtn) {
+        cacheBtn.classList.toggle('btn-on', driveState.autoCacheEnabled);
+        cacheBtn.textContent = driveState.autoCacheEnabled ? 'AUTO-CACHE: ON' : 'AUTO-CACHE: OFF';
+        cacheBtn.addEventListener('click', () => {
+          driveState.quotaHit = false;
+          driveState.autoCacheEnabled = !driveState.autoCacheEnabled;
+          cacheBtn.classList.toggle('btn-on', driveState.autoCacheEnabled);
+          cacheBtn.textContent = driveState.autoCacheEnabled ? 'AUTO-CACHE: ON' : 'AUTO-CACHE: OFF';
+          persistConsolePreferences();
+          if (driveState.autoCacheEnabled && driveState.folderId) runDriveBackgroundCache(false);
+        });
+      }
+
+      // 1. Restore saved folder link & cached catalog immediately so offline use works 100% without internet
+      let savedCat = null;
+      try { savedCat = await loadSettingFromDB('drive_catalog_v1'); } catch (_) {}
+      if (!savedCat) {
+        try {
+          const ls = localStorage.getItem('soulciety_drive_catalog_v1');
+          if (ls) {
+            const parsed = JSON.parse(ls);
+            savedCat = Array.isArray(parsed) ? { files: parsed } : parsed;
+          }
+        } catch (_) {}
+      }
+      if (!driveState.folderId && savedCat?.folderId) {
+        driveState.folderId = savedCat.folderId;
+        driveState.folderUrl = savedCat.folderUrl || `https://drive.google.com/drive/folders/${savedCat.folderId}`;
+      }
+      if (savedCat && Array.isArray(savedCat.files) && (!savedCat.folderId || savedCat.folderId === driveState.folderId)) {
+        driveState.files = savedCat.files;
+        driveState.lastSyncedAt = savedCat.syncedAt || null;
+      }
+      if (linkInput && (driveState.folderUrl || driveState.folderId)) {
+        linkInput.value = driveState.folderUrl || `https://drive.google.com/drive/folders/${driveState.folderId}`;
+      }
+
+      await refreshDriveCachedIdSet();
+      refreshOfflineSongCountButton();
+      renderDriveLibraryList();
+
+      // 2. Auto-sync catalog on boot & reconnect ONLY if user has configured a folder link
+      if (navigator.onLine && driveState.folderId) {
+        syncDriveCatalog(false);
+      }
+      window.addEventListener('online', () => {
+        driveState.quotaHit = false;
+        updateDriveBadges();
+        if (!driveState.folderId) return;
+        notify(driveState.autoCacheEnabled
+          ? 'เชื่อมต่ออินเทอร์เน็ตแล้ว — กำลังซิงก์และโหลดเพลงออฟไลน์อัตโนมัติ'
+          : 'เชื่อมต่ออินเทอร์เน็ตแล้ว — กำลังซิงก์รายชื่อเพลง (AUTO-CACHE: OFF)');
+        syncDriveCatalog(true);
+      });
+      window.addEventListener('offline', () => {
+        updateDriveBadges();
+        notify('เข้าสู่โหมดออฟไลน์ — สามารถเล่นเพลงที่เก็บไว้ในเครื่องได้ตามปกติ', 4000);
+      });
+    }
+
+    // ==================== GLOBAL NATIVE-APP ANTI-TEXT-SELECT & ANTI-CALLOUT GUARDS ====================
+    (() => {
+      const isEditableTextTarget = (el) => {
+        if (!el || el.nodeType !== 1) return false;
+        const tag = el.tagName;
+        if (tag === 'TEXTAREA') return true;
+        if (tag === 'INPUT') {
+          const t = (el.type || 'text').toLowerCase();
+          return !['range', 'checkbox', 'radio', 'button', 'submit', 'file', 'reset', 'color'].includes(t);
+        }
+        return Boolean(el.isContentEditable);
+      };
+      document.addEventListener('selectstart', (e) => {
+        if (!isEditableTextTarget(e.target)) e.preventDefault();
+      }, { capture: true });
+      document.addEventListener('contextmenu', (e) => {
+        if (!isEditableTextTarget(e.target)) e.preventDefault();
+      }, { capture: true });
+      document.addEventListener('dragstart', (e) => {
+        if (!isEditableTextTarget(e.target)) e.preventDefault();
+      }, { capture: true });
+      // Nuclear iPadOS Safari guard: immediately collapse any accidental text selection outside text inputs
+      document.addEventListener('selectionchange', () => {
+        if (isEditableTextTarget(document.activeElement)) return;
+        const sel = window.getSelection ? window.getSelection() : null;
+        if (sel && !sel.isCollapsed) {
+          try { sel.removeAllRanges(); } catch (_) {}
+        }
+      });
+    })();
+  
+
+/* =========================================================================
+   MIXER CONSOLE · Rhythm Box (StageRhythm Pro) look & feel
+   Wired to SoulCiety's existing 4-bus audio graph (DATA / METRO / PERC / SFX)
+   ========================================================================= */
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('scEqCanvas');
+  if (!canvas) return;
+
+  const BUSES = ['perc', 'data', 'metro', 'sfx'];
+  const BUS_LABELS = { perc: 'PERC', data: 'DATA', metro: 'METRO', sfx: 'SFX' };
+  const BAND_DEFAULTS = [
+    { type: 'lowshelf',  freq: 80,   q: 0.7, gain: 0 },
+    { type: 'peaking',   freq: 350,  q: 1.4, gain: 0 },
+    { type: 'peaking',   freq: 2500, q: 1.4, gain: 0 },
+    { type: 'highshelf', freq: 8000, q: 0.7, gain: 0 }
+  ];
+  const BAND_FREQ_EL = [['scEqFreq0','scEqFreqVal0'], ['scEqFreq1','scEqFreqVal1'], ['scEqFreq2','scEqFreqVal2'], ['scEqFreq3','scEqFreqVal3']];
+  const BAND_GAIN_EL = [['scEqGain0','scEqGainVal0'], ['scEqGain1','scEqGainVal1'], ['scEqGain2','scEqGainVal2'], ['scEqGain3','scEqGainVal3']];
+  const BAND_Q_EL    = [['scEqQ0','scEqQVal0'], ['scEqQ1','scEqQVal1'], ['scEqQ2','scEqQVal2'], ['scEqQ3','scEqQVal3']];
+  const BAND_PWR     = ['scEqBandPwr0','scEqBandPwr1','scEqBandPwr2','scEqBandPwr3'];
+  const BAND_RESET   = ['scEqBandReset0','scEqBandReset1','scEqBandReset2','scEqBandReset3'];
+  const BAND_TYPE    = ['scEqType0','scEqType1','scEqType2','scEqType3'];
+
+  // Stage EQ presets (ported from Rhythm Box drum-EQ) — applied to the currently-edited bus
+  const STAGE_EQ_PRESETS = {
+    flat: { hpfEnabled: false, hpfFreq: 80, eqBypass: false, eq: [
+      { enabled: true, type: 'lowshelf',  freq: 80,    gain: 0,    q: 0.7 },
+      { enabled: true, type: 'peaking',   freq: 400,   gain: 0,    q: 1.4 },
+      { enabled: true, type: 'peaking',   freq: 2500,  gain: 0,    q: 1.4 },
+      { enabled: true, type: 'highshelf', freq: 8000,  gain: 0,    q: 0.7 }
+    ] },
+    kick_punch: { hpfEnabled: true, hpfFreq: 30, eqBypass: false, eq: [
+      { enabled: true, type: 'lowshelf',  freq: 65,    gain: 4.5,  q: 0.7 },
+      { enabled: true, type: 'peaking',   freq: 360,   gain: -4.0, q: 1.5 },
+      { enabled: true, type: 'peaking',   freq: 3400,  gain: 3.5,  q: 1.4 },
+      { enabled: true, type: 'highshelf', freq: 8000,  gain: 0,    q: 0.7 }
+    ] },
+    snare_crack: { hpfEnabled: true, hpfFreq: 90, eqBypass: false, eq: [
+      { enabled: true, type: 'lowshelf',  freq: 180,   gain: 2.0,  q: 0.7 },
+      { enabled: true, type: 'peaking',   freq: 450,   gain: -2.5, q: 1.4 },
+      { enabled: true, type: 'peaking',   freq: 2800,  gain: 4.5,  q: 1.3 },
+      { enabled: true, type: 'highshelf', freq: 9000,  gain: 2.5,  q: 0.7 }
+    ] },
+    cut_mud: { hpfEnabled: true, hpfFreq: 80, eqBypass: false, eq: [
+      { enabled: true, type: 'lowshelf',  freq: 80,    gain: 0,    q: 0.7 },
+      { enabled: true, type: 'peaking',   freq: 380,   gain: -4.5, q: 1.5 },
+      { enabled: true, type: 'peaking',   freq: 2600,  gain: 1.5,  q: 1.4 },
+      { enabled: true, type: 'highshelf', freq: 8000,  gain: 1.0,  q: 0.7 }
+    ] },
+    cymbal_air: { hpfEnabled: true, hpfFreq: 180, eqBypass: false, eq: [
+      { enabled: true, type: 'lowshelf',  freq: 120,   gain: -3.0, q: 0.7 },
+      { enabled: true, type: 'peaking',   freq: 600,   gain: -2.0, q: 1.4 },
+      { enabled: true, type: 'peaking',   freq: 4000,  gain: 1.0,  q: 1.4 },
+      { enabled: true, type: 'highshelf', freq: 10500, gain: 4.5,  q: 0.7 }
+    ] },
+    warm_live: { hpfEnabled: true, hpfFreq: 35, eqBypass: false, eq: [
+      { enabled: true, type: 'lowshelf',  freq: 70,    gain: 2.5,  q: 0.7 },
+      { enabled: true, type: 'peaking',   freq: 350,   gain: -1.5, q: 1.4 },
+      { enabled: true, type: 'peaking',   freq: 2800,  gain: 1.5,  q: 1.3 },
+      { enabled: true, type: 'highshelf', freq: 10000, gain: 2.0,  q: 0.7 }
+    ] }
+  };
+
+  if (!state.busPan) state.busPan = { perc: 0, data: 0, metro: 0, sfx: 0 };
+
+  let curBus = 'perc';
+  let masterOn = true;
+  let rtaOn = true;
+  let _rtaTarget = 'master';
+  let _rtaTapped = [];
+
+  const fmtFreq = (f) => (f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 0 : 1) + ' kHz' : Math.round(f) + ' Hz');
+  const fmtQ = (q) => Number(q || 1).toFixed(1);
+  const toDb = (g) => (g <= 0.0001 ? '-inf dB' : (20 * Math.log10(g)).toFixed(1) + ' dB');
+  const pct = (v) => Math.round((v || 0) * 100) + '%';
+  const freqToLogSlider = (f) => {
+    const clamped = Math.max(20, Math.min(20000, Number(f) || 1000));
+    return Math.round((Math.log10(clamped / 20) / 3) * 1000);
+  };
+  const logSliderToFreq = (v) => {
+    const norm = Math.max(0, Math.min(1, (Number(v) || 0) / 1000));
+    const raw = 20 * Math.pow(1000, norm);
+    if (raw < 100) return Math.round(raw);
+    if (raw < 1000) return Math.round(raw / 5) * 5;
+    if (raw < 5000) return Math.round(raw / 20) * 20;
+    return Math.round(raw / 50) * 50;
+  };
+
+  function ensureBusEq(id) {
+    if (!scBusEq[id]) {
+      scBusEq[id] = {
+        on: false,
+        hpfEnabled: false, hpfFreq: 80, hpfSlope: 12,
+        lpfEnabled: false, lpfFreq: 18000, lpfSlope: 12,
+        bands: BAND_DEFAULTS.map((d) => ({ type: d.type, freq: d.freq, Q: d.q, gain: d.gain, enabled: true }))
+      };
+    } else {
+      const s = scBusEq[id];
+      if (typeof s.hpfEnabled !== 'boolean') s.hpfEnabled = false;
+      if (!Number.isFinite(s.hpfFreq)) s.hpfFreq = 80;
+      s.hpfSlope = normalizeCutSlope(s.hpfSlope);
+      if (typeof s.lpfEnabled !== 'boolean') s.lpfEnabled = false;
+      if (!Number.isFinite(s.lpfFreq)) s.lpfFreq = 18000;
+      s.lpfSlope = normalizeCutSlope(s.lpfSlope);
+    }
+  }
+  BUSES.forEach(ensureBusEq);
+
+  /* ---------------- Channel strip faders / mute / solo / pan ---------------- */
+  function setBusLevel(id, val) {
+    const pan = state.busPan[id] || 0;
+    const lf = 1 - Math.max(0, pan);
+    const rf = 1 - Math.max(0, -pan);
+    const L = val * lf, R = val * rf;
+    if (id === 'data') { state.dataGainL = L; state.dataGainR = R; try { applyDataGains(); } catch (_) {} }
+    else if (id === 'metro') {
+      // Metronome click is mono, hard-routed to the click channel (L/R). The fader /
+      // MUTE / SOLO only change LEVEL on that side — never pan it to the centre.
+      const side = (state.clickChannel === 'L') ? 'L' : 'R';
+      state.gainL = (side === 'L') ? val : 0;
+      state.gainR = (side === 'R') ? val : 0;
+      try { applyClickGains(); } catch (_) {}
+    }
+    else if (id === 'perc') { state.percGainL = L; state.percGainR = R; try { applyPercGains(); } catch (_) {} }
+    else if (id === 'sfx') { state.sfxGain = val; try { applySfxGains(); } catch (_) {} }
+  }
+  function applyStrip(id) {
+    const audible = !scMute[id] && (scSolo == null || scSolo === id);
+    const val = audible ? scGain[id] : 0;
+    setBusLevel(id, val);
+    const f = $( 'scCtlFader-' + id );
+    if (f) f.value = String(audible ? scGain[id] : 0);
+    const db = $( 'scDb-' + id );
+    if (db) db.textContent = scDb(val);
+    try { scSetMeter(id, val); } catch (_) {}
+    try { syncAllMixerSlidersUI(); } catch (_) {}
+  }
+  BUSES.forEach((id) => {
+    const f = $('scCtlFader-' + id);
+    if (f) f.value = String(scGain[id] != null ? scGain[id] : 1);
+    f?.addEventListener('input', () => {
+      scGain[id] = Number(f.value);
+      applyStrip(id);
+      try { persistConsolePreferences(); } catch (_) {}
+      if (typeof autoSaveLoadedSongMeta === 'function') try { autoSaveLoadedSongMeta(); } catch (_) {}
+    });
+  });
+  document.querySelectorAll('[data-sc-mute]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const id = b.dataset.scMute;
+      scMute[id] = !scMute[id];
+      b.classList.toggle('is-muted', scMute[id]);
+      b.setAttribute('aria-pressed', String(scMute[id]));
+      applyStrip(id);
+      try { persistConsolePreferences(); } catch (_) {}
+    });
+  });
+  document.querySelectorAll('[data-sc-solo]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const id = b.dataset.scSolo;
+      scSolo = (scSolo === id) ? null : id;
+      document.querySelectorAll('[data-sc-solo]').forEach((x) => {
+        const on = x.dataset.scSolo === scSolo;
+        x.classList.toggle('is-solo', on);
+        x.setAttribute('aria-pressed', String(on));
+      });
+      BUSES.forEach((k) => applyStrip(k));
+      try { persistConsolePreferences(); } catch (_) {}
+    });
+  });
+
+  /* ---------------- Bus selection (target for EQ / pan / reverb) ---------------- */
+  function syncBusTarget() {
+    const lbl = BUS_LABELS[curBus] || curBus;
+    const t = $('scActiveTargetName'); if (t) t.textContent = lbl;
+    const tg = $('scEqTargetTag'); if (tg) tg.textContent = lbl;
+    const sel = $('scEqBusSel'); if (sel) sel.value = curBus;
+    document.querySelectorAll('[data-sc-bus]').forEach((p) => p.classList.toggle('active', p.dataset.scBus === curBus));
+    document.querySelectorAll('.fader-strip[data-bus]').forEach((s) => s.classList.toggle('is-selected', s.dataset.bus === curBus));
+    const pan = $('scBusPan'); if (pan) pan.value = String(state.busPan[curBus] || 0);
+    const pv = $('scBusPanVal'); if (pv) pv.textContent = (state.busPan[curBus] || 0) < -0.02 ? 'L' : (state.busPan[curBus] || 0) > 0.02 ? 'R' : 'C';
+    const rev = $('scBusRev'); if (rev) rev.value = String(state.busRev[curBus] || 0);
+    const rv = $('scBusRevVal'); if (rv) rv.textContent = pct(state.busRev[curBus] || 0);
+    loadEqUI();
+  }
+
+  // RTA follows the selected bus (ported from Rhythm Box setRtaSource); defaults to master out.
+  function setRtaSource(target) {
+    if (!rtaAnalyserNode) return;
+    _rtaTapped.forEach((n) => { if (n) try { n.disconnect(rtaAnalyserNode); } catch (_) {} });
+    _rtaTapped = [];
+    try { if (masterOutGain) masterOutGain.disconnect(rtaAnalyserNode); } catch (_) {}
+    const map = {
+      data: [dataGainNodeL, dataGainNodeR],
+      metro: [clickGainL, clickGainR],
+      perc: [percGainNodeL, percGainNodeR],
+      sfx: [sfxGainNodeL, sfxGainNodeR]
+    };
+    const nodes = (target === 'master' || !map[target]) ? [masterOutGain] : map[target];
+    nodes.forEach((n) => { if (!n) return; try { n.connect(rtaAnalyserNode); _rtaTapped.push(n); } catch (_) {} });
+  }
+  document.querySelectorAll('[data-sc-bus]').forEach((p) => p.addEventListener('click', () => { curBus = p.dataset.scBus; curBus = BUSES.includes(curBus) ? curBus : 'perc'; syncBusTarget(); _rtaTarget = curBus; setRtaSource(_rtaTarget); }));
+  document.querySelectorAll('[data-sc-sel]').forEach((b) => b.addEventListener('click', () => { curBus = b.dataset.scSel; curBus = BUSES.includes(curBus) ? curBus : 'perc'; syncBusTarget(); _rtaTarget = curBus; setRtaSource(_rtaTarget); }));
+  $('scEqBusSel')?.addEventListener('change', (e) => { curBus = e.target.value; curBus = BUSES.includes(curBus) ? curBus : 'perc'; syncBusTarget(); _rtaTarget = curBus; setRtaSource(_rtaTarget); });
+
+  $('scBusPan')?.addEventListener('input', () => {
+    state.busPan[curBus] = Number($('scBusPan').value);
+    const pv = $('scBusPanVal'); if (pv) pv.textContent = state.busPan[curBus] < -0.02 ? 'L' : state.busPan[curBus] > 0.02 ? 'R' : 'C';
+    applyStrip(curBus);
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  $('scBusRev')?.addEventListener('input', () => {
+    state.busRev[curBus] = Number($('scBusRev').value);
+    // Raising a reverb send auto-enables the return so the effect is immediately audible
+    // (otherwise the wet gain stays 0 while revOn is off -> "เอฟเฟกต์ไม่ออก").
+    if (!state.revOn && state.busRev[curBus] > 0) {
+      state.revOn = true;
+      const rbtn = $('btnScRevOn'); if (rbtn) { rbtn.setAttribute('aria-pressed', 'true'); rbtn.textContent = 'REVERB: ON'; }
+      const mix = $('scFxReverbMix'); if (mix) { mix.classList.add('is-on'); mix.textContent = 'MIX: ON'; }
+      const mute = $('scFxReverbMute'); if (mute) { mute.classList.remove('is-muted'); mute.setAttribute('aria-pressed', 'false'); }
+    }
+    const rv = $('scBusRevVal'); if (rv) rv.textContent = pct(state.busRev[curBus]);
+    try { scApplyRevAll(); } catch (_) {}
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  $('scBusRevClear')?.addEventListener('click', () => {
+    state.busRev[curBus] = 0;
+    const rev = $('scBusRev'); if (rev) rev.value = '0';
+    const rv = $('scBusRevVal'); if (rv) rv.textContent = '0%';
+    try { scApplyRevAll(); } catch (_) {}
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+
+  /* ---------------- EQ band UI ---------------- */
+  function loadEqUI() {
+    const s = scBusEq[curBus] || (scBusEq[curBus] = { on: false, bands: BAND_DEFAULTS.map((d) => ({ type: d.type, freq: d.freq, Q: d.q, gain: d.gain, enabled: true })) });
+    const on = !!s.on;
+    const eo = $('scEqOnBtn');
+    if (eo) { eo.setAttribute('aria-pressed', String(on)); eo.textContent = on ? 'EQ: ON' : 'EQ: OFF'; eo.classList.toggle('is-on', on); }
+    const hB = $('btnStageHpf'); if (hB) { hB.textContent = s.hpfEnabled ? 'HPF: ON' : 'HPF: OFF'; hB.classList.toggle('is-on', !!s.hpfEnabled); }
+    const hR = $('rngStageHpfFreq'); if (hR) hR.value = String(Math.round(s.hpfFreq || 80));
+    const hV = $('valStageHpfFreq'); if (hV) hV.textContent = fmtFreq(s.hpfFreq || 80);
+    const hS = $('selStageHpfSlope'); if (hS) hS.value = String(normalizeCutSlope(s.hpfSlope));
+    const lB = $('btnStageLpf'); if (lB) { lB.textContent = s.lpfEnabled ? 'LPF: ON' : 'LPF: OFF'; lB.classList.toggle('is-on', !!s.lpfEnabled); }
+    const lR = $('rngStageLpfFreq'); if (lR) lR.value = String(Math.round(s.lpfFreq || 18000));
+    const lV = $('valStageLpfFreq'); if (lV) lV.textContent = fmtFreq(s.lpfFreq || 18000);
+    const lS = $('selStageLpfSlope'); if (lS) lS.value = String(normalizeCutSlope(s.lpfSlope));
+    s.bands.forEach((b, i) => {
+      const pwr = $(BAND_PWR[i]); if (pwr) pwr.classList.toggle('is-on', b.enabled !== false);
+      const ty = $(BAND_TYPE[i]); if (ty && b.type) ty.value = b.type;
+      const gl = $('scEqGain' + i); if (gl) gl.value = String(b.gain || 0);
+      const gv = $('scEqGainVal' + i); if (gv) gv.textContent = (b.gain || 0).toFixed(1) + ' dB';
+      const fx = $('scEqFreq' + i); if (fx) fx.value = String(freqToLogSlider(b.freq || BAND_DEFAULTS[i].freq));
+      const fv = $('scEqFreqVal' + i); if (fv) fv.textContent = fmtFreq(b.freq || BAND_DEFAULTS[i].freq);
+      const qq = $('scEqQ' + i); if (qq) qq.value = String(b.Q || BAND_DEFAULTS[i].q);
+      const qv = $('scEqQVal' + i); if (qv) qv.textContent = fmtQ(b.Q || BAND_DEFAULTS[i].q);
+    });
+    drawEqCurve();
+  }
+  for (let i = 0; i < 4; i++) {
+    $('scEqGain' + i)?.addEventListener('input', () => {
+      const s = scBusEq[curBus]; if (!s) return;
+      const v = Number($('scEqGain' + i).value);
+      s.bands[i].gain = v; s.on = true;
+      const gv = $('scEqGainVal' + i); if (gv) gv.textContent = v.toFixed(1) + ' dB';
+      try { scApplyBusEq(curBus); } catch (_) {}
+      drawEqCurve(); syncEqLed();
+      try { persistConsolePreferences(); } catch (_) {}
+    });
+    $('scEqFreq' + i)?.addEventListener('input', () => {
+      const s = scBusEq[curBus]; if (!s) return;
+      const v = logSliderToFreq(Number($('scEqFreq' + i).value));
+      s.bands[i].freq = v; s.on = true;
+      const fv = $('scEqFreqVal' + i); if (fv) fv.textContent = fmtFreq(v);
+      try { scApplyBusEq(curBus); } catch (_) {}
+      drawEqCurve(); syncEqLed();
+      try { persistConsolePreferences(); } catch (_) {}
+    });
+    $('scEqQ' + i)?.addEventListener('input', () => {
+      const s = scBusEq[curBus]; if (!s) return;
+      const v = Number($('scEqQ' + i).value);
+      s.bands[i].Q = v; s.on = true;
+      const qv = $('scEqQVal' + i); if (qv) qv.textContent = fmtQ(v);
+      try { scApplyBusEq(curBus); } catch (_) {}
+      drawEqCurve(); syncEqLed();
+      try { persistConsolePreferences(); } catch (_) {}
+    });
+    $(BAND_TYPE[i])?.addEventListener('change', () => {
+      const s = scBusEq[curBus]; if (!s) return;
+      s.bands[i].type = $(BAND_TYPE[i]).value; s.on = true;
+      try { scApplyBusEq(curBus); } catch (_) {}
+      drawEqCurve(); syncEqLed();
+      try { persistConsolePreferences(); } catch (_) {}
+    });
+    $(BAND_PWR[i])?.addEventListener('click', () => {
+      const s = scBusEq[curBus]; if (!s) return;
+      s.bands[i].enabled = (s.bands[i].enabled !== false) ? false : true;
+      $(BAND_PWR[i]).classList.toggle('is-on', s.bands[i].enabled);
+      try { scApplyBusEq(curBus); } catch (_) {}
+      drawEqCurve(); syncEqLed();
+      try { persistConsolePreferences(); } catch (_) {}
+    });
+    $(BAND_RESET[i])?.addEventListener('click', () => {
+      const s = scBusEq[curBus]; if (!s) return;
+      const d = BAND_DEFAULTS[i];
+      s.bands[i] = { type: d.type, freq: d.freq, Q: d.q, gain: d.gain, enabled: true };
+      $(BAND_PWR[i]).classList.add('is-on');
+      try { scApplyBusEq(curBus); } catch (_) {}
+      loadEqUI(); syncEqLed();
+      try { persistConsolePreferences(); } catch (_) {}
+    });
+  }
+  $('scEqOnBtn')?.addEventListener('click', () => {
+    const s = scBusEq[curBus]; if (!s) return;
+    s.on = !s.on;
+    loadEqUI(); syncEqLed();
+    try { scApplyBusEq(curBus); } catch (_) {}
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  // HPF (Low-Cut) controls
+  $('btnStageHpf')?.addEventListener('click', () => {
+    const s = scBusEq[curBus]; if (!s) return;
+    s.hpfEnabled = !s.hpfEnabled;
+    loadEqUI(); syncEqLed(); drawEqCurve();
+    try { scApplyBusEq(curBus); } catch (_) {}
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  $('rngStageHpfFreq')?.addEventListener('input', () => {
+    const s = scBusEq[curBus]; if (!s) return;
+    s.hpfFreq = parseInt($('rngStageHpfFreq').value, 10) || 80;
+    s.hpfEnabled = true;
+    const v = $('valStageHpfFreq'); if (v) v.textContent = fmtFreq(s.hpfFreq);
+    const b = $('btnStageHpf'); if (b) { b.textContent = 'HPF: ON'; b.classList.add('is-on'); }
+    try { scApplyBusEq(curBus); } catch (_) {}
+    drawEqCurve(); syncEqLed();
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  $('selStageHpfSlope')?.addEventListener('change', () => {
+    const s = scBusEq[curBus]; if (!s) return;
+    s.hpfSlope = normalizeCutSlope($('selStageHpfSlope').value);
+    s.hpfEnabled = true;
+    const b = $('btnStageHpf'); if (b) { b.textContent = 'HPF: ON'; b.classList.add('is-on'); }
+    try { scApplyBusEq(curBus); } catch (_) {}
+    drawEqCurve(); syncEqLed();
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  // LPF (High-Cut) controls
+  $('btnStageLpf')?.addEventListener('click', () => {
+    const s = scBusEq[curBus]; if (!s) return;
+    s.lpfEnabled = !s.lpfEnabled;
+    loadEqUI(); syncEqLed(); drawEqCurve();
+    try { scApplyBusEq(curBus); } catch (_) {}
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  $('rngStageLpfFreq')?.addEventListener('input', () => {
+    const s = scBusEq[curBus]; if (!s) return;
+    s.lpfFreq = parseInt($('rngStageLpfFreq').value, 10) || 18000;
+    s.lpfEnabled = true;
+    const v = $('valStageLpfFreq'); if (v) v.textContent = fmtFreq(s.lpfFreq);
+    const b = $('btnStageLpf'); if (b) { b.textContent = 'LPF: ON'; b.classList.add('is-on'); }
+    try { scApplyBusEq(curBus); } catch (_) {}
+    drawEqCurve(); syncEqLed();
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  $('selStageLpfSlope')?.addEventListener('change', () => {
+    const s = scBusEq[curBus]; if (!s) return;
+    s.lpfSlope = normalizeCutSlope($('selStageLpfSlope').value);
+    s.lpfEnabled = true;
+    const b = $('btnStageLpf'); if (b) { b.textContent = 'LPF: ON'; b.classList.add('is-on'); }
+    try { scApplyBusEq(curBus); } catch (_) {}
+    drawEqCurve(); syncEqLed();
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  // EQ preset
+  $('selStageEqPreset')?.addEventListener('change', () => {
+    const sel = $('selStageEqPreset');
+    const p = STAGE_EQ_PRESETS[sel.value];
+    sel.value = '';
+    const s = scBusEq[curBus]; if (!s || !p) return;
+    s.hpfEnabled = Boolean(p.hpfEnabled);
+    s.hpfFreq = p.hpfFreq ?? 80;
+    s.hpfSlope = normalizeCutSlope(p.hpfSlope ?? 12);
+    s.lpfEnabled = Boolean(p.lpfEnabled);
+    s.lpfFreq = p.lpfFreq ?? 18000;
+    s.lpfSlope = normalizeCutSlope(p.lpfSlope ?? 12);
+    s.on = !Boolean(p.eqBypass);
+    s.bands = (p.eq || []).map((b) => ({ type: b.type || 'peaking', freq: b.freq, Q: b.q, gain: b.gain, enabled: b.enabled !== false }));
+    try { scApplyBusEq(curBus); } catch (_) {}
+    loadEqUI(); syncEqLed();
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  $('scEqFlatBtn')?.addEventListener('click', () => {
+    const resetOne = (s) => {
+      s.bands = BAND_DEFAULTS.map((d) => ({ type: d.type, freq: d.freq, Q: d.q, gain: d.gain, enabled: true }));
+      s.on = false;
+      s.hpfEnabled = false; s.hpfFreq = 80; s.hpfSlope = 12;
+      s.lpfEnabled = false; s.lpfFreq = 18000; s.lpfSlope = 12;
+    };
+    BUSES.forEach((k) => { if (scBusEq[k]) resetOne(scBusEq[k]); });
+    BUSES.forEach((k) => { try { scApplyBusEq(k); } catch (_) {} });
+    loadEqUI(); syncEqLed();
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  $('btnScEqFlat')?.addEventListener('click', () => $('scEqFlatBtn') && $('scEqFlatBtn').click());
+  function syncEqLed() {
+    ['perc','data','metro','sfx'].forEach((k) => {
+      const led = $('scEqLed-' + k);
+      if (led) led.classList.toggle('is-active', !!(scBusEq[k] && scBusEq[k].on));
+    });
+  }
+
+  /* ---------------- Click-to-type inline value editing (ported from Rhythm Box) ---------------- */
+  function parseTypedFreqHz(raw) {
+    const s = String(raw || '').trim().toLowerCase().replace(/hz/g, '').trim();
+    if (!s) return NaN;
+    if (s.endsWith('k')) { const n = parseFloat(s.slice(0, -1)); return Number.isFinite(n) ? n * 1000 : NaN; }
+    const n = parseFloat(s);
+    return Number.isFinite(n) ? n : NaN;
+  }
+  const NO_GAIN_EQ_TYPES = { highpass: 1, lowpass: 1, notch: 1 };
+  const curEqCfg = () => scBusEq[curBus];
+  const curEqBand = (i) => { const s = curEqCfg(); return (s && s.bands && s.bands[i]) || null; };
+  function eqCommit() {
+    try { scApplyBusEq(curBus); } catch (_) {}
+    drawEqCurve(); syncEqLed();
+    try { persistConsolePreferences(); } catch (_) {}
+  }
+  function attachInlineEqEdit(el, getInitStr, onCommit) {
+    if (!el) return;
+    el.classList.add('eq-val-editable');
+    el.title = 'คลิกเพื่อพิมพ์ตัวเลขโดยตรง (รองรับเช่น 250 หรือ 2.5k)';
+    el.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (el.dataset.editing === '1') return;
+      const initStr = getInitStr();
+      if (initStr === null) return;
+      el.dataset.editing = '1';
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.inputMode = 'decimal';
+      inp.className = 'eq-inline-input';
+      inp.value = String(initStr);
+      el.textContent = '';
+      el.appendChild(inp);
+      inp.focus();
+      inp.select();
+      let finished = false;
+      const finish = (apply) => {
+        if (finished) return;
+        finished = true;
+        delete el.dataset.editing;
+        const valStr = inp.value;
+        if (apply) onCommit(valStr);
+        loadEqUI();
+      };
+      inp.addEventListener('keydown', (ke) => {
+        if (ke.key === 'Enter') { ke.preventDefault(); finish(true); }
+        else if (ke.key === 'Escape') { ke.preventDefault(); finish(false); }
+      });
+      inp.addEventListener('blur', () => finish(true));
+      inp.addEventListener('click', (ce) => ce.stopPropagation());
+    });
+  }
+
+  attachInlineEqEdit($('valStageHpfFreq'),
+    () => Math.round((curEqCfg() || {}).hpfFreq || 80),
+    (raw) => {
+      const hz = parseTypedFreqHz(raw);
+      if (!Number.isFinite(hz)) return;
+      const s = curEqCfg(); if (!s) return;
+      s.hpfFreq = Math.max(20, Math.min(500, Math.round(hz)));
+      s.hpfEnabled = true;
+      eqCommit();
+    });
+
+  attachInlineEqEdit($('valStageLpfFreq'),
+    () => Math.round((curEqCfg() || {}).lpfFreq || 18000),
+    (raw) => {
+      const hz = parseTypedFreqHz(raw);
+      if (!Number.isFinite(hz)) return;
+      const s = curEqCfg(); if (!s) return;
+      s.lpfFreq = Math.max(1000, Math.min(20000, Math.round(hz)));
+      s.lpfEnabled = true;
+      eqCommit();
+    });
+
+  for (let idx = 0; idx < 4; idx++) {
+    attachInlineEqEdit($('scEqGainVal' + idx),
+      () => {
+        const b = curEqBand(idx);
+        if (!b || NO_GAIN_EQ_TYPES[b.type]) return null;
+        return Number(b.gain ?? 0).toFixed(1);
+      },
+      (raw) => {
+        const n = parseFloat(String(raw).replace(/db/i, '').trim());
+        if (!Number.isFinite(n)) return;
+        const s = curEqCfg(); const b = curEqBand(idx);
+        if (!s || !b) return;
+        b.gain = Math.max(-15, Math.min(15, Math.round(n * 10) / 10));
+        b.enabled = true;
+        s.on = true;
+        eqCommit();
+      });
+
+    attachInlineEqEdit($('scEqFreqVal' + idx),
+      () => Math.round((curEqBand(idx) || { freq: 1000 }).freq || 1000),
+      (raw) => {
+        const hz = parseTypedFreqHz(raw);
+        if (!Number.isFinite(hz)) return;
+        const s = curEqCfg(); const b = curEqBand(idx);
+        if (!s || !b) return;
+        b.freq = Math.max(20, Math.min(20000, Math.round(hz)));
+        b.enabled = true;
+        s.on = true;
+        eqCommit();
+      });
+
+    attachInlineEqEdit($('scEqQVal' + idx),
+      () => Number((curEqBand(idx) || { Q: 1.0 }).Q || 1.0).toFixed(1),
+      (raw) => {
+        const n = parseFloat(String(raw).trim());
+        if (!Number.isFinite(n)) return;
+        const b = curEqBand(idx);
+        if (!b) return;
+        b.Q = Math.max(0.3, Math.min(10, Math.round(n * 10) / 10));
+        eqCommit();
+      });
+  }
+
+  /* ---------------- FX REVERB strip ---------------- */
+  function rebuildReverbImpulse(decay) {
+    if (!audioCtx || !scRevConvolver) return;
+    try {
+      const rate = audioCtx.sampleRate, n = Math.floor(rate * decay);
+      const buf = audioCtx.createBuffer(2, n, rate);
+      for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.0); }
+      scRevConvolver.buffer = buf;
+    } catch (_) {}
+  }
+  const revReturn = $('scRevReturn');
+  if (revReturn) {
+    const init = typeof state.revAmount === 'number' ? state.revAmount : 0.5;
+    revReturn.value = String(init);
+    const rv = $('scRevReturnVal'); if (rv) rv.textContent = pct(init);
+    revReturn.addEventListener('input', () => {
+      state.revAmount = Number(revReturn.value);
+      const rv = $('scRevReturnVal'); if (rv) rv.textContent = pct(state.revAmount);
+      if (!state.revOn) state.revOn = true;
+      try { scSetRevWet(); } catch (_) {}
+      try { persistConsolePreferences(); } catch (_) {}
+      const mix = $('scFxReverbMix'); if (mix) { mix.classList.add('is-on'); mix.textContent = 'MIX: ON'; }
+    });
+  }
+  const revDecay = $('scRevDecay');
+  if (revDecay) {
+    if (typeof state.revDecay !== 'number') state.revDecay = 1.6;
+    revDecay.value = String(state.revDecay);
+    const rv = $('scRevDecayVal'); if (rv) rv.textContent = state.revDecay.toFixed(1) + 's';
+    revDecay.addEventListener('input', () => {
+      state.revDecay = Number(revDecay.value);
+      const rv = $('scRevDecayVal'); if (rv) rv.textContent = state.revDecay.toFixed(1) + 's';
+      rebuildReverbImpulse(state.revDecay);
+      try { persistConsolePreferences(); } catch (_) {}
+    });
+  }
+  $('scFxReverbMix')?.addEventListener('click', () => {
+    state.revOn = !state.revOn;
+    const mix = $('scFxReverbMix');
+    if (mix) { mix.classList.toggle('is-on', state.revOn); mix.textContent = state.revOn ? 'MIX: ON' : 'MIX: OFF'; }
+    const mute = $('scFxReverbMute'); if (mute) mute.classList.remove('is-muted');
+    try { scSetRevWet(); } catch (_) {}
+    const btn = $('btnScRevOn'); if (btn) { btn.setAttribute('aria-pressed', String(state.revOn)); btn.textContent = state.revOn ? 'REVERB: ON' : 'REVERB: OFF'; }
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  $('scFxReverbMute')?.addEventListener('click', () => {
+    state.revOn = !state.revOn;
+    const mute = $('scFxReverbMute');
+    if (mute) { mute.classList.toggle('is-muted', !state.revOn); mute.setAttribute('aria-pressed', String(!state.revOn)); }
+    const mix = $('scFxReverbMix');
+    if (mix) { mix.classList.toggle('is-on', state.revOn); mix.textContent = state.revOn ? 'MIX: ON' : 'MIX: OFF'; }
+    try { scSetRevWet(); } catch (_) {}
+    const btn = $('btnScRevOn'); if (btn) { btn.setAttribute('aria-pressed', String(state.revOn)); btn.textContent = state.revOn ? 'REVERB: ON' : 'REVERB: OFF'; }
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  $('btnScRevOn')?.addEventListener('click', () => {
+    state.revOn = !state.revOn;
+    const btn = $('btnScRevOn'); if (btn) { btn.setAttribute('aria-pressed', String(state.revOn)); btn.textContent = state.revOn ? 'REVERB: ON' : 'REVERB: OFF'; }
+    const mix = $('scFxReverbMix'); if (mix) { mix.classList.toggle('is-on', state.revOn); mix.textContent = state.revOn ? 'MIX: ON' : 'MIX: OFF'; }
+    const mute = $('scFxReverbMute'); if (mute) { mute.classList.toggle('is-muted', !state.revOn); mute.setAttribute('aria-pressed', String(!state.revOn)); }
+    try { scSetRevWet(); } catch (_) {}
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+
+  /* ---------------- Master output ---------------- */
+  function setMaster() {
+    if (!masterOutGain) return;
+    try { masterOutGain.gain.setTargetAtTime(masterOn ? (state.masterOutGain || 1) : 0, audioCtx.currentTime, 0.006); } catch (_) {}
+  }
+  const mf = $('scMasterFader');
+  if (mf) {
+    mf.value = String(state.masterOutGain || 1);
+    const md = $('scMasterDb'); if (md) md.textContent = toDb(state.masterOutGain || 1);
+    mf.addEventListener('input', () => {
+      state.masterOutGain = Number(mf.value);
+      const md = $('scMasterDb'); if (md) md.textContent = toDb(state.masterOutGain);
+      setMaster();
+      try { persistConsolePreferences(); } catch (_) {}
+    });
+  }
+  $('scMasterPower')?.addEventListener('click', () => {
+    masterOn = !masterOn;
+    const p = $('scMasterPower'); if (p) { p.classList.toggle('is-on', masterOn); p.textContent = masterOn ? 'ON' : 'OFF'; }
+    setMaster();
+  });
+  $('btnScMasterReset')?.addEventListener('click', () => {
+    [['perc', 1], ['data', 1], ['metro', 1], ['sfx', 0.85]].forEach(([k, v]) => { scGain[k] = v; state.busPan[k] = 0; applyStrip(k); });
+    state.masterOutGain = 1; masterOn = true;
+    const p = $('scMasterPower'); if (p) { p.classList.add('is-on'); p.textContent = 'ON'; }
+    const mf2 = $('scMasterFader'); if (mf2) mf2.value = '1';
+    const md = $('scMasterDb'); if (md) md.textContent = '0.0 dB';
+    setMaster();
+    const rs = $('scRevReturn'); if (rs) rs.value = '0.5';
+    const rrv = $('scRevReturnVal'); if (rrv) rrv.textContent = '50%';
+    state.revAmount = 0.5;
+    try { scSetRevWet(); } catch (_) {}
+    syncBusTarget();
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+
+  /* ---------------- EQ curve canvas (frequency response + RTA) ---------------- */
+  const EQ_FREQS = (() => { const n = 128, a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = 20 * Math.pow(1000, i / (n - 1)); return a; })();
+  function biquadMagSq(type, fc, q, gainDb, freq, fs) {
+    fs = fs || 48000;
+    const w0 = (2 * Math.PI * Math.max(20, Math.min(fs * 0.45, fc))) / fs;
+    const cosW0 = Math.cos(w0), sinW0 = Math.sin(w0);
+    const A = Math.pow(10, gainDb / 40);
+    const safeQ = Math.max(0.2, Number(q) || 0.707);
+    const alpha = sinW0 / (2 * safeQ);
+    let b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+    if (type === 'highpass') { b0 = (1 + cosW0) / 2; b1 = -(1 + cosW0); b2 = (1 + cosW0) / 2; a0 = 1 + alpha; a1 = -2 * cosW0; a2 = 1 - alpha; }
+    else if (type === 'lowpass') { b0 = (1 - cosW0) / 2; b1 = 1 - cosW0; b2 = (1 - cosW0) / 2; a0 = 1 + alpha; a1 = -2 * cosW0; a2 = 1 - alpha; }
+    else if (type === 'notch') { b0 = 1; b1 = -2 * cosW0; b2 = 1; a0 = 1 + alpha; a1 = -2 * cosW0; a2 = 1 - alpha; }
+    else if (type === 'lowshelf') { const beta = Math.sqrt(A) * Math.SQRT2 * sinW0; b0 = A * ((A + 1) - (A - 1) * cosW0 + beta); b1 = 2 * A * ((A - 1) - (A + 1) * cosW0); b2 = A * ((A + 1) - (A - 1) * cosW0 - beta); a0 = (A + 1) + (A - 1) * cosW0 + beta; a1 = -2 * ((A - 1) + (A + 1) * cosW0); a2 = (A + 1) + (A - 1) * cosW0 - beta; }
+    else if (type === 'highshelf') { const beta = Math.sqrt(A) * Math.SQRT2 * sinW0; b0 = A * ((A + 1) + (A - 1) * cosW0 + beta); b1 = -2 * A * ((A - 1) + (A + 1) * cosW0); b2 = A * ((A + 1) + (A - 1) * cosW0 - beta); a0 = (A + 1) - (A - 1) * cosW0 + beta; a1 = 2 * ((A - 1) - (A + 1) * cosW0); a2 = (A + 1) - (A - 1) * cosW0 - beta; }
+    else { b0 = 1 + alpha * A; b1 = -2 * cosW0; b2 = 1 - alpha * A; a0 = 1 + alpha / A; a1 = -2 * cosW0; a2 = 1 - alpha / A; }
+    const w = (2 * Math.PI * freq) / fs, c1 = Math.cos(w), s1 = Math.sin(w), c2 = 2 * c1 * c1 - 1, s2 = 2 * s1 * c1;
+    const numRe = b0 + b1 * c1 + b2 * c2, numIm = -(b1 * s1 + b2 * s2);
+    const denRe = a0 + a1 * c1 + a2 * c2, denIm = -(a1 * s1 + a2 * s2);
+    const den = denRe * denRe + denIm * denIm;
+    return den > 1e-12 ? (numRe * numRe + numIm * numIm) / den : 1;
+  }
+  function eqResponseDb(freqs) {
+    const s = scBusEq[curBus];
+    const db = new Float32Array(freqs.length);
+    const fs = (audioCtx && audioCtx.sampleRate) || 48000;
+    const on = !!(s && s.on);
+    const bypassed = !on;
+    if (bypassed) return db;
+    const bands = (s && s.bands) || [];
+    const hpfStages = (!bypassed && s.hpfEnabled) ? (CUT_SLOPE_STAGES[normalizeCutSlope(s.hpfSlope)] || []) : [];
+    const hpfBase = Math.max(20, Math.min(500, Number(s.hpfFreq) || 80));
+    const lpfStages = (!bypassed && s.lpfEnabled) ? (CUT_SLOPE_STAGES[normalizeCutSlope(s.lpfSlope)] || []) : [];
+    const lpfBase = Math.max(1000, Math.min(20000, Number(s.lpfFreq) || 18000));
+    const NOGAIN = { highpass: 1, lowpass: 1, notch: 1 };
+    for (let i = 0; i < freqs.length; i++) {
+      let magSq = 1;
+      for (let stage = 0; stage < hpfStages.length; stage++) { const st = hpfStages[stage]; magSq *= biquadMagSq('highpass', hpfBase * st.mult, st.q, 0, freqs[i], fs); }
+      for (let j = 0; j < bands.length; j++) {
+        const b = bands[j];
+        if (!b || b.enabled === false) continue;
+        const bType = b.type || 'peaking';
+        const bGain = b.gain || 0;
+        if (!NOGAIN[bType] && Math.abs(bGain) < 0.01) continue;
+        magSq *= biquadMagSq(bType, Number(b.freq) || 1000, Number(b.Q) || 1.4, bGain, freqs[i], fs);
+      }
+      for (let stage = 0; stage < lpfStages.length; stage++) { const st = lpfStages[stage]; const invMult = st.mult ? (1 / st.mult) : 1.0; magSq *= biquadMagSq('lowpass', lpfBase * invMult, st.q, 0, freqs[i], fs); }
+      db[i] = 10 * Math.log10(Math.max(1e-8, magSq));
+    }
+    return db;
+  }
+  const RTA_BINS = 96;
+  const rtaPeaks = new Float32Array(RTA_BINS);
+  let rtaData = new Float32Array(RTA_BINS);
+  let _eqCanvasDragBand = -1;
+  let _eqCanvasHoverBand = -1;
+  const eqFreqToX = (f) => (Math.log10(Math.max(20, Math.min(20000, f)) / 20) / 3) * canvas.width;
+  const eqDbToY = (db) => { const c = Math.max(-16, Math.min(16, db)); return canvas.height / 2 - (c / 16) * (canvas.height / 2 - 8); };
+  function eqCanvasCoords(ev) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((ev.clientX - rect.left) / Math.max(1, rect.width)) * canvas.width,
+      y: ((ev.clientY - rect.top) / Math.max(1, rect.height)) * canvas.height
+    };
+  }
+  function eqHitTestBand(x, y) {
+    const s = scBusEq[curBus];
+    if (!s || !Array.isArray(s.bands)) return -1;
+    let bestIdx = -1;
+    let bestDist = 18;
+    s.bands.forEach((b, idx) => {
+      if (!b) return;
+      const bx = eqFreqToX(Number(b.freq) || 1000);
+      const isNoGain = !!NO_GAIN_EQ_TYPES[b.type];
+      const nodeDb = isNoGain ? (b.type === 'notch' ? -8 : -3) : (b.gain || 0);
+      const by = eqDbToY(nodeDb);
+      const d = Math.hypot(x - bx, y - by);
+      if (d < bestDist) { bestDist = d; bestIdx = idx; }
+    });
+    return bestIdx;
+  }
+  function drawEqCurve() {
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    const f2x = eqFreqToX;
+    const d2y = eqDbToY;
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1;
+    [50, 100, 250, 500, 1000, 2000, 5000, 10000].forEach((f) => { const x = Math.round(f2x(f)) + 0.5; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); });
+    [-12, -6, 0, 6, 12].forEach((db) => { const y = Math.round(d2y(db)) + 0.5; ctx.strokeStyle = db === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.07)'; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); });
+    if (rtaOn && rtaData && rtaData.length) {
+      let any = false;
+      for (let i = 0; i < RTA_BINS; i++) { if (rtaData[i] > 0.01 || rtaPeaks[i] > 0.01) any = true; }
+      if (any) {
+        const grad = ctx.createLinearGradient(0, 8, 0, h);
+        grad.addColorStop(0, 'rgba(92,232,200,0.50)'); grad.addColorStop(0.55, 'rgba(63,193,165,0.24)'); grad.addColorStop(1, 'rgba(63,193,165,0.03)');
+        ctx.beginPath(); ctx.moveTo(0, h);
+        for (let i = 0; i < RTA_BINS; i++) { const x = ((i + 0.5) / RTA_BINS) * w, y = h - rtaData[i] * (h - 10); ctx.lineTo(x, y); }
+        ctx.lineTo(w, h); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+        ctx.beginPath();
+        for (let i = 0; i < RTA_BINS; i++) { const x = ((i + 0.5) / RTA_BINS) * w, y = h - rtaData[i] * (h - 10); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+        ctx.strokeStyle = 'rgba(110,240,210,0.68)'; ctx.lineWidth = 1.25; ctx.stroke();
+        ctx.beginPath();
+        for (let i = 0; i < RTA_BINS; i++) { const x = ((i + 0.5) / RTA_BINS) * w, y = h - rtaPeaks[i] * (h - 10); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+        ctx.strokeStyle = 'rgba(190,255,240,0.42)'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(110,240,210,0.62)'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'right';
+      ctx.fillText('RTA - ' + (_rtaTarget === 'master' ? 'MAIN OUT' : (BUS_LABELS[_rtaTarget] || BUS_LABELS[curBus] || 'MAIN OUT')), w - 6, 11); ctx.textAlign = 'left';
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.38)'; ctx.font = '9px monospace';
+    [['100', 100], ['500', 500], ['1k', 1000], ['4k', 4000], ['10k', 10000]].forEach(([lbl, f]) => ctx.fillText(lbl, f2x(f) + 2, h - 3));
+    const s = scBusEq[curBus];
+    const bypass = !(s && s.on);
+    const dbArr = eqResponseDb(EQ_FREQS);
+    const zeroY = d2y(0);
+    ctx.beginPath(); ctx.moveTo(0, zeroY);
+    for (let i = 0; i < EQ_FREQS.length; i++) ctx.lineTo(f2x(EQ_FREQS[i]), d2y(dbArr[i]));
+    ctx.lineTo(w, zeroY); ctx.closePath();
+    ctx.fillStyle = bypass ? 'rgba(140,148,160,0.12)' : 'rgba(229,147,38,0.22)'; ctx.fill();
+    ctx.beginPath();
+    for (let i = 0; i < EQ_FREQS.length; i++) { const x = f2x(EQ_FREQS[i]), y = d2y(dbArr[i]); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+    ctx.strokeStyle = bypass ? '#7a828f' : '#f5a623'; ctx.lineWidth = 2; ctx.stroke();
+    if (!bypass && s && s.bands) {
+      const colors = ['#e86b43', '#e5a926', '#3fc1a5', '#5aa6ff'];
+      const bandNames = ['LOW', 'LO-MID', 'HI-MID', 'HIGH'];
+      s.bands.forEach((b, i) => {
+        if (!b) return;
+        const bx = eqFreqToX(Number(b.freq) || 1000);
+        const isNoGain = !!NO_GAIN_EQ_TYPES[b.type];
+        const nodeDb = isNoGain ? (b.type === 'notch' ? -8 : -3) : (b.gain || 0);
+        const by = eqDbToY(nodeDb);
+        const isActive = i === _eqCanvasDragBand || i === _eqCanvasHoverBand;
+        const off = b.enabled === false;
+        const col = colors[i] || '#f5a623';
+        if (isActive) { ctx.beginPath(); ctx.arc(bx, by, 9, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill(); }
+        ctx.beginPath(); ctx.arc(bx, by, isActive ? 5.5 : 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = off ? '#1b2028' : col;
+        ctx.fill(); ctx.strokeStyle = off ? col : '#0b0d10'; ctx.lineWidth = isActive ? 2 : 1.5; ctx.stroke();
+      });
+      const hudIdx = _eqCanvasDragBand >= 0 ? _eqCanvasDragBand : _eqCanvasHoverBand;
+      if (hudIdx >= 0 && s.bands[hudIdx]) {
+        const hb = s.bands[hudIdx];
+        const gainTxt = NO_GAIN_EQ_TYPES[hb.type]
+          ? hb.type.toUpperCase()
+          : ((hb.gain || 0) > 0 ? '+' : '') + (hb.gain || 0).toFixed(1) + ' dB';
+        const hudText = `${bandNames[hudIdx]} · ${fmtFreq(hb.freq)} · ${gainTxt} · Q ${Number(hb.Q || 1).toFixed(1)}`;
+        ctx.font = 'bold 9px monospace';
+        const tw = ctx.measureText(hudText).width + 10;
+        ctx.fillStyle = 'rgba(11,13,16,0.86)';
+        ctx.fillRect(4, 3, tw, 14);
+        ctx.strokeStyle = colors[hudIdx] || '#f5a623';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(4.5, 3.5, tw - 1, 13);
+        ctx.fillStyle = '#f2f5f9';
+        ctx.fillText(hudText, 9, 13);
+      }
+    }
+  }
+
+  // Interactive EQ canvas: drag band nodes (Freq/Gain), wheel (Q), dblclick (reset gain)
+  canvas.addEventListener('pointerdown', (ev) => {
+    const { x, y } = eqCanvasCoords(ev);
+    const hit = eqHitTestBand(x, y);
+    if (hit < 0) return;
+    const s = scBusEq[curBus]; if (!s || !s.bands[hit]) return;
+    _eqCanvasDragBand = hit;
+    _eqCanvasHoverBand = hit;
+    s.bands[hit].enabled = true;
+    s.on = true;
+    canvas.setPointerCapture?.(ev.pointerId);
+    drawEqCurve();
+  });
+  canvas.addEventListener('pointermove', (ev) => {
+    const { x, y } = eqCanvasCoords(ev);
+    const s = scBusEq[curBus];
+    if (_eqCanvasDragBand >= 0) {
+      if (!s || !s.bands[_eqCanvasDragBand]) return;
+      const b = s.bands[_eqCanvasDragBand];
+      const w = canvas.width, h = canvas.height;
+      const normX = Math.max(0, Math.min(1, x / w));
+      b.freq = logSliderToFreq(normX * 1000);
+      if (!NO_GAIN_EQ_TYPES[b.type]) {
+        const rawDb = ((h / 2 - y) / (h / 2 - 8)) * 16;
+        b.gain = Math.max(-15, Math.min(15, Math.round(rawDb * 2) / 2));
+      }
+      const fv = $('scEqFreqVal' + _eqCanvasDragBand); if (fv) fv.textContent = fmtFreq(b.freq);
+      const fsl = $('scEqFreq' + _eqCanvasDragBand); if (fsl) fsl.value = String(freqToLogSlider(b.freq));
+      if (!NO_GAIN_EQ_TYPES[b.type]) {
+        const gv = $('scEqGainVal' + _eqCanvasDragBand); if (gv) gv.textContent = b.gain.toFixed(1) + ' dB';
+        const gsl = $('scEqGain' + _eqCanvasDragBand); if (gsl) gsl.value = String(b.gain);
+      }
+      eqCommit();
+    } else {
+      const hit = eqHitTestBand(x, y);
+      if (hit !== _eqCanvasHoverBand) {
+        _eqCanvasHoverBand = hit;
+        canvas.style.cursor = hit >= 0 ? 'grab' : 'crosshair';
+        drawEqCurve();
+      }
+    }
+  });
+  const endEqDrag = () => {
+    if (_eqCanvasDragBand >= 0) {
+      _eqCanvasDragBand = -1;
+      loadEqUI();
+      eqCommit();
+    }
+  };
+  canvas.addEventListener('pointerup', endEqDrag);
+  canvas.addEventListener('pointercancel', endEqDrag);
+  canvas.addEventListener('pointerleave', () => {
+    if (_eqCanvasDragBand < 0 && _eqCanvasHoverBand >= 0) {
+      _eqCanvasHoverBand = -1;
+      drawEqCurve();
+    }
+  });
+  canvas.addEventListener('wheel', (ev) => {
+    const { x, y } = eqCanvasCoords(ev);
+    const idx = _eqCanvasDragBand >= 0 ? _eqCanvasDragBand : eqHitTestBand(x, y);
+    if (idx < 0) return;
+    const s = scBusEq[curBus]; if (!s || !s.bands[idx]) return;
+    ev.preventDefault();
+    const delta = ev.deltaY < 0 ? 0.2 : -0.2;
+    const curQ = Number(s.bands[idx].Q) || 1.0;
+    s.bands[idx].Q = Math.max(0.3, Math.min(10, Math.round((curQ + delta) * 10) / 10));
+    const qv = $('scEqQVal' + idx); if (qv) qv.textContent = fmtQ(s.bands[idx].Q);
+    const qsl = $('scEqQ' + idx); if (qsl) qsl.value = String(s.bands[idx].Q);
+    eqCommit();
+  }, { passive: false });
+  canvas.addEventListener('dblclick', (ev) => {
+    const { x, y } = eqCanvasCoords(ev);
+    const hit = eqHitTestBand(x, y);
+    if (hit < 0) return;
+    const s = scBusEq[curBus]; if (!s || !s.bands[hit]) return;
+    s.bands[hit].gain = 0;
+    loadEqUI();
+    eqCommit();
+  });
+
+  /* ---------------- RTA live capture + meters (dedicated RAF loop) ---------------- */
+  function analyserLevel(a) {
+    if (!a || !a.getFloatTimeDomainData || !audioCtx) return 0;
+    try {
+      const buf = new Float32Array(a.fftSize);
+      a.getFloatTimeDomainData(buf);
+      let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      return Math.sqrt(sum / buf.length);
+    } catch (_) { return 0; }
+  }
+  let rtaFreq = null;
+  function tick() {
+    try {
+      ['perc','data','metro','sfx'].forEach((id) => {
+        const al = meterAnalysers && meterAnalysers[id + 'L'];
+        const ar = meterAnalysers && meterAnalysers[id + 'R'];
+        let peak = 0;
+        const vL = analyserLevel(al), vR = analyserLevel(ar);
+        peak = Math.max(vL, vR);
+        try { scSetMeter(id, peak * 1.5); } catch (_) {}
+      });
+      if (rtaAnalyserNode && !_rtaTapped.length) setRtaSource(_rtaTarget);
+      const rtaAna = rtaAnalyserNode || masterAnalyser;
+      if (rtaAna) {
+        if (!rtaFreq || rtaFreq.length !== rtaAna.frequencyBinCount) rtaFreq = new Uint8Array(rtaAna.frequencyBinCount);
+        rtaAna.getByteFrequencyData(rtaFreq);
+        // AnalyserNode has no `.sampleRate` — read the sample rate from the AudioContext
+        // (matches Rhythm Box getRtaSpectrum(); the old rtaAna.sampleRate was undefined → NaN).
+        const binHz = ((audioCtx && audioCtx.sampleRate) || 48000) / rtaAna.fftSize;
+        for (let i = 0; i < RTA_BINS; i++) {
+          const fLo = 20 * Math.pow(1000, i / RTA_BINS), fHi = 20 * Math.pow(1000, (i + 1) / RTA_BINS);
+          const idx = Math.max(1, Math.min(rtaFreq.length - 1, Math.floor(fLo / binHz)));
+          let mag = 0;
+          for (let b = Math.max(1, Math.floor(fLo / binHz)); b <= Math.min(rtaFreq.length - 1, Math.ceil(fHi / binHz)); b++) if (rtaFreq[b] > mag) mag = rtaFreq[b];
+          if (idx >= 0 && rtaFreq[idx] > mag) mag = rtaFreq[idx];
+          const norm = mag / 255;
+          rtaData[i] = norm;
+          if (norm > rtaPeaks[i]) rtaPeaks[i] = norm; else rtaPeaks[i] = Math.max(0, rtaPeaks[i] - 0.008);
+        }
+      }
+      if (masterAnalyser) {
+        const mL = $('scMasterMeterL'), mR = $('scMasterMeterR');
+        if (mL || mR) {
+          const lvl = analyserLevel(masterAnalyser);
+          const p = Math.max(0, Math.min(100, (Math.max(-48, 20 * Math.log10(Math.max(1e-4, lvl))) + 48) / 48 * 100));
+          if (mL) mL.style.height = p.toFixed(1) + '%';
+          if (mR) mR.style.height = p.toFixed(1) + '%';
+        }
+      }
+      drawEqCurve();
+    } catch (e) {
+      // Throttled: surface silent mixer-loop errors in the console instead of hiding them
+      const now = Date.now();
+      if (!window.__scMixErrT || now - window.__scMixErrT > 1500) {
+        window.__scMixErrT = now;
+        console.warn('[SC-MIXER loop error]', e);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+  $('btnScRta')?.addEventListener('click', () => {
+    rtaOn = !rtaOn;
+    const b = $('btnScRta'); if (b) { b.setAttribute('aria-pressed', String(rtaOn)); b.textContent = rtaOn ? 'RTA: ON' : 'RTA: OFF'; }
+  });
+
+  /* ---------------- init ---------------- */
+  BUSES.forEach((k) => { ensureBusEq(k); try { scApplyBusEq(k); } catch (_) {} });
+  syncBusTarget();
+  syncEqLed();
+  setMaster();
+  const revB = $('btnScRevOn');
+  const revOnState = !!state.revOn;
+  if (revB) { revB.setAttribute('aria-pressed', String(revOnState)); revB.textContent = revOnState ? 'REVERB: ON' : 'REVERB: OFF'; }
+  const mixB = $('scFxReverbMix');
+  if (mixB) { mixB.classList.toggle('is-on', revOnState); mixB.textContent = revOnState ? 'MIX: ON' : 'MIX: OFF'; }
+  if (state.revAmount) { const rv = $('scRevReturn'); if (rv) rv.value = String(state.revAmount); const rr = $('scRevReturnVal'); if (rr) rr.textContent = pct(state.revAmount); }
+  window.__scSyncConsole = function () {
+    BUSES.forEach(function (k) { ensureBusEq(k); try { scApplyBusEq(k); } catch (_) {} });
+    syncBusTarget();
+    syncEqLed();
+    setMaster();
+  };
+  // Re-sync mixer fader levels from live state (prefs load AFTER the outer scGain
+  // snapshot, so that snapshot can be stale — e.g. metro fader showing 1.0 while the
+  // actual click gain is 0, which silently mutes the metronome). Applying the strips
+  // also pushes the corrected gains into clickGainL/R, percGainL/R and dataGainL/R.
+  try {
+    scGain.metro = Math.max(0, Number(state.gainL) || 0, Number(state.gainR) || 0);
+    scGain.data  = Math.max(0, Number(state.dataGainL) || 0, Number(state.dataGainR) || 0);
+    scGain.perc  = Math.max(0, Number(state.percGainL) || 0, Number(state.percGainR) || 0);
+    BUSES.forEach((id) => applyStrip(id));
+  } catch (_) {}
+  requestAnimationFrame(tick);
+})();

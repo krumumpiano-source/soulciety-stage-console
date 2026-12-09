@@ -1,10 +1,12 @@
-const APP_VERSION = '2.17.26';
-const CACHE_NAME = `soulciety-stage-console-v${APP_VERSION}`;
+const APP_VERSION = '1.0.0';
+const CACHE_NAME = `stage-console-v${APP_VERSION}`;
 const SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './drive-catalog.json'
+  './drive-catalog.json',
+  './style.css',
+  './js/app.js'
 ];
 const ASSETS_TO_CACHE = [
   ...SHELL_ASSETS,
@@ -97,14 +99,15 @@ const ASSETS_TO_CACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      // Cache all app shell & bundled audio assets; do NOT force skipWaiting() here
-      // so turning Wi-Fi on never unexpectedly reloads the live console.
       await Promise.all(
         ASSETS_TO_CACHE.map((url) => {
           const isShell = SHELL_ASSETS.includes(url);
           return cache.add(isShell ? new Request(url, { cache: 'reload' }) : url);
         })
       );
+      // Take over as soon as the new version is cached so the app (which guards
+      // against reloading mid-performance) picks up the fresh build automatically.
+      try { self.skipWaiting(); } catch (_) {}
     })
   );
 });
@@ -170,35 +173,40 @@ self.addEventListener('fetch', (event) => {
     reqUrl.pathname.endsWith('/') ||
     reqUrl.pathname.endsWith('/index.html');
 
-  // Cache-First for HTML navigation: launches INSTANTLY whether Wi-Fi is ON, OFF, or local mixer Wi-Fi without internet.
-  // Silently checks network in background (with short timeout) only if not cached yet.
-  if (isNavigation) {
+  // SHELL (HTML + app.js + style.css): network-first with a short timeout so every online
+  // launch picks up the latest build — updates apply WITHOUT reinstalling the PWA. The cache
+  // is only the offline/near-instant fallback. Audio & other static assets stay cache-first.
+  const isShell =
+    isNavigation ||
+    reqUrl.pathname.endsWith('/js/app.js') ||
+    reqUrl.pathname.endsWith('/style.css');
+
+  if (isShell) {
     event.respondWith(
-      caches.match(event.request, { ignoreSearch: true })
-        .then((hit) => hit || caches.match('./index.html'))
-        .then((cached) => {
-          if (cached) return cached;
-          return fetchWithTimeout(new Request(event.request.url, { cache: 'no-cache' }), 4000)
-            .then((networkResponse) => {
-              if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-                const clone = networkResponse.clone();
-                event.waitUntil(
-                  caches.open(CACHE_NAME).then((cache) => Promise.all([
-                    cache.put(event.request.url, clone.clone()),
-                    cache.put('./index.html', clone)
-                  ]))
-                );
-              }
-              return networkResponse;
-            });
+      fetchWithTimeout(new Request(event.request.url, { cache: 'no-cache' }), 2000)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const clone = networkResponse.clone();
+            event.waitUntil(
+              caches.open(CACHE_NAME).then((cache) =>
+                isNavigation
+                  ? Promise.all([cache.put(event.request.url, clone.clone()), cache.put('./index.html', clone)])
+                  : cache.put(event.request, clone)
+              )
+            );
+          }
+          return networkResponse;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() =>
+          caches.match(event.request, { ignoreSearch: true })
+            .then((cached) => cached || caches.match('./index.html'))
+            .catch(() => Response.error())
+        )
     );
     return;
   }
 
-  // Pure Cache-First for all same-origin static assets (.wav, .png, .json):
-  // Zero redundant background network requests when Wi-Fi is ON!
+  // Pure Cache-First for all other same-origin static assets (.wav, .png, etc.): instant start.
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
       if (cachedResponse) return cachedResponse;
