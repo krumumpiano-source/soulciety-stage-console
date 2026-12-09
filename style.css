@@ -6241,7 +6241,11 @@ body.sc-mixer-full #rightPane > .pane-head .seg-tabs { margin-left: 0; }
 .rb-mix-console .sc-eq-single-panel { padding: 4px 7px; gap: 3px; margin-top: 4px; }
 .rb-mix-console .sc-eq-single-row { gap: 6px; }
 .rb-mix-console .sc-eq-single-row input[type="range"] { height: 16px; }
-.rb-mix-console .sc-eq-single-head { gap: 6px; }
+.rb-mix-console .sc-eq-single-head { flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.rb-mix-console .sc-eq-single-head .sb-type-sel { margin-left: 0; } /* stop the type select from being pushed onto/overlapping the band name */
+.rb-mix-console .sc-eq-single-head > strong { margin-right: 4px; }
+.rb-mix-console .sc-eq-single-head .btn-sm { flex: 0 0 auto; }
+.rb-mix-console .sc-eq-single-head .sc-eq-spacer { flex: 1 1 auto; }
 .rb-mix-console .sc-eq-single-head strong { font-size: 0.72rem; }
 .rb-mix-console .sc-eq-single-row b { font-size: 0.66rem; min-width: 56px; }
 .rb-mix-console .sc-eq-single-label { font-size: 0.6rem; }
