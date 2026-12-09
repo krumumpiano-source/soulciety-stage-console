@@ -3486,6 +3486,47 @@
       dataGainNodeR.gain.setTargetAtTime(state.dataGainR, now, 0.006);
     }
 
+    /* ---------- In-app loudness auto-normalize (target ≈ -16 LUFS via RMS proxy) ---------- */
+    const SC_AUTO_NORM_TARGET_RMS = 0.25; // ≈ -12 dBFS RMS reference so all backing tracks are consistent
+    async function measureBufferLoudness(buffer) {
+      if (typeof OfflineAudioContext === 'undefined') return { rms: 0, gain: 1 };
+      try {
+        const off = new OfflineAudioContext(1, buffer.length, buffer.sampleRate);
+        const src = off.createBufferSource();
+        src.buffer = buffer;
+        src.connect(off.destination);
+        src.start(0);
+        const rendered = await off.startRendering();
+        const data = rendered.getChannelData(0);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+        const rms = Math.sqrt(sum / Math.max(1, data.length));
+        const gain = rms < 1e-5 ? 1 : Math.max(0.1, Math.min(4, SC_AUTO_NORM_TARGET_RMS / rms));
+        return { rms, gain };
+      } catch (_) { return { rms: 0, gain: 1 }; }
+    }
+    async function autoNormalizeCurrentSong() {
+      if (!state.currentSongId) { notify('ยังไม่มีเพลง Data ที่โหลดอยู่', 4500); return; }
+      const song = await getSongByIdFromDB(state.currentSongId);
+      if (!song || !song.audioData) { notify('ไม่พบไฟล์เสียงสำหรับเพลงนี้', 4500); return; }
+      await initAudioGraph();
+      notify('กำลังวัดความดังเพลง...', 2500);
+      let decoded;
+      try { decoded = await audioCtx.decodeAudioData(song.audioData.slice(0)); }
+      catch (_) { notify('decode ไฟล์เสียงไม่สำเร็จ ตรวจสอบไฟล์', 4500); return; }
+      const { rms, gain } = await measureBufferLoudness(decoded);
+      if (!Number.isFinite(gain)) { notify('วัดความดังไม่สำเร็จ', 4500); return; }
+      state.dataGainL = gain;
+      state.dataGainR = gain;
+      try { applyDataGains(); } catch (_) {}
+      try { if (typeof syncAllMixerSlidersUI === 'function') syncAllMixerSlidersUI(); } catch (_) {}
+      try { autoSaveLoadedSongMeta(); } catch (_) {}
+      const db = 20 * Math.log10(rms);
+      notify(`Auto Normalize ✓ RMS ${Number.isFinite(db) ? db.toFixed(1) : '-'}dBFS → Data = ${gain.toFixed(2)} (เป้า -16 LUFS)`, 5000);
+    }
+    const autoNormBtn = document.getElementById('scAutoNormBtn');
+    autoNormBtn?.addEventListener('click', autoNormalizeCurrentSong);
+
     function applySfxGains() {
       if (!audioCtx || !sfxGainNodeL || !sfxGainNodeR) return;
       const now = audioCtx.currentTime;
