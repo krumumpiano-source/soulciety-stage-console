@@ -13580,7 +13580,7 @@
   function eqHitTestBand(x, y) {
     const s = scBusEq[curBus];
     if (!s) return -1;
-    let bestIdx = -1, bestDist = 18;
+    let bestIdx = -1, bestDist = 28; // generous tap target for touch
     const consider = (idx, x0, y0) => { const d = Math.hypot(x - x0, y - y0); if (d < bestDist) { bestDist = d; bestIdx = idx; } };
     if (Array.isArray(s.bands)) s.bands.forEach((b, i) => {
       if (!b) return;
@@ -13664,9 +13664,9 @@
         const off = b.enabled === false;
         const col = colors[i] || '#f5a623';
         if (isActive) { ctx.beginPath(); ctx.arc(bx, by, 9, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill(); }
-        ctx.beginPath(); ctx.arc(bx, by, isActive ? 5.5 : 4.2, 0, Math.PI * 2);
+        ctx.beginPath(); ctx.arc(bx, by, isActive ? 9 : 7, 0, Math.PI * 2);
         ctx.fillStyle = off ? '#1b2028' : col;
-        ctx.fill(); ctx.strokeStyle = off ? col : '#0b0d10'; ctx.lineWidth = isActive ? 2 : 1.5; ctx.stroke();
+        ctx.fill(); ctx.strokeStyle = off ? col : '#0b0d10'; ctx.lineWidth = isActive ? 3 : 2; ctx.stroke();
       });
       // HPF / LPF draggable points (on the zero line)
       const cutCols = { hpf: '#5aa6ff', lpf: '#c792ea' };
@@ -13676,10 +13676,10 @@
         const bx = eqFreqToX(f), by = eqDbToY(0);
         const isActive = idx === _eqActiveBand || idx === _eqCanvasDragBand || idx === _eqCanvasHoverBand;
         if (isActive) { ctx.beginPath(); ctx.arc(bx, by, 9, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill(); }
-        ctx.beginPath(); ctx.arc(bx, by, isActive ? 5.5 : 4.2, 0, Math.PI * 2);
-        ctx.fillStyle = cutCols[n.which]; ctx.fill(); ctx.strokeStyle = '#0b0d10'; ctx.lineWidth = isActive ? 2 : 1.5; ctx.stroke();
+        ctx.beginPath(); ctx.arc(bx, by, isActive ? 8.5 : 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = cutCols[n.which]; ctx.fill(); ctx.strokeStyle = '#0b0d10'; ctx.lineWidth = isActive ? 3 : 2; ctx.stroke();
         ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center';
-        ctx.fillText(n.which.toUpperCase(), Math.max(8, Math.min(w - 8, bx)), by - 9); ctx.textAlign = 'left';
+        ctx.fillText(n.which.toUpperCase(), Math.max(8, Math.min(w - 8, bx)), by - 13); ctx.textAlign = 'left';
       });
       // white selection ring around the currently active point
       if (_eqActiveBand >= 0) {
