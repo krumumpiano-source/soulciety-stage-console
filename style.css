@@ -3030,12 +3030,14 @@
     #percEditorModalBackdrop .pad-row-16 { margin-bottom: 1px; }
     #percEditorModalBackdrop .pad-grid-scroll { min-height: 150px; padding: 3px; }
     /* Keep GRID / RATE / SWING / HUMAN all on ONE toolbar line by compacting sizes */
-    #percEditorModalBackdrop .perc-groove-bar,
-    #percEditorModalBackdrop .perc-groove-group,
-    #percEditorModalBackdrop .perc-swing-wrap { flex-wrap: nowrap !important; }
-    #percEditorModalBackdrop .perc-groove-bar { gap: 5px; }
+    #percEditorModalBackdrop .perc-groove-bar { flex-wrap: nowrap !important; }
+    #percEditorModalBackdrop .perc-groove-group { flex-wrap: nowrap !important; }
+    /* swing-wrap keeps GRID/RATE/SWING/HUMAN on the main line; its tail (swing-preset
+       buttons + HUMAN slider) may wrap to a second line so nothing clips off the right edge. */
+    #percEditorModalBackdrop .perc-swing-wrap { flex-wrap: wrap !important; row-gap: 2px; }
+    #percEditorModalBackdrop .perc-groove-bar { gap: 5px; overflow-x: auto; }
     #percEditorModalBackdrop .perc-groove-group { gap: 4px; }
-    #percEditorModalBackdrop .perc-swing-wrap { gap: 4px !important; }
+    #percEditorModalBackdrop .perc-swing-wrap { gap: 4px !important; min-width: 0; }
     #percEditorModalBackdrop .perc-groove-bar select { min-height: 20px !important; padding: 1px 6px !important; font-size: 0.62rem !important; }
     #percEditorModalBackdrop .perc-groove-bar .btn-sm,
     #percEditorModalBackdrop [data-swing-preset] { min-height: 20px !important; padding: 1px 5px !important; font-size: 0.6rem !important; }
