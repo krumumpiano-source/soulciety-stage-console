@@ -4199,15 +4199,15 @@
     }
     // ===== Time Signature × Quantize grid model (DAW-style, two independent pickers) =====
     const PERC_TS = {
-      '2_4':  { sixteenths: 8,  beats: 2, label: '2/4'  },
-      '3_4':  { sixteenths: 12, beats: 3, label: '3/4'  },
-      '4_4':  { sixteenths: 16, beats: 4, label: '4/4'  },
-      '5_4':  { sixteenths: 20, beats: 5, label: '5/4'  },
-      '6_4':  { sixteenths: 24, beats: 6, label: '6/4'  },
-      '6_8':  { sixteenths: 12, beats: 2, label: '6/8'  },
-      '7_8':  { sixteenths: 14, beats: 7, label: '7/8'  },
-      '9_8':  { sixteenths: 18, beats: 3, label: '9/8'  },
-      '12_8': { sixteenths: 24, beats: 4, label: '12/8' }
+      '2_4':  { sixteenths: 8,  beats: 2, metroBeats: 2,  den: 4, label: '2/4'  },
+      '3_4':  { sixteenths: 12, beats: 3, metroBeats: 3,  den: 4, label: '3/4'  },
+      '4_4':  { sixteenths: 16, beats: 4, metroBeats: 4,  den: 4, label: '4/4'  },
+      '5_4':  { sixteenths: 20, beats: 5, metroBeats: 5,  den: 4, label: '5/4'  },
+      '6_4':  { sixteenths: 24, beats: 6, metroBeats: 6,  den: 4, label: '6/4'  },
+      '6_8':  { sixteenths: 12, beats: 2, metroBeats: 6,  den: 8, label: '6/8'  },
+      '7_8':  { sixteenths: 14, beats: 7, metroBeats: 7,  den: 8, label: '7/8'  },
+      '9_8':  { sixteenths: 18, beats: 3, metroBeats: 9,  den: 8, label: '9/8'  },
+      '12_8': { sixteenths: 24, beats: 4, metroBeats: 12, den: 8, label: '12/8' }
     };
     // Standard DAW quantization list (note value per grid step)
     const PERC_QUANT = [
@@ -11584,12 +11584,37 @@
     };
     percTimeSigSelect?.addEventListener('change', (e) => {
       state.percTimeSig = PERC_TS[e.target.value] ? e.target.value : '4_4';
+      // Auto-link the metronome beat count to the selected time signature
+      const ts = PERC_TS[state.percTimeSig];
+      if (ts) { state.beatsPerBar = ts.metroBeats || ts.beats || 4; state.beatUnit = ts.den || 4; }
+      if (typeof buildBeatLeds === 'function') { try { buildBeatLeds(); } catch (_) {} }
       applyGridChange();
     });
     percQuantizeSelect?.addEventListener('change', (e) => {
       if (PERC_QUANT.some((x) => x.key === e.target.value)) state.percQuantize = e.target.value;
       applyGridChange();
     });
+
+    // Play/Stop button in the pattern editor (no need to leave the editor to audition)
+    const edPlayBtn = document.getElementById('percEditorPlayBtn');
+    if (edPlayBtn) {
+      const syncEdPlayLbl = () => {
+        const on = !!(state.isRunning || state.percPlaying);
+        edPlayBtn.textContent = on ? '■ STOP' : '▶ PLAY';
+        edPlayBtn.classList.toggle('btn-go', !on);
+        edPlayBtn.classList.toggle('btn-panic', on);
+      };
+      edPlayBtn.addEventListener('click', () => {
+        const tb = document.getElementById('toggleBtn');
+        if (tb) { tb.click(); setTimeout(syncEdPlayLbl, 80); }
+        else syncEdPlayLbl();
+      });
+      syncEdPlayLbl();
+      const edBackdrop = document.getElementById('percEditorModalBackdrop');
+      if (edBackdrop) {
+        edBackdrop.addEventListener('click', () => { if (edBackdrop.classList.contains('open')) syncEdPlayLbl(); });
+      }
+    }
 
     if (percRateSelect) {
       percRateSelect.addEventListener('change', (e) => {
