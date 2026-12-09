@@ -12845,6 +12845,7 @@
   let masterOn = true;
   let rtaOn = true;
   let _rtaTarget = 'master';
+  let _rtaFollowBus = true; // true => RTA follows the channel being edited; false => always MAIN OUT
   let _rtaTapped = [];
 
   const fmtFreq = (f) => (f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 0 : 1) + ' kHz' : Math.round(f) + ' Hz');
@@ -12978,9 +12979,12 @@
     const nodes = (target === 'master' || !map[target]) ? [masterOutGain] : map[target];
     nodes.forEach((n) => { if (!n) return; try { n.connect(rtaAnalyserNode); _rtaTapped.push(n); } catch (_) {} });
   }
-  document.querySelectorAll('[data-sc-bus]').forEach((p) => p.addEventListener('click', () => { curBus = p.dataset.scBus; curBus = BUSES.includes(curBus) ? curBus : 'perc'; syncBusTarget(); _rtaTarget = curBus; setRtaSource(_rtaTarget); }));
-  document.querySelectorAll('[data-sc-sel]').forEach((b) => b.addEventListener('click', () => { curBus = b.dataset.scSel; curBus = BUSES.includes(curBus) ? curBus : 'perc'; syncBusTarget(); _rtaTarget = curBus; setRtaSource(_rtaTarget); }));
-  $('scEqBusSel')?.addEventListener('change', (e) => { curBus = e.target.value; curBus = BUSES.includes(curBus) ? curBus : 'perc'; syncBusTarget(); _rtaTarget = curBus; setRtaSource(_rtaTarget); });
+  const switchRtaSource = (followBus) => { _rtaFollowBus = followBus; _rtaTarget = followBus ? curBus : 'master'; setRtaSource(_rtaTarget); syncRtaSourceBtn(); };
+  function syncRtaSourceBtn() { const b = $('scRtaSourceBtn'); if (b) { const onMain = !_rtaFollowBus || _rtaTarget === 'master'; b.textContent = onMain ? 'RTA: MAIN' : 'RTA: BUS'; b.classList.toggle('btn-eq-on', _rtaFollowBus && _rtaTarget !== 'master'); } }
+  $('scRtaSourceBtn')?.addEventListener('click', () => switchRtaSource(!_rtaFollowBus));
+  document.querySelectorAll('[data-sc-bus]').forEach((p) => p.addEventListener('click', () => { curBus = p.dataset.scBus; curBus = BUSES.includes(curBus) ? curBus : 'perc'; syncBusTarget(); if (_rtaFollowBus) { _rtaTarget = curBus; setRtaSource(_rtaTarget); } }));
+  document.querySelectorAll('[data-sc-sel]').forEach((b) => b.addEventListener('click', () => { curBus = b.dataset.scSel; curBus = BUSES.includes(curBus) ? curBus : 'perc'; syncBusTarget(); if (_rtaFollowBus) { _rtaTarget = curBus; setRtaSource(_rtaTarget); } }));
+  $('scEqBusSel')?.addEventListener('change', (e) => { curBus = e.target.value; curBus = BUSES.includes(curBus) ? curBus : 'perc'; syncBusTarget(); if (_rtaFollowBus) { _rtaTarget = curBus; setRtaSource(_rtaTarget); } });
 
   $('scBusPan')?.addEventListener('input', () => {
     state.busPan[curBus] = Number($('scBusPan').value);
@@ -13592,7 +13596,11 @@
           let ax, ay;
           if (n.kind === 'band' && n.b) { const ig = !!NO_GAIN_EQ_TYPES[n.b.type]; const adb = ig ? (n.b.type === 'notch' ? -8 : -3) : (n.b.gain || 0); ax = eqFreqToX(Number(n.b.freq) || 1000); ay = eqDbToY(adb); }
           else if (n.kind === 'cut') { ax = eqFreqToX(Number(s[n.key]) || n.def); ay = eqDbToY(0); }
-          if (ax != null) { ctx.beginPath(); ctx.arc(ax, ay, 8, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.6; ctx.stroke(); }
+          if (ax != null) {
+            // Strong, touch-friendly selection ring: outer accent halo + bright core ring
+            ctx.beginPath(); ctx.arc(ax, ay, 12, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fill(); ctx.strokeStyle = 'rgba(120,255,225,0.45)'; ctx.lineWidth = 1; ctx.stroke();
+            ctx.beginPath(); ctx.arc(ax, ay, 8, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 2; ctx.stroke();
+          }
         }
       }
       const hudIdx = _eqCanvasDragBand >= 0 ? _eqCanvasDragBand : _eqCanvasHoverBand;
@@ -13849,6 +13857,7 @@
   BUSES.forEach((k) => { ensureBusEq(k); try { scApplyBusEq(k); } catch (_) {} });
   syncBusTarget();
   syncEqLed();
+  syncRtaSourceBtn();
   setMaster();
   const revB = $('btnScRevOn');
   const revOnState = !!state.revOn;

@@ -978,17 +978,8 @@ OFF</button>
   <div class="s1-toolbar">
     <div class="s1-toolbar-left">
       <div class="mixer-group">
-        <label class="section-label" for="scEqBusSel">BUS</label>
-        <select id="scEqBusSel">
-          <option value="perc">PERC</option>
-          <option value="data">DATA</option>
-          <option value="metro">METRO</option>
-          <option value="sfx">SFX</option>
-        </select>
-      </div>
-      <div class="mixer-group">
         <button type="button" id="btnScRevOn" class="btn-sm btn-eq-on" aria-pressed="false">REVERB: OFF</button>
-        <button type="button" id="btnScEqFlat" class="btn-sm" title="รีเซ็ต EQ ของ bus ที่กำลังแก้ทั้งหมด">EQ Flat</button>
+        <button type="button" id="btnScEqFlat" class="btn-sm" title="รีเซ็ต EQ ของช่องที่กำลังแก้ทั้งหมด">EQ Flat</button>
       </div>
     </div>
     <div class="s1-active-target-pill" id="scActiveTargetPill">
@@ -1011,6 +1002,7 @@ OFF</button>
         </div>
         <div class="s1-dual-actions stage-eq-head-actions">
           <button type="button" id="btnScRta" class="btn-sm btn-eq-on" aria-pressed="true" title="เปิด/ปิด Real-Time Spectrum Analyzer (RTA) หลังกราฟ EQ">RTA: ON</button>
+          <button type="button" id="scRtaSourceBtn" class="btn-sm" title="เปลี่ยนแหล่ง RTA: ดู MAIN OUT หรือช่องที่กำลังแก้ (BUS)">RTA: MAIN</button>
           <div class="stage-cut-group" title="High-Pass Filter (Low-Cut) ตัดย่านทุ่มบวม">
             <button type="button" id="btnStageHpf" class="btn-sm">HPF: OFF</button>
             <label class="stage-hpf-ctrl">
@@ -1205,15 +1197,7 @@ OFF</button>
     </section>
   </div>
 
-  <!-- BUS LAYER BAR -->
-  <div class="stage-layer-bar" id="scBusLayerBar" role="tablist" aria-label="Mixer bus bus">
-    <span class="daw-group-label">BUS:</span>
-    <button type="button" class="daw-pill active" data-sc-bus="perc">PERCUSSION</button>
-    <button type="button" class="daw-pill" data-sc-bus="data">DATA</button>
-    <button type="button" class="daw-pill" data-sc-bus="metro">METRONOME</button>
-    <button type="button" class="daw-pill" data-sc-bus="sfx">SFX</button>
-    <span class="dim-txt sc-layer-hint" style="margin-left:auto;font-size:0.72rem;">แตะชื่อช่องเพื่อเลือกแก้ EQ - กด M/S - ลาก Fader ตั้งระดับ</span>
-  </div>
+  <!-- (Bus layer bar removed: channel strips select the channel to edit) -->
 
   <!-- STUDIO ONE CONSOLE DECK: 4 BUS CHANNELS + FX REVERB + MAIN OUT -->
   <div class="s1-fader-deck">
