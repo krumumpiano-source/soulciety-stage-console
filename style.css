@@ -3007,6 +3007,25 @@
       margin: 0;
       touch-action: none;
     }
+    /* ===== Compact the percussion editor top settings + make the instrument grid
+       fill the remaining height and scroll (so all selected instruments are reachable). ===== */
+    #percEditorModalBackdrop .trim-modal { gap: 4px; }
+    #percEditorModalBackdrop .perc-pad-meta-bar,
+    #percEditorModalBackdrop .pad-tools,
+    #percEditorModalBackdrop .perc-groove-bar,
+    #percEditorModalBackdrop .ez-toolbar-row { flex-shrink: 0; }
+    #percEditorModalBackdrop .perc-pad-meta-bar { gap: 6px; padding: 2px 0; }
+    #percEditorModalBackdrop .pad-tools { gap: 4px; }
+    #percEditorModalBackdrop .pad-tools .btn-sm { padding: 1px 6px; min-height: 21px; font-size: 0.64rem; }
+    #percEditorModalBackdrop .perc-groove-bar { padding: 3px 6px; gap: 5px; }
+    #percEditorModalBackdrop .perc-groove-bar input[type="range"] { height: 22px; }
+    #percEditorModalBackdrop .perc-groove-bar select { min-height: 22px; padding-top: 1px; padding-bottom: 1px; }
+    #percEditorModalBackdrop .ez-toolbar-row { padding: 3px 6px; gap: 4px; }
+    #percEditorModalBackdrop .ez-toolbar-row .btn-sm { min-height: 24px; padding: 2px 7px; font-size: 0.68rem; }
+    #percEditorModalBackdrop .ez-inst-inspector { gap: 6px; min-width: 220px; }
+    #percEditorModalBackdrop .ez-inst-slider-wrap { min-width: 120px; }
+    #percEditorModalBackdrop .pad-row-16 { margin-bottom: 1px; }
+    #percEditorModalBackdrop .pad-grid-scroll { min-height: 150px; padding: 3px; }
     /* EZdrummer Grid Rows & Cells */
     #percEditorModalBackdrop .pad-row-16 {
       gap: 2px;
@@ -3020,8 +3039,8 @@
       justify-content: space-between;
       gap: 6px;
       padding: 0 8px;
-      min-height: 36px;
-      height: 36px;
+      min-height: 30px;
+      height: 30px;
       background: linear-gradient(180deg, #1b1f26 0%, #14171c 100%);
       border: 1px solid #2b303a;
       border-left: 3px solid transparent;
@@ -3049,8 +3068,8 @@
     }
     #percEditorModalBackdrop .beat-pad {
       position: relative;
-      height: 36px;
-      min-height: 36px;
+      height: 30px;
+      min-height: 30px;
       padding: 0;
       border-radius: 3px;
       background: #171a20;
