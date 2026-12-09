@@ -6212,6 +6212,21 @@ body.sc-mixer-full #rightPane { width: 100%; }
 .rb-mix-console .s1-toolbar { display: none; }
 .rb-mix-console .stage-ch-quickbar { display: none; }
 .rb-mix-console .stage-eq-curve-box { height: auto; min-height: 224px; max-height: none; flex: 1 1 auto; }
+/* Move the active-band GAIN/FREQ/Q panel to the RIGHT as a vertical column; the
+   EQ/RTA graph stays on the LEFT, narrower width but still tall — so both fit the screen. */
+.rb-mix-console .stage-eq-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  grid-template-areas: "head head" "workspace panel";
+  gap: 8px;
+}
+.rb-mix-console .s1-dual-head { grid-area: head; }
+.rb-mix-console .stage-eq-workspace { grid-area: workspace; display: flex; flex-direction: column; min-width: 0; }
+.rb-mix-console .sc-eq-single-panel { grid-area: panel; margin-top: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.rb-mix-console .sc-eq-single-row b { min-width: 56px; }
+@media (max-width: 760px) {
+  .rb-mix-console .stage-eq-panel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "workspace" "panel"; }
+}
 .rb-mix-console .sc-eq-single-panel { padding: 4px 7px; gap: 3px; margin-top: 4px; }
 .rb-mix-console .sc-eq-single-row { gap: 6px; }
 .rb-mix-console .sc-eq-single-row input[type="range"] { height: 16px; }
