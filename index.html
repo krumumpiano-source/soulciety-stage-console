@@ -12,14 +12,32 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
   <link rel="manifest" href="./manifest.json" />
   <title>STAGE CONSOLE</title>
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=101" />
+  <style>
+    #scBootSplash{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:#0c0d0e;transition:opacity .35s;}
+    #scBootSplash.hide{opacity:0;pointer-events:none;}
+    .sc-boot-inner{text-align:center;}
+    .sc-boot-logo{width:64px;height:64px;border-radius:16px;background:#1a1e24;border:2px solid #e59a24;color:#ffb838;font-weight:800;font-size:26px;display:flex;align-items:center;justify-content:center;margin:0 auto 10px;}
+    .sc-boot-title{color:#f2f5f9;font-weight:700;letter-spacing:.08em;}
+    .sc-boot-spinner{width:18px;height:18px;border:2px solid #3f4650;border-top-color:#e59a24;border-radius:50%;animation:scspin .8s linear infinite;margin:12px auto 6px;}
+    @keyframes scspin{to{transform:rotate(360deg)}}
+    .sc-boot-sub{color:#7a828f;font-size:.75rem;}
+  </style>
 </head>
 <body>
+  <div id="scBootSplash">
+    <div class="sc-boot-inner">
+      <div class="sc-boot-logo">SC</div>
+      <div class="sc-boot-title">STAGE CONSOLE</div>
+      <div class="sc-boot-spinner"></div>
+      <div class="sc-boot-sub">กำลังโหลด...</div>
+    </div>
+  </div>
   <!-- ==================== TOP STAGE BAR ==================== -->
   <header class="topbar">
     <div class="topbar-left">
       <h1 class="brand-title" style="margin:0;">STAGE CONSOLE</h1>
-      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.0.0</span>
+      <span id="appVersionBadge" class="tag" style="font-size:0.68rem;">v1.0.1</span>
       <button type="button" id="updateAvailablePill" class="update-pill-btn" title="มีเวอร์ชันใหม่พร้อมอัปเดต — กดเพื่อดูรายละเอียด">🔔 อัปเดตใหม่</button>
       <span id="modeBadge" class="tag">STOPPED</span>
       <span id="offlineReadyBadge" class="tag" style="font-size:0.68rem;">PWA</span>
@@ -1831,6 +1849,6 @@ OFF</button>
     </div>
   </div>
 
-  <script src="./js/app.js"></script>
+  <script src="./js/app.js?v=101" defer></script>
 </body>
 </html>

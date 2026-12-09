@@ -1,12 +1,16 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.0.0';
+    const APP_VERSION = '1.0.1';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
     const DISABLE_UPDATE_AND_INSTALL_NUDGES = false;
 
     document.addEventListener('DOMContentLoaded', () => {
+      // Dismiss the boot splash as soon as the app is interactive, so users never stare
+      // at a blank/white screen while the heavy script initialises (add a tick for first paint).
+      const bootSplash = document.getElementById('scBootSplash');
+      if (bootSplash) { setTimeout(() => bootSplash.classList.add('hide'), 200); }
       const badge = document.getElementById('appVersionBadge');
       if (badge) badge.textContent = `v${APP_VERSION}`;
       const label = document.getElementById('appVersionLabel');

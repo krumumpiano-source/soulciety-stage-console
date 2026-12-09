@@ -1,4 +1,4 @@
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const CACHE_NAME = `stage-console-v${APP_VERSION}`;
 const SHELL_ASSETS = [
   './',
@@ -184,7 +184,7 @@ self.addEventListener('fetch', (event) => {
 
   if (isShell) {
     event.respondWith(
-      fetchWithTimeout(new Request(event.request.url, { cache: 'no-cache' }), 2000)
+      fetchWithTimeout(new Request(event.request.url, { cache: 'no-cache' }), 1200)
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
             const clone = networkResponse.clone();

@@ -1,9 +1,26 @@
 {
   "name": "STAGE CONSOLE",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "releaseDate": "2026-12-09",
-  "summary": "STAGE CONSOLE — เริ่มต้นใหม่ในเวอร์ชัน 1.0.0 (อดีต SoulCiety Stage Console v2.x) ปรับโครงสร้างเป็น multi-file (index.html + style.css + js/app.js) พร้อมคอนโซลมิกเซอร์สไตล์ Studio One แบบ Rhythm Box (EQ 4 แถบ + RTA + FX Reverb + Master)",
+  "summary": "STAGE CONSOLE 1.0.1 — อัปเดตอัตโนมัติ: หน้ามิกเซอร์ EQ/RTA ใหม่ (ลากจุดบนกราฟ + พาเนลสไลด์ GAIN/FREQ/Q) ปรับความคมชัดกราฟ และการลบไฟล์ Google Drive เก่าอัตโนมัติ",
   "changelog": [
+    {
+      "version": "1.0.1",
+      "date": "2026-12-09",
+      "title": "อัปเดตหน้ามิกเซอร์ EQ/RTA + อัปเดตอัตโนมัติ",
+      "added": [
+        "Mixer: ปรับ EQ/HPF/LPF ด้วยการแตะ-ลากจุดบนจอ RTA ได้โดยตรง",
+        "พาเนลปรับจุดที่เลือก (GAIN/FREQ/Q พิมพ์ค่าได้, Type/Slope, ON/RESET) ใต้จอ RTA",
+        "ซ่อนความเร็ว (BPM) บนหน้ามิกเซอร์ และให้ RTA แสดงตลอดเวลา",
+        "ลบไฟล์ Google Drive เก่าอัตโนมัติเมื่อสลับโฟลเดอร์"
+      ],
+      "improved": [
+        "กราฟ EQ/RTA คมชัดขึ้น (ปรับความละเอียด canvas ตามจอ)",
+        "แถบ toolbar มิกเซอร์ไม่ทับซ้อน กระชับ และจุในจอได้มากขึ้น",
+        "จอ splash กำลังโหลดก่อนเข้าแอป (ลดการค้างจอขาว)",
+        "Service Worker เวอร์ชันใหม่ — บังคับโหลดไฟล์ใหม่จาก network แน่นอน (อัปเดตไม่ต้องติดตั้งใหม่)"
+      ]
+    },
     {
       "version": "1.0.0",
       "date": "2026-12-09",
