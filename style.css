@@ -6232,6 +6232,12 @@ body.sc-mixer-full #rightPane { width: 100%; }
 .rb-mix-console.sc-send-mode .fader-strip .fader-db-readout { color: var(--accent-hi); font-weight: 800; }
 .rb-mix-console.sc-send-mode .fader-strip .v-fader-input { accent-color: var(--accent); }
 .rb-mix-console #scFxReverbStrip.send-active { box-shadow: inset 0 0 0 2px var(--brand); }
+/* Mixer quick controls (REVERB / EQ Flat / AUTO HANDOFF / Reset) restored into the
+   empty middle of the top pane-head — shown only while the mixer is open. */
+#rightPane > .pane-head .sc-mixer-top-buttons { display: none; align-items: center; gap: 6px; }
+#rightPane > .pane-head .sc-mixer-top-buttons .btn-sm { padding: 3px 8px; font-size: 0.64rem; white-space: nowrap; }
+body.sc-mixer-full #rightPane > .pane-head .sc-mixer-top-buttons { display: inline-flex; margin-left: auto; margin-right: 6px; }
+body.sc-mixer-full #rightPane > .pane-head .seg-tabs { margin-left: 0; }
 .rb-mix-console .sc-eq-single-panel { padding: 4px 7px; gap: 3px; margin-top: 4px; }
 .rb-mix-console .sc-eq-single-row { gap: 6px; }
 .rb-mix-console .sc-eq-single-row input[type="range"] { height: 16px; }

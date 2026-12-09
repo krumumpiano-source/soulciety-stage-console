@@ -254,6 +254,12 @@ OFF</button>
         <h2 class="pane-title" id="rightViewTitle" style="display:none;">METRONOME</h2>
         <span id="autoLinkBadge" class="tag" style="display:none;">METRO → R · PERC → L</span>
         <div id="beatLeds" class="beat-row" aria-label="Beat LED Indicator"></div>
+        <div id="scMixerTopButtons" class="sc-mixer-top-buttons" aria-label="Mixer quick controls">
+          <button type="button" id="btnScRevOn" class="btn-sm btn-eq-on" aria-pressed="false" title="เปิด/ปิด Reverb Return">REVERB: OFF</button>
+          <button type="button" id="btnScEqFlat" class="btn-sm" title="รีเซ็ต EQ ของช่องที่กำลังแก้ทั้งหมด">EQ Flat</button>
+          <button type="button" id="autoHandoffBtn" class="btn-sm btn-on guard" aria-pressed="true" title="AUTO HANDOFF: สลับเมโทรนอม/เพอร์คัสชันให้ถูกข้างอัตโนมัติตามเพลง">AUTO HANDOFF: ON</button>
+          <button type="button" id="btnScMasterReset" class="btn-sm btn-stop" title="รีเซ็ต Master + Fader ทุกช่องกลับค่าเริ่มต้น">Reset</button>
+        </div>
         <div class="seg-tabs" role="tablist" aria-label="Right console views">
           <button type="button" role="tab" aria-selected="true" class="seg-tab active" data-right-tab="metronome">METRONOME</button>
           <button type="button" role="tab" aria-selected="false" class="seg-tab" data-right-tab="percussion">PERCUSSION</button>
@@ -978,17 +984,8 @@ OFF</button>
   <div class="s1-toolbar">
     <div class="s1-toolbar-left">
       <div class="mixer-group">
-        <button type="button" id="btnScRevOn" class="btn-sm btn-eq-on" aria-pressed="false">REVERB: OFF</button>
-        <button type="button" id="btnScEqFlat" class="btn-sm" title="รีเซ็ต EQ ของช่องที่กำลังแก้ทั้งหมด">EQ Flat</button>
+        <span id="scActiveTargetPill" class="sc-mixer-target" aria-live="polite">EDITING <b id="scActiveTargetName">PERC</b></span>
       </div>
-    </div>
-    <div class="s1-active-target-pill" id="scActiveTargetPill">
-      <span class="s1-target-kicker">EDITING</span>
-      <strong id="scActiveTargetName">PERC</strong>
-    </div>
-    <div class="s1-toolbar-right">
-      <button type="button" id="autoHandoffBtn" class="btn-sm btn-on guard" aria-pressed="true" title="AUTO HANDOFF: สลับเมโทรนอม/เพอร์คัสชันให้ถูกข้างอัตโนมัติตามเพลง">AUTO HANDOFF: ON</button>
-      <button type="button" id="btnScMasterReset" class="btn-sm btn-stop" title="รีเซ็ต Master + Fader ทุก bus กลับค่าเริ่มต้น">Reset</button>
     </div>
   </div>
 
