@@ -2227,6 +2227,7 @@
       rightView: 'metronome',
       autoLinkPercWithMetro: false,
       percPlaying: false,
+      percAuditionOnly: false, // true = play ONLY percussion (silent metronome) while composing
       activeStepLength: 16,
       percGridMode: '16_4',
       percTimeSig: '4_4',
@@ -6097,6 +6098,11 @@
     function scheduleMetronomeNote(beatIndex, subStepIndex, time) {
       const handedOffToData = handleBarDownbeatTransitions(beatIndex, subStepIndex, time);
       if (handedOffToData || state.isDataPlaying) return;
+      if (state.percAuditionOnly) {
+        // Audition mode (composing): keep the beat/step highlight but play NO metronome click / count-in
+        uiQueue.push({ time, beatIndex, subStepIndex, isBeat1: beatIndex === 0 && subStepIndex === 0 });
+        return;
+      }
       triggerClickSound(time, beatIndex, subStepIndex);
       uiQueue.push({ time, beatIndex, subStepIndex, isBeat1: beatIndex === 0 && subStepIndex === 0 });
     }
@@ -10397,6 +10403,7 @@
           stopMasterClock();
         }
       } else {
+        state.percAuditionOnly = false; // normal metronome start brings back the click
         await startMasterClock();
       }
     });
@@ -11595,19 +11602,34 @@
       applyGridChange();
     });
 
-    // Play/Stop button in the pattern editor (no need to leave the editor to audition)
+    // PLAY button in the pattern editor: play ONLY the percussion groove (metronome is SILENT)
     const edPlayBtn = document.getElementById('percEditorPlayBtn');
     if (edPlayBtn) {
       const syncEdPlayLbl = () => {
-        const on = !!(state.isRunning || state.percPlaying);
+        const on = !!(state.isRunning && state.percAuditionOnly);
         edPlayBtn.textContent = on ? '■ STOP' : '▶ PLAY';
         edPlayBtn.classList.toggle('btn-go', !on);
         edPlayBtn.classList.toggle('btn-panic', on);
       };
-      edPlayBtn.addEventListener('click', () => {
-        const tb = document.getElementById('toggleBtn');
-        if (tb) { tb.click(); setTimeout(syncEdPlayLbl, 80); }
-        else syncEdPlayLbl();
+      edPlayBtn.addEventListener('click', async () => {
+        if (state.isDataPlaying) { notify('Data Track กำลังเล่น — เพอคัสชันเล่นพร้อมกันไม่ได้'); return; }
+        if (state.isRunning && state.percAuditionOnly) {
+          state.percAuditionOnly = false;
+          stopMasterClock();
+          syncEdPlayLbl();
+          return;
+        }
+        // Stop any normal metronome first, then start percussion-only audition
+        if (state.isRunning) stopMasterClock();
+        if (!state.percEnabled) {
+          state.percEnabled = true;
+          const pe = document.getElementById('percEnableBtn');
+          if (pe) { pe.classList.add('btn-on'); pe.textContent = 'PERC: ON'; }
+        }
+        state.percAuditionOnly = true;
+        setPercPlaying(true);
+        try { await startMasterClock(); } catch (_) {}
+        setTimeout(syncEdPlayLbl, 80);
       });
       syncEdPlayLbl();
       const edBackdrop = document.getElementById('percEditorModalBackdrop');
