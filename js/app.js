@@ -13480,6 +13480,22 @@
     consider(5, eqFreqToX(Number(s.lpfFreq) || 18000), eqDbToY(0));
     return bestIdx;
   }
+  // Keep the canvas buffer at its on-screen size (× devicePixelRatio) so the
+  // EQ curve / RTA waveform render sharp instead of being CSS-stretched into
+  // a low-res, pixelated image. Guarded, so it only reallocates on a real change.
+  function fitEqCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const pr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+    const w = Math.max(320, Math.round(rect.width * pr));
+    const h = Math.max(120, Math.round(rect.height * pr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+  fitEqCanvas();
+  window.addEventListener('resize', fitEqCanvas);
   function drawEqCurve() {
     const ctx = canvas.getContext('2d');
     const w = canvas.width, h = canvas.height;
@@ -13794,6 +13810,7 @@
           if (mR) mR.style.height = p.toFixed(1) + '%';
         }
       }
+      fitEqCanvas();
       drawEqCurve();
     } catch (e) {
       // Throttled: surface silent mixer-loop errors in the console instead of hiding them
