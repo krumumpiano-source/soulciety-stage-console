@@ -12895,6 +12895,38 @@
   }
   BUSES.forEach(ensureBusEq);
 
+  /* ---------------- REVERB SEND MODE (channel faders become send sliders) ---------------- */
+  let _scRevSendMode = false;
+  function scEnableRevReturn() {
+    if (!state.revOn) {
+      state.revOn = true;
+      try { scApplyRevAll(); } catch (_) {}
+      const mix = $('scFxReverbMix'); if (mix) { mix.classList.add('is-on'); mix.textContent = 'MIX: ON'; }
+      const mute = $('scFxReverbMute'); if (mute) { mute.classList.remove('is-muted'); mute.setAttribute('aria-pressed', 'false'); }
+    }
+  }
+  function scSyncFaderUIMode() {
+    const bay = document.querySelector('.rb-mix-console');
+    if (bay) bay.classList.toggle('sc-send-mode', _scRevSendMode);
+    const revStrip = $('scFxReverbStrip');
+    if (revStrip) revStrip.classList.toggle('send-active', _scRevSendMode);
+    const rn = $('scSendModeBtn');
+    if (rn) { rn.textContent = _scRevSendMode ? 'VOL' : 'SEND'; rn.classList.toggle('is-on', _scRevSendMode); }
+    BUSES.forEach((id) => {
+      const f = $('scCtlFader-' + id), db = $('scDb-' + id);
+      if (_scRevSendMode) {
+        if (f) { f.min = '0'; f.max = '1'; f.step = '0.01'; f.value = String(state.busRev[id] || 0); }
+        if (db) db.textContent = Math.round((state.busRev[id] || 0) * 100) + '%';
+      } else {
+        const v = scGain[id] != null ? scGain[id] : 1;
+        if (f) { f.min = '0'; f.max = '1.5'; f.step = '0.01'; f.value = String(v); }
+        if (db) db.textContent = scDb(v);
+      }
+    });
+  }
+  function setScSendMode(on) { _scRevSendMode = on; scSyncFaderUIMode(); }
+  $('scSendModeBtn')?.addEventListener('click', () => setScSendMode(!_scRevSendMode));
+
   /* ---------------- Channel strip faders / mute / solo / pan ---------------- */
   function setBusLevel(id, val) {
     const pan = state.busPan[id] || 0;
@@ -12928,10 +12960,19 @@
     const f = $('scCtlFader-' + id);
     if (f) f.value = String(scGain[id] != null ? scGain[id] : 1);
     f?.addEventListener('input', () => {
-      scGain[id] = Number(f.value);
-      applyStrip(id);
-      try { persistConsolePreferences(); } catch (_) {}
-      if (typeof autoSaveLoadedSongMeta === 'function') try { autoSaveLoadedSongMeta(); } catch (_) {}
+      if (_scRevSendMode) {
+        state.busRev[id] = Number(f.value);
+        if (!state.revOn && state.busRev[id] > 0) scEnableRevReturn();
+        try { scApplyRevAll(); } catch (_) {}
+        const db = $('scDb-' + id); if (db) db.textContent = Math.round(state.busRev[id] * 100) + '%';
+        $('scBusRev')?.setAttribute('aria-valuenow', String(state.busRev[id]));
+        try { persistConsolePreferences(); } catch (_) {}
+      } else {
+        scGain[id] = Number(f.value);
+        applyStrip(id);
+        try { persistConsolePreferences(); } catch (_) {}
+        if (typeof autoSaveLoadedSongMeta === 'function') try { autoSaveLoadedSongMeta(); } catch (_) {}
+      }
     });
   });
   document.querySelectorAll('[data-sc-mute]').forEach((b) => {
