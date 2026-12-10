@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.1.6';
+    const APP_VERSION = '1.1.7';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -2398,7 +2398,7 @@
       subdivisionPattern: 'quarter',
       pendingSubdivisionPattern: null,
       accentBeat1: true,
-      metroSoundKit: 1,
+      metroSoundKit: 11, // default CLEAR kit: clear & gentle, cuts through loud music
       metroAccentVol: 1.0,
       metroBeatVol: 1.0,
       metroSubVol: 1.0,
@@ -2584,7 +2584,8 @@
       7: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-7-hi.wav', beat: './audio/metronome-7-mid.wav', sub: './audio/metronome-7-low.wav' } },
       8: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-8-hi.wav', beat: './audio/metronome-8-mid.wav', sub: './audio/metronome-8-low.wav' } },
       9: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-9-hi.wav', beat: './audio/metronome-9-mid.wav', sub: './audio/metronome-9-low.wav' } },
-      10: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-10-hi.wav', beat: './audio/metronome-10-mid.wav', sub: './audio/metronome-10-low.wav' } }
+      10: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-10-hi.wav', beat: './audio/metronome-10-mid.wav', sub: './audio/metronome-10-low.wav' } },
+      11: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-11-hi.wav', beat: './audio/metronome-11-mid.wav', sub: './audio/metronome-11-low.wav' } }
     };
     const metroSampleSlots = {
       accent: { buffer: null, name: 'Bundled Kit Hi' },
@@ -12401,7 +12402,7 @@
           state.subdivision = SUBDIVISION_PATTERNS[state.subdivisionPattern].durations.length;
         }
         if (typeof prefs.accentBeat1 === 'boolean') state.accentBeat1 = prefs.accentBeat1;
-        if (typeof prefs.metroSoundKit === 'number' && prefs.metroSoundKit >= 1 && prefs.metroSoundKit <= 10) state.metroSoundKit = prefs.metroSoundKit;
+        if (typeof prefs.metroSoundKit === 'number' && prefs.metroSoundKit >= 1 && prefs.metroSoundKit <= 12) state.metroSoundKit = prefs.metroSoundKit;
         if (typeof prefs.metroAccentVol === 'number') state.metroAccentVol = prefs.metroAccentVol;
         if (typeof prefs.metroBeatVol === 'number') state.metroBeatVol = prefs.metroBeatVol;
         if (typeof prefs.metroSubVol === 'number') state.metroSubVol = prefs.metroSubVol;
