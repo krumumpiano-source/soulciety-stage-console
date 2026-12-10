@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.1.7';
+    const APP_VERSION = '1.1.8';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -2585,7 +2585,8 @@
       8: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-8-hi.wav', beat: './audio/metronome-8-mid.wav', sub: './audio/metronome-8-low.wav' } },
       9: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-9-hi.wav', beat: './audio/metronome-9-mid.wav', sub: './audio/metronome-9-low.wav' } },
       10: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-10-hi.wav', beat: './audio/metronome-10-mid.wav', sub: './audio/metronome-10-low.wav' } },
-      11: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-11-hi.wav', beat: './audio/metronome-11-mid.wav', sub: './audio/metronome-11-low.wav' } }
+      11: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-11-hi.wav', beat: './audio/metronome-11-mid.wav', sub: './audio/metronome-11-low.wav' } },
+      12: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-12-hi.wav', beat: './audio/metronome-12-mid.wav', sub: './audio/metronome-12-low.wav' } }
     };
     const metroSampleSlots = {
       accent: { buffer: null, name: 'Bundled Kit Hi' },
