@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.1.4';
+    const APP_VERSION = '1.1.5';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
