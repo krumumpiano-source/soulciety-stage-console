@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.1.5';
+    const APP_VERSION = '1.1.6';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -2480,7 +2480,7 @@
       sfxSelectedPad: 0,
       sfxFullLevel: true,
       masterOutGain: 1.0,
-      limiterOn: false,
+      limiterOn: true, // default ON: master limiter active protects the output
       limiterThresh: -1.0,
       limiterCeiling: -0.5,
       scMixerEq: null
@@ -14364,7 +14364,7 @@
   $('btnScMasterReset')?.addEventListener('click', () => {
     [['perc', 1], ['data', 1], ['metro', 1], ['sfx', 0.85]].forEach(([k, v]) => { scGain[k] = v; state.busPan[k] = 0; applyStrip(k); });
     state.masterOutGain = 1; masterOn = true;
-    state.limiterOn = false; state.limiterThresh = -1.0; state.limiterCeiling = -0.5;
+    state.limiterOn = true; state.limiterThresh = -1.0; state.limiterCeiling = -0.5; // reset returns limiter to ON (default)
     try { applyLimiterSettings(); } catch (_) {}
     syncLimiterUI();
     const p = $('scMasterPower'); if (p) { p.classList.add('is-on'); p.textContent = 'ON'; }
