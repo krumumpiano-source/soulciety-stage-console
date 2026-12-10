@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.0.7';
+    const APP_VERSION = '1.1.0';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -2578,7 +2578,13 @@
       1: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-1-hi.wav', beat: './audio/metronome-1-mid.wav', sub: './audio/metronome-1-low.wav' } },
       2: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-2-hi.wav', beat: './audio/metronome-2-mid.wav', sub: './audio/metronome-2-low.wav' } },
       3: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-3-hi.wav', beat: './audio/metronome-3-mid.wav', sub: './audio/metronome-3-low.wav' } },
-      4: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-4-hi.wav', beat: './audio/metronome-4-mid.wav', sub: './audio/metronome-4-low.wav' } }
+      4: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-4-hi.wav', beat: './audio/metronome-4-mid.wav', sub: './audio/metronome-4-low.wav' } },
+      5: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-5-hi.wav', beat: './audio/metronome-5-mid.wav', sub: './audio/metronome-5-low.wav' } },
+      6: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-6-hi.wav', beat: './audio/metronome-6-mid.wav', sub: './audio/metronome-6-low.wav' } },
+      7: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-7-hi.wav', beat: './audio/metronome-7-mid.wav', sub: './audio/metronome-7-low.wav' } },
+      8: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-8-hi.wav', beat: './audio/metronome-8-mid.wav', sub: './audio/metronome-8-low.wav' } },
+      9: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-9-hi.wav', beat: './audio/metronome-9-mid.wav', sub: './audio/metronome-9-low.wav' } },
+      10: { accent: null, beat: null, sub: null, urls: { accent: './audio/metronome-10-hi.wav', beat: './audio/metronome-10-mid.wav', sub: './audio/metronome-10-low.wav' } }
     };
     const metroSampleSlots = {
       accent: { buffer: null, name: 'Bundled Kit Hi' },
@@ -12339,7 +12345,7 @@
           state.subdivision = SUBDIVISION_PATTERNS[state.subdivisionPattern].durations.length;
         }
         if (typeof prefs.accentBeat1 === 'boolean') state.accentBeat1 = prefs.accentBeat1;
-        if (typeof prefs.metroSoundKit === 'number' && prefs.metroSoundKit >= 1 && prefs.metroSoundKit <= 4) state.metroSoundKit = prefs.metroSoundKit;
+        if (typeof prefs.metroSoundKit === 'number' && prefs.metroSoundKit >= 1 && prefs.metroSoundKit <= 10) state.metroSoundKit = prefs.metroSoundKit;
         if (typeof prefs.metroAccentVol === 'number') state.metroAccentVol = prefs.metroAccentVol;
         if (typeof prefs.metroBeatVol === 'number') state.metroBeatVol = prefs.metroBeatVol;
         if (typeof prefs.metroSubVol === 'number') state.metroSubVol = prefs.metroSubVol;
