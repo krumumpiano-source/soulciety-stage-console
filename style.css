@@ -4121,7 +4121,7 @@
 .sc-mute[aria-pressed="true"] { background:var(--danger); color:#fff; border-color:var(--danger-hi); }
 .v-fader-well { position:relative; width:100%; height:150px; display:flex; align-items:center; justify-content:center; background:var(--well); border:1px solid var(--line); border-radius:var(--radius-sm); overflow:hidden; }
 .v-fader-scale { position:absolute; left:4px; top:6px; bottom:6px; width:6px; border-radius:2px; background:linear-gradient(180deg,#2c313a,#1b1e23); }
-input[type="range"].v-fader-input { -webkit-appearance:none; appearance:none; width:132px; height:22px; transform:rotate(-90deg); background:transparent; cursor:ns-resize; margin:0; }
+input[type="range"].v-fader-input { -webkit-appearance:none; appearance:none; width:132px; height:22px; transform:rotate(-90deg); background:transparent; cursor:ns-resize; touch-action:none; margin:0; }
 input[type="range"].v-fader-input::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:linear-gradient(90deg,#1b1e23,#2c313a 64%,#ffd34d 66%,#ffd34d 68%,#2c313a 70%,#d98218 100%); border:1px solid #2b2f36; }
 input[type="range"].v-fader-input::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:22px; height:16px; margin-top:-6px; border-radius:3px; background:linear-gradient(90deg,#9aa2b0,#d5dae3 45%,#16181c 50%,#d5dae3 55%,#9aa2b0); border:1px solid #16181c; box-shadow:0 2px 5px rgba(0,0,0,.75); }
 .fader-db-readout { font-family:var(--font-mono); font-size:0.7rem; color:var(--ink-sec); margin-top:2px; }
@@ -4373,6 +4373,7 @@ input[type="range"].v-fader-input {
   transform: rotate(-90deg);
   background: transparent;
   cursor: ns-resize;
+  touch-action: none;
   margin: 0;
 }
 

@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.0.6';
+    const APP_VERSION = '1.0.7';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -11122,6 +11122,54 @@
         const el = e.target;
         if (!el || el.tagName !== 'INPUT' || el.type !== 'range' || el.disabled) return;
         resetRangeToDefault(el);
+      });
+    })();
+
+    // Vertical mixer faders are a CSS-rotated <input type=range>. On touch (iOS/Android)
+    // a rotated range input maps the finger to the WRONG axis, so the thumb snaps to the
+    // top/bottom edge and sticks there. We drive the value manually from the pointer's Y
+    // coordinate (top = max, bottom = min) instead of relying on the native slider.
+    (function initVerticalFaderDrag() {
+      function setFromY(input, clientY) {
+        const rect = input.getBoundingClientRect();
+        const h = rect.height || 1;
+        let ratio = 1 - (clientY - rect.top) / h;
+        ratio = ratio < 0 ? 0 : (ratio > 1 ? 1 : ratio);
+        const low = Number.isFinite(parseFloat(input.min)) ? parseFloat(input.min) : 0;
+        const high = Number.isFinite(parseFloat(input.max)) ? parseFloat(input.max) : 100;
+        const step = parseFloat(input.step);
+        let v = low + (high - low) * ratio;
+        if (Number.isFinite(step) && step > 0) {
+          v = Math.round(v / step) * step;
+          const decimals = (String(step).split('.')[1] || '').length;
+          v = Number(v.toFixed(Math.min(decimals, 4)));
+        }
+        v = Math.max(low, Math.min(high, v));
+        if (input.value !== String(v)) {
+          input.value = String(v);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      document.querySelectorAll('input[type="range"].v-fader-input').forEach((input) => {
+        let dragging = false;
+        const stop = () => { dragging = false; };
+        input.addEventListener('pointerdown', (e) => {
+          if (e.button !== undefined && e.button !== 0) return;
+          if (e.defaultPrevented) return; // double-tap-to-reset already handled it
+          e.preventDefault();
+          dragging = true;
+          try { input.setPointerCapture(e.pointerId); } catch (_) {}
+          setFromY(input, e.clientY);
+        });
+        input.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          e.preventDefault();
+          setFromY(input, e.clientY);
+        });
+        input.addEventListener('pointerup', stop);
+        input.addEventListener('pointercancel', stop);
+        input.addEventListener('lostpointercapture', stop);
       });
     })();
 
