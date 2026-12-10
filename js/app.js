@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.0.4';
+    const APP_VERSION = '1.0.5';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -1603,6 +1603,7 @@
       try {
         await initAudioGraph();
         await ensureAudioRunning();
+        await ensureInstrumentBuffers(inst);
         // Auditions always route to the always-on preview bus (audible even when the sequencer
         // is stopped). Follow the perc fader, but keep a clearly audible centered level.
         if (percPreviewGainL && percPreviewGainR) {
@@ -4082,6 +4083,35 @@
       return p;
     }
 
+    // Lazy per-instrument loader: decode a percussion instrument's layers only when it is actually
+    // auditioned or played. This stops the app from downloading+decoding the whole ~80MB sample
+    // library on startup / first tap (which froze the iPad on "loading").
+    const percBufferLoadPromises = new Map();
+    function ensureInstrumentBuffers(inst) {
+      if (!audioCtx || !inst || !inst.urls) return Promise.resolve();
+      const missing = [1, 2, 3, 4].filter((l) => inst.urls[l] && !inst.buffers[l]);
+      if (!missing.length) return Promise.resolve();
+      const inflight = percBufferLoadPromises.get(inst.id);
+      if (inflight) return inflight;
+      const p = Promise.all(missing.map(async (lvl) => {
+        try {
+          const resp = await fetch(inst.urls[lvl]);
+          if (!resp.ok) return;
+          const raw = await resp.arrayBuffer();
+          const buf = await audioCtx.decodeAudioData(raw);
+          if (buf && !inst.buffers[lvl]) inst.buffers[lvl] = buf;
+        } catch (_) {}
+      })).finally(() => percBufferLoadPromises.delete(inst.id));
+      percBufferLoadPromises.set(inst.id, p);
+      return p;
+    }
+    async function ensurePatternBuffersLoaded() {
+      if (!audioCtx) return;
+      await Promise.all(percussionInstruments
+        .filter((inst) => Array.isArray(inst.steps) && inst.steps.some((v) => v > 0))
+        .map((inst) => ensureInstrumentBuffers(inst)));
+    }
+
     function ensureBundledSamplesLoaded() {
       if (bundledSamplesPromise) return bundledSamplesPromise;
       const badge = document.getElementById('bundledAudioBadge');
@@ -4113,18 +4143,9 @@
           }
         });
 
-        // 3. 13-Piece Percussion (31 WAVs)
-        percussionInstruments.forEach((inst) => {
-          if (!inst.urls) return;
-          [1, 2, 3, 4].forEach((lvl) => {
-            if (!inst.buffers[lvl] && inst.urls[lvl]) {
-              jobs.push(async () => {
-                const buf = await fetchAndDecodeWav(inst.urls[lvl], cacheMap);
-                if (buf && !inst.buffers[lvl]) inst.buffers[lvl] = buf;
-              });
-            }
-          });
-        });
+        // 3. Percussion instruments are loaded LAZILY via ensureInstrumentBuffers() only when a
+        //    pad/step is auditioned or a pattern is played — never eagerly (that would download
+        //    the whole ~80MB sample library up-front and stall the iPad).
 
         // 4. 8 Live Stage SFX Pads (8 WAVs)
         sfxPads.forEach((pad) => {
@@ -6615,8 +6636,10 @@
     async function startMasterClockImpl() {
       await initAudioGraph();
       await ensureAudioRunning();
-      // Ensure bundled metronome/percussion WAVs are decoded before Beat 1 so sound never switches mid-bar
+      // Ensure the (small) metronome/sfx WAVs are decoded before Beat 1; percussion layers load
+      // on demand for only the instruments used, so pressing PLAY starts instantly.
       await ensureBundledSamplesLoaded();
+      if (state.percPlaying) await ensurePatternBuffersLoaded();
       await requestScreenWakeLock();
       state.ritardAutoStopScheduled = false;
       clearTimeout(state.ritardAutoStopTimer);
@@ -8151,7 +8174,7 @@
         span.textContent = inst ? inst.name : ('แป้น ' + (idx + 1));
         if (!inst) span.style.opacity = 0.45;
         pad.appendChild(span);
-        pad.addEventListener('pointerdown', (e) => {
+        pad.addEventListener('pointerdown', async (e) => {
           e.preventDefault();
           const id2 = livePadSlots[idx];
           const inst2 = id2 ? percussionInstruments.find((i) => i.id === id2) : null;
@@ -8159,7 +8182,7 @@
             livePadSelectedIdx = idx; renderLivePadGrid(); renderLiveSoundBrowser(); return;
           }
           const vel = livePadVel(e, pad);
-          if (audioCtx && audioCtx.state !== 'running') { try { audioCtx.resume(); } catch (_) {} }
+          try { await initAudioGraph(); await ensureAudioRunning(); await ensureInstrumentBuffers(inst2); } catch (_) {}
           triggerPercussionLayer(inst2, 3, audioCtx ? audioCtx.currentTime : 0, vel, true);
           flashLivePad(pad);
         });
@@ -8341,6 +8364,7 @@
               if (inst.steps[absStep] > 0) {
                 try {
                   await initAudioGraph(); await ensureAudioRunning();
+                  await ensureInstrumentBuffers(inst);
                   triggerPercussionLayer(inst, inst.steps[absStep], audioCtx.currentTime, null, true);
                 } catch (_) {}
               }
@@ -8368,6 +8392,7 @@
             if (nextVal > 0 && !state.percPlaying) {
               try {
                 await initAudioGraph(); await ensureAudioRunning();
+                await ensureInstrumentBuffers(inst);
                 triggerPercussionLayer(inst, nextVal, audioCtx.currentTime, null, true);
               } catch (_) {}
             }
@@ -10329,6 +10354,7 @@
         await initAudioGraph();
         await ensureAudioRunning();
         await ensureBundledSamplesLoaded();
+        await ensurePatternBuffersLoaded();
         await requestScreenWakeLock();
 
         // 3) If master clock is NOT running yet -> load & start cleanly from Beat 1 right away
@@ -10402,6 +10428,7 @@
       await initAudioGraph();
       await ensureAudioRunning();
       await ensureBundledSamplesLoaded();
+      await ensurePatternBuffersLoaded();
       if (!state.isRunning || state.isDataPlaying) return;
       // Join on the exact next unscheduled main beat of the running metronome (never clamp/shift phase!)
       const g = getActivePercGrid();
