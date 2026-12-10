@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.1.2';
+    const APP_VERSION = '1.1.3';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -13399,13 +13399,23 @@
         renderDriveLibraryList();
         return;
       }
-      if (driveState.syncing || !navigator.onLine) return;
+      if (!navigator.onLine) return;
+      // Allow a manual (forceNoCache) retry to break out of a stuck "syncing" state.
+      if (driveState.syncing && !forceNoCache) return;
       driveState.syncing = true;
       const syncBtn = document.getElementById('driveSyncNowBtn');
       if (syncBtn) syncBtn.textContent = '↻ SYNCING...';
       try {
         const url = `${DRIVE_SYNC_API}/list?folderId=${encodeURIComponent(driveState.folderId)}${forceNoCache ? '&nocache=1' : ''}`;
-        const resp = await fetch(url);
+        // 15s timeout so a slow/hung request can never leave the catalog stuck "syncing".
+        const driveCtl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const driveTimer = driveCtl ? setTimeout(() => driveCtl.abort(), 15000) : null;
+        let resp;
+        try {
+          resp = await fetch(url, driveCtl ? { signal: driveCtl.signal } : {});
+        } finally {
+          if (driveTimer) clearTimeout(driveTimer);
+        }
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data = await resp.json();
         if (Array.isArray(data.files)) {
@@ -13497,6 +13507,16 @@
       saveLinkBtn?.addEventListener('click', applyAndSaveDriveLink);
       linkInput?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); applyAndSaveDriveLink(); }
+      });
+      // Auto-load as soon as a valid Drive folder link is pasted/typed — no need to
+      // press ไป บันทึก & ซิงก์ manually.
+      let driveLinkAutoTimer = null;
+      linkInput?.addEventListener('input', () => {
+        clearTimeout(driveLinkAutoTimer);
+        driveLinkAutoTimer = setTimeout(() => {
+          const raw = (linkInput.value || '').trim();
+          if (raw && parseDriveFolderIdFromInput(raw)) applyAndSaveDriveLink();
+        }, 700);
       });
 
       clearLinkBtn?.addEventListener('click', async () => {
