@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.1.3';
+    const APP_VERSION = '1.1.4';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -12533,7 +12533,7 @@
 
       syncAllMixerSlidersUI();
       syncMetroAndPercLayerSliders();
-      syncLimiterUI();
+      try { syncLimiterUI(); } catch (_) {} // guard: syncLimiterUI lives in the mixer-init scope, not here
 
       syncPercGrooveControlsUI();
       stepLen8Btn.classList.toggle('btn-on', false);
@@ -12623,11 +12623,13 @@
           }
         });
       }
+      // Safety: never let a slow/hung IndexedDB read block the rest of startup.
+      const dbT = (p) => { let t; return Promise.race([p, new Promise((r) => { t = setTimeout(() => r(null), 3000); })]).then((v) => { clearTimeout(t); return v; }); };
       try {
-        const savedTune = await loadSettingFromDB('perc_tune_v1');
+        const savedTune = await dbT(loadSettingFromDB('perc_tune_v1'));
         if (savedTune) percussionInstruments.forEach((i) => { if (typeof savedTune[i.id] === 'number') i.tune = savedTune[i.id]; });
       } catch (_) {}
-      const savedGroove = await loadSettingFromDB('custom_perc_groove');
+      const savedGroove = await dbT(loadSettingFromDB('custom_perc_groove'));
       if (Array.isArray(savedGroove)) {
         savedGroove.forEach((savedInst) => {
           const target = percussionInstruments.find((i) => i.id === savedInst.id);
@@ -12644,9 +12646,9 @@
         }
       } catch (_) {}
       if (keepImportedQueue) {
-        state.setlistItems = await getAllSetlistItemsFromDB();
+        state.setlistItems = (await dbT(getAllSetlistItemsFromDB())) || [];
       } else {
-        await clearAndReplaceSetlistInDB([]);
+        await dbT(clearAndReplaceSetlistInDB([]));
         state.setlistItems = [];
       }
       state.activeSetlistIndex = -1;
@@ -13515,7 +13517,15 @@
         clearTimeout(driveLinkAutoTimer);
         driveLinkAutoTimer = setTimeout(() => {
           const raw = (linkInput.value || '').trim();
-          if (raw && parseDriveFolderIdFromInput(raw)) applyAndSaveDriveLink();
+          if (!raw) return;
+          if (parseDriveFolderIdFromInput(raw)) { applyAndSaveDriveLink(); return; }
+          // Give feedback instead of staying silent when the pasted link is not recognized.
+          if (/drive\.google\.com|drive\.usercontent\.google/.test(raw)) {
+            const isFileLink = /\/file\/d\/[a-zA-Z0-9_-]{10,80}/.test(raw);
+            notify(isFileLink
+              ? 'ลิงก์นี้เป็นไฟล์ (ไฟล์เดียว) ไม่ใช่โฟลเดอร์ — เปิดโฟลเดอร์ แล้ว copy ลิงก์จากแถบที่อยู่ (/drive/folders/…)'
+              : 'ลิงก์ Google Drive ที่วางยังจำไม่ได้ (ควรเป็น /drive/folders/<ID>) — ลองกดปุ่ม บันทึก & ซิงก์ หรือส่ง Folder ID มาให้ผมตรวจ', 9000);
+          }
         }, 700);
       });
 
