@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.1.0';
+    const APP_VERSION = '1.1.1';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -11131,52 +11131,108 @@
       });
     })();
 
-    // Vertical mixer faders are a CSS-rotated <input type=range>. On touch (iOS/Android)
-    // a rotated range input maps the finger to the WRONG axis, so the thumb snaps to the
-    // top/bottom edge and sticks there. We drive the value manually from the pointer's Y
-    // coordinate (top = max, bottom = min) instead of relying on the native slider.
-    (function initVerticalFaderDrag() {
-      function setFromY(input, clientY) {
-        const rect = input.getBoundingClientRect();
-        const h = rect.height || 1;
-        let ratio = 1 - (clientY - rect.top) / h;
-        ratio = ratio < 0 ? 0 : (ratio > 1 ? 1 : ratio);
+    // Vertical mixer faders: the CSS-rotated <input type=range> renders its thumb
+    // misaligned and lets it overflow/bury at the extremes on touch. Replace it with a
+    // fully custom div fader (whole well = drag target, thumb stays in bounds).
+    // The original <input> remains as an invisible value store so ALL the existing mixer
+    // logic (f.value / min / max / step / input & change events) keeps working untouched.
+    (function initCustomVFader() {
+      const INSET = 6;
+      const cache = new WeakMap();
+
+      function syncVisual(well, input) {
+        const thumb = well.querySelector('.v-fader-custom-thumb');
+        if (!thumb) return;
+        const H = well.offsetHeight || well.clientHeight || (INSET * 2 + 22);
+        const thumbH = thumb.offsetHeight || 22;
         const low = Number.isFinite(parseFloat(input.min)) ? parseFloat(input.min) : 0;
         const high = Number.isFinite(parseFloat(input.max)) ? parseFloat(input.max) : 100;
-        const step = parseFloat(input.step);
-        let v = low + (high - low) * ratio;
-        if (Number.isFinite(step) && step > 0) {
-          v = Math.round(v / step) * step;
-          const decimals = (String(step).split('.')[1] || '').length;
-          v = Number(v.toFixed(Math.min(decimals, 4)));
-        }
-        v = Math.max(low, Math.min(high, v));
-        if (input.value !== String(v)) {
-          input.value = String(v);
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-          input.dispatchEvent(new Event('change', { bubbles: true }));
+        const val = Number(input.value);
+        let r = (high !== low) ? (val - low) / (high - low) : 0;
+        r = r < 0 ? 0 : (r > 1 ? 1 : r);
+        const travel = Math.max(0, H - INSET * 2 - thumbH);
+        const top = travel * (1 - r) + INSET;
+        if (cache.get(well) !== top) {
+          cache.set(well, top);
+          thumb.style.top = top + 'px';
         }
       }
-      document.querySelectorAll('input[type="range"].v-fader-input').forEach((input) => {
+
+      function buildVFader(well, input) {
+        if (well.__vfBuilt) return;
+        well.__vfBuilt = true;
+        const track = document.createElement('div');
+        track.className = 'v-fader-custom-track';
+        const thumb = document.createElement('div');
+        thumb.className = 'v-fader-custom-thumb';
+        well.appendChild(track);
+        well.appendChild(thumb);
+
         let dragging = false;
         const stop = () => { dragging = false; };
-        input.addEventListener('pointerdown', (e) => {
+        function valueFromY(clientY) {
+          const rect = well.getBoundingClientRect();
+          const H = rect.height || 1;
+          const thumbH = thumb.offsetHeight || 22;
+          const travel = Math.max(1, H - INSET * 2 - thumbH);
+          const low = Number.isFinite(parseFloat(input.min)) ? parseFloat(input.min) : 0;
+          const high = Number.isFinite(parseFloat(input.max)) ? parseFloat(input.max) : 100;
+          const step = parseFloat(input.step);
+          // track the thumb CENTER so the handle follows the finger naturally when grabbed
+          let r = 1 - ((clientY - thumbH / 2) - (rect.top + INSET)) / travel;
+          r = r < 0 ? 0 : (r > 1 ? 1 : r);
+          let v = low + (high - low) * r;
+          if (Number.isFinite(step) && step > 0) {
+            v = Math.round(v / step) * step;
+            const decimals = (String(step).split('.')[1] || '').length;
+            v = Number(v.toFixed(Math.min(decimals, 4)));
+          }
+          v = Math.max(low, Math.min(high, v));
+          if (String(input.value) !== String(v)) {
+            input.value = String(v);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        }
+        well.addEventListener('pointerdown', (e) => {
           if (e.button !== undefined && e.button !== 0) return;
-          if (e.defaultPrevented) return; // double-tap-to-reset already handled it
+          if (e.defaultPrevented) return; // global double-tap-to-reset already handled it
           e.preventDefault();
           dragging = true;
-          try { input.setPointerCapture(e.pointerId); } catch (_) {}
-          setFromY(input, e.clientY);
+          try { well.setPointerCapture(e.pointerId); } catch (_) {}
+          valueFromY(e.clientY);
+          syncVisual(well, input);
         });
-        input.addEventListener('pointermove', (e) => {
+        well.addEventListener('pointermove', (e) => {
           if (!dragging) return;
           e.preventDefault();
-          setFromY(input, e.clientY);
+          valueFromY(e.clientY);
+          syncVisual(well, input);
         });
-        input.addEventListener('pointerup', stop);
-        input.addEventListener('pointercancel', stop);
-        input.addEventListener('lostpointercapture', stop);
-      });
+        well.addEventListener('pointerup', stop);
+        well.addEventListener('pointercancel', stop);
+        well.addEventListener('lostpointercapture', stop);
+        input.addEventListener('input', () => syncVisual(well, input));
+        input.addEventListener('change', () => syncVisual(well, input));
+        syncVisual(well, input);
+      }
+
+      function syncAllVFaders() {
+        document.querySelectorAll('input[type="range"].v-fader-input').forEach((inp) => {
+          const well = inp.closest('.v-fader-well');
+          if (!well) return;
+          buildVFader(well, inp);
+          syncVisual(well, inp);
+        });
+      }
+
+      // Cover both load orders; the interval is a cheap safety net that also re-syncs the
+      // visual whenever the value is changed by non-input code (applyStrip, send-mode,
+      // master reset, etc.) or the fader deck resizes.
+      document.addEventListener('DOMContentLoaded', syncAllVFaders);
+      syncAllVFaders();
+      window.addEventListener('resize', syncAllVFaders);
+      window.setInterval(syncAllVFaders, 250);
     })();
 
     // Long-press on Percussion Rhythm Pads -> Full-Screen Percussion Groove Studio (with custom pad name & color)

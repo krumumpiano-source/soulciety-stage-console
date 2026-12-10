@@ -4374,6 +4374,7 @@ input[type="range"].v-fader-input {
   background: transparent;
   cursor: ns-resize;
   touch-action: none;
+  opacity: 0;
   margin: 0;
 }
 
@@ -4395,6 +4396,35 @@ input[type="range"].v-fader-input::-webkit-slider-thumb {
   background: linear-gradient(90deg, #9aa2b0 0%, #d5dae3 45%, #16181c 50%, #d5dae3 55%, #9aa2b0 100%);
   border: 1px solid #16181c;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.75);
+}
+
+/* Custom vertical fader (replaces the rotated native input's broken rendering) */
+.v-fader-well { touch-action: none; }
+.v-fader-custom-track {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  bottom: 6px;
+  width: 6px;
+  transform: translateX(-50%);
+  border-radius: 3px;
+  background: linear-gradient(180deg, #1b1e23 0%, #2c313a 64%, #ffd34d 66%, #ffd34d 68%, #2c313a 70%, #d98218 100%);
+  border: 1px solid #2b2f36;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.v-fader-custom-thumb {
+  position: absolute;
+  left: 50%;
+  width: 26px;
+  height: 22px;
+  transform: translateX(-50%);
+  border-radius: 3px;
+  background: linear-gradient(90deg, #9aa2b0 0%, #d5dae3 45%, #16181c 50%, #d5dae3 55%, #9aa2b0 100%);
+  border: 1px solid #16181c;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.75);
+  box-sizing: border-box;
+  pointer-events: none;
 }
 
 .fader-db-readout {
