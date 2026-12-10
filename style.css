@@ -3085,6 +3085,60 @@
       color: var(--ink-muted);
       flex-shrink: 0;
     }
+    /* Collapsible family header — same-family instruments share ONE row that expands */
+    #percEditorModalBackdrop .pad-group-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 9px;
+      min-height: 28px;
+      min-width: 530px;
+      box-sizing: border-box;
+      margin: 2px 0 1px;
+      background: linear-gradient(180deg, #232a31 0%, #191e24 100%);
+      border: 1px solid #343b46;
+      border-left: 3px solid #4fb3ff;
+      border-radius: 4px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #percEditorModalBackdrop .pad-group-header:hover {
+      background: linear-gradient(180deg, #2a323b 0%, #1e242c 100%);
+      border-color: #45505f;
+    }
+    #percEditorModalBackdrop .pad-group-header[aria-expanded="true"] {
+      background: linear-gradient(180deg, #1f2937 0%, #161c24 100%);
+    }
+    #percEditorModalBackdrop .pad-group-chev {
+      width: 14px;
+      color: #4fb3ff;
+      font-size: 0.68rem;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    #percEditorModalBackdrop .pad-group-label {
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: #e5e7eb;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #percEditorModalBackdrop .pad-group-meta {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
+    #percEditorModalBackdrop .pad-group-header.is-thai {
+      border-left-color: #ffb14f;
+    }
+    #percEditorModalBackdrop .pad-group-header.is-thai .pad-group-chev {
+      color: #ffb14f;
+    }
     #percEditorModalBackdrop .beat-pad {
       position: relative;
       height: 30px;

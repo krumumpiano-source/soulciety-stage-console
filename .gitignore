@@ -1,3 +1,8 @@
 .wrangler/
 worker/.wrangler/
 worker/node_modules/
+
+# Local sampling backups / scratch (do not deploy)
+audio/_orig_*/
+audio/_new_*/
+PORT-MIXER-PLAN.md

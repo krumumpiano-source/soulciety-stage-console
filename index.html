@@ -455,6 +455,7 @@ OFF</button>
               </div>
             </div>
             <button type="button" id="percSwapBtn" class="btn-sm guard" aria-pressed="false" style="margin-left:auto;">↔ SWAP PAD</button>
+            <button type="button" id="percViewToggleBtnMain" class="btn-sm btn-on" title="เปิดแป้นเคาะสด LIVE PAD (แป้นเคาะไล่ไดนามิค)">🎹 LIVE PAD</button>
           </div>
 
           <div class="perc-preset-grid" aria-label="Percussion Rhythm Presets">
@@ -1780,6 +1781,17 @@ OFF</button>
 
       <div id="ezInstPickerDrawer" class="ez-inst-picker-drawer" aria-label="เลือกชิ้นเครื่องดนตรีที่ต้องการแสดงในตาราง"></div>
       <div class="pad-grid-scroll" id="sequencerGrid"></div>
+      <div id="livePadView" style="display:none;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 2px;">
+          <span class="section-label">🎹 LIVE PAD · กดบน = แรง · กดล่าง = เบา</span>
+          <button type="button" id="livePadAssignAllBtn" class="btn-sm">⚡ เติมอัตโนมัติ 16 แป้น</button>
+          <button type="button" id="livePadClearBtn" class="btn-sm">🗑 ล้างแป้น</button>
+          <span id="livePadHint" class="dim-txt" style="font-size:0.66rem;">วิธี: แตะแป้นว่างเพื่อเลือก · แตะเสียง = ลองฟัง · กดค้างเสียง = ใส่ลงแป้น</span>
+        </div>
+        <div id="livePadGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:6px 0;"></div>
+        <div class="section-label" style="margin:8px 2px 4px;">เลือกเสียง (สากล / ไทย)</div>
+        <div id="liveSoundBrowser" style="max-height:240px;overflow:auto;border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;"></div>
+      </div>
     </div>
   </div>
 
@@ -1849,6 +1861,6 @@ OFF</button>
     </div>
   </div>
 
-  <script src="./js/app.js?v=101" defer></script>
+  <script src="./js/app.js?v=121" defer></script>
 </body>
 </html>

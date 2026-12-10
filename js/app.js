@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.0.1';
+    const APP_VERSION = '1.0.4';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -1081,20 +1081,131 @@
     const MAX_SEQ_STEPS = 32;
 
     const percussionInstruments = [
-      { id: 'conga_hi',   name: 'CONGA HI',      gain: 1.00, urls: { 1: './audio/conca-1-low.wav',      2: './audio/conca-1-mid.wav',      3: './audio/conca-1-hi.wav' },      buffers: { 1: null, 2: null, 3: null }, steps: [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,2] },
-      { id: 'conga_hi_m', name: 'CONGA HI MUTE', gain: 0.90, urls: { 1: './audio/conca-1-mute-low.wav', 2: './audio/conca-1-mute-mid.wav', 3: './audio/conca-1-mute-hi.wav' }, buffers: { 1: null, 2: null, 3: null }, steps: [2,0,0,0, 2,0,0,0, 2,0,0,0, 2,0,0,0] },
-      { id: 'conga_lo',   name: 'CONGA LO',      gain: 1.05, urls: { 1: './audio/conca-2-low.wav',      2: './audio/conca-2-mid.wav',      3: './audio/conca-2-hi.wav' },      buffers: { 1: null, 2: null, 3: null }, steps: [0,0,0,0, 0,0,3,0, 0,0,0,0, 3,0,2,0] },
-      { id: 'conga_lo_m', name: 'CONGA LO MUTE', gain: 0.90, urls: { 1: './audio/conca-2-mute-low.wav', 2: './audio/conca-2-mute-mid.wav', 3: './audio/conca-2-mute-hi.wav' }, buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) },
-      { id: 'bongo_hi',   name: 'BONGO HI',      gain: 0.88, urls: { 1: './audio/bongo-1-low.wav',      2: './audio/bongo-1-mid.wav',      3: './audio/bongo-1-hi.wav' },      buffers: { 1: null, 2: null, 3: null }, steps: [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,3,0] },
-      { id: 'bongo_hi_m', name: 'BONGO HI MUTE', gain: 0.85, urls: { 1: './audio/bongo-1-mute-low.wav', 2: './audio/bongo-1-mute-mid.wav', 3: './audio/bongo-1-mute-hi.wav' }, buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) },
-      { id: 'bongo_lo',   name: 'BONGO LO',      gain: 0.92, urls: { 1: './audio/bongo-2-low.wav',      2: './audio/bongo-2-mid.wav',      3: './audio/bongo-2-hi.wav' },      buffers: { 1: null, 2: null, 3: null }, steps: [0,0,0,0, 0,0,2,0, 0,0,0,0, 0,0,2,1] },
+      { id: 'conga_hi',   name: 'CONGA HI',      gain: 1.00, urls: { 1: './audio/conca-1-low.wav', 2: './audio/conca-1-p2.wav', 3: './audio/conca-1-mid.wav', 4: './audio/conca-1-hi.wav' },      buffers: { 1: null, 2: null, 3: null, 4: null }, steps: [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,3,2] },
+      { id: 'conga_hi_m', name: 'CONGA HI MUTE', gain: 0.90, urls: { 1: './audio/conca-1-mute-low.wav', 2: './audio/conca-1-mute-p2.wav', 3: './audio/conca-1-mute-mid.wav', 4: './audio/conca-1-mute-hi.wav' }, buffers: { 1: null, 2: null, 3: null, 4: null }, steps: [2,0,0,0, 2,0,0,0, 2,0,0,0, 2,0,0,0] },
+      { id: 'conga_lo',   name: 'CONGA LO',      gain: 1.05, urls: { 1: './audio/conca-2-low.wav', 2: './audio/conca-2-p2.wav', 3: './audio/conca-2-mid.wav', 4: './audio/conca-2-hi.wav' },      buffers: { 1: null, 2: null, 3: null, 4: null }, steps: [0,0,0,0, 0,0,3,0, 0,0,0,0, 3,0,2,0] },
+      { id: 'conga_lo_m', name: 'CONGA LO MUTE', gain: 0.90, urls: { 1: './audio/conca-2-mute-low.wav', 2: './audio/conca-2-mute-p2.wav', 3: './audio/conca-2-mute-mid.wav', 4: './audio/conca-2-mute-hi.wav' }, buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'bongo_hi',   name: 'BONGO HI',      gain: 0.88, urls: { 1: './audio/bongo-1-low.wav', 2: './audio/bongo-1-p2.wav', 3: './audio/bongo-1-mid.wav', 4: './audio/bongo-1-hi.wav' },      buffers: { 1: null, 2: null, 3: null, 4: null }, steps: [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,3,0] },
+      { id: 'bongo_hi_m', name: 'BONGO HI MUTE', gain: 0.85, urls: { 1: './audio/bongo-1-mute-low.wav', 2: './audio/bongo-1-mute-p2.wav', 3: './audio/bongo-1-mute-mid.wav', 4: './audio/bongo-1-mute-hi.wav' }, buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'bongo_lo',   name: 'BONGO LO',      gain: 0.92, urls: { 1: './audio/bongo-2-low.wav', 2: './audio/bongo-2-p2.wav', 3: './audio/bongo-2-mid.wav', 4: './audio/bongo-2-hi.wav' },      buffers: { 1: null, 2: null, 3: null, 4: null }, steps: [0,0,0,0, 0,0,2,0, 0,0,0,0, 0,0,2,1] },
       { id: 'bongo_lo_m', name: 'BONGO LO MUTE', gain: 0.85, urls: { 1: './audio/bongo-2-mute-low.wav', 2: './audio/bongo-2-mute-mid.wav', 3: './audio/bongo-2-mute-hi.wav' }, buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) },
-      { id: 'cowbell',    name: 'COWBELL',       gain: 0.78, urls: { 1: './audio/cowbell-l.wav',        2: './audio/cowbell-mid.wav',      3: './audio/cowbell-hi.wav' },      buffers: { 1: null, 2: null, 3: null }, steps: [3,0,0,0, 2,0,1,0, 3,0,0,0, 2,0,2,0] },
-      { id: 'ching',      name: 'CHING (OPEN)',  gain: 0.80, urls: { 1: './audio/ching.wav',            2: './audio/ching.wav',            3: './audio/ching.wav' },           buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) },
-      { id: 'chub',       name: 'CHUB (CLOSE)',  gain: 0.84, urls: { 1: './audio/chub.wav',             2: './audio/chub.wav',             3: './audio/chub.wav' },            buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) },
-      { id: 'chab',       name: 'CHAB (CYMBAL)', gain: 0.72, urls: { 1: './audio/chab.wav',             2: './audio/chab.wav',             3: './audio/chab.wav' },            buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) },
-      { id: 'gong',       name: 'GONG',          gain: 0.85, urls: { 1: './audio/gong.wav',             2: './audio/gong.wav',             3: './audio/gong.wav' },            buffers: { 1: null, 2: null, 3: null }, steps: Array(16).fill(0) }
+      { id: 'cowbell_1', name: 'COWBELL 1',       gain: 0.85, urls: { 1: './audio/cowbell-1-low.wav', 2: './audio/cowbell-1-p2.wav', 3: './audio/cowbell-1-mid.wav', 4: './audio/cowbell-1-hi.wav' }, buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'cowbell_2', name: 'COWBELL 2',       gain: 0.85, urls: { 1: './audio/cowbell-2-low.wav', 2: './audio/cowbell-2-p2.wav', 3: './audio/cowbell-2-mid.wav', 4: './audio/cowbell-2-hi.wav' }, buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'cowbell_3', name: 'COWBELL 3',       gain: 0.85, urls: { 1: './audio/cowbell-3-low.wav', 2: './audio/cowbell-3-p2.wav', 3: './audio/cowbell-3-mid.wav', 4: './audio/cowbell-3-hi.wav' }, buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'khong_lg',  name: 'ฆ้อง ใหญ่',       gain: 0.90, urls: { 1: './audio/khong-large.wav' },                       buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'khong_md',  name: 'ฆ้อง กลาง',       gain: 0.88, urls: { 1: './audio/khong-medium.wav' },                      buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'khong_sm',  name: 'ฆ้อง เล็ก',       gain: 0.85, urls: { 1: './audio/khong-small.wav' },                       buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'shaker_hi', name: 'SHAKER HI',    gain: 0.85, urls: { 1: './audio/shaker-hi-low.wav', 2: './audio/shaker-hi-p2.wav', 3: './audio/shaker-hi-mid.wav', 4: './audio/shaker-hi-hi.wav' }, buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'shaker_lo', name: 'SHAKER LOW',   gain: 0.80, urls: { 1: './audio/shaker-low-low.wav', 2: './audio/shaker-low-p2.wav', 3: './audio/shaker-low-mid.wav', 4: './audio/shaker-low-hi.wav' }, buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'tambourine', name: 'TAMBOURINE',    gain: 0.85, urls: { 1: './audio/tambourine-low.wav', 2: './audio/tambourine-p2.wav', 3: './audio/tambourine-mid.wav', 4: './audio/tambourine-hi.wav' }, buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'claps',      name: 'CLAPS',          gain: 0.88, urls: { 1: './audio/claps-low.wav',        2: './audio/claps-p2.wav',        3: './audio/claps-mid.wav',        4: './audio/claps-hi.wav' },        buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'guiro_1',   name: 'GUIRO 1',         gain: 0.85, urls: { 1: './audio/guiro-1-low.wav',      2: './audio/guiro-1-p2.wav',      3: './audio/guiro-1-mid.wav',      4: './audio/guiro-1-hi.wav' },     buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'guiro_2',   name: 'GUIRO 2',         gain: 0.85, urls: { 1: './audio/guiro-2-low.wav',      2: './audio/guiro-2-p2.wav',      3: './audio/guiro-2-mid.wav',      4: './audio/guiro-2-hi.wav' },     buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'timb14o',   name: 'TIMBALE 14 OPEN', gain: 0.95, urls: { 1: './audio/timbale-14-open-low.wav', 2: './audio/timbale-14-open-p2.wav', 3: './audio/timbale-14-open-mid.wav', 4: './audio/timbale-14-open-hi.wav' }, buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'timb14r',   name: 'TIMBALE 14 RIM',  gain: 0.92, urls: { 1: './audio/timbale-14-rim-low.wav',  2: './audio/timbale-14-rim-p2.wav',  3: './audio/timbale-14-rim-mid.wav',  4: './audio/timbale-14-rim-hi.wav' },  buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'timb15o',   name: 'TIMBALE 15 OPEN', gain: 0.95, urls: { 1: './audio/timbale-15-open-low.wav', 2: './audio/timbale-15-open-p2.wav', 3: './audio/timbale-15-open-mid.wav', 4: './audio/timbale-15-open-hi.wav' }, buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'timb15r',   name: 'TIMBALE 15 RIM',  gain: 0.92, urls: { 1: './audio/timbale-15-rim-low.wav',  2: './audio/timbale-15-rim-p2.wav',  3: './audio/timbale-15-rim-mid.wav',  4: './audio/timbale-15-rim-hi.wav' },  buffers: { 1: null, 2: null, 3: null, 4: null }, steps: Array(16).fill(0) },
+      { id: 'glong2_s',  name: 'กลองสองหน้า หน้าเล็ก', gain: 0.90, urls: { 1: './audio/glong2-small-soft.wav', 2: './audio/glong2-small-hard.wav' }, buffers: { 1: null, 2: null }, steps: Array(16).fill(0) },
+      { id: 'glong2_L',  name: 'กลองสองหน้า หน้าใหญ่', gain: 0.90, urls: { 1: './audio/glong2-large-soft.wav', 2: './audio/glong2-large-hard.wav' }, buffers: { 1: null, 2: null }, steps: Array(16).fill(0) },
+      { id: 'glong2_c',  name: 'กลองสองหน้า ตีปิด',    gain: 0.90, urls: { 1: './audio/glong2-closed-soft.wav', 2: './audio/glong2-closed-hard.wav' }, buffers: { 1: null, 2: null }, steps: Array(16).fill(0) },
+      { id: 'chaab_mo',  name: 'ฉาบกลาง เปิด',     gain: 0.88, urls: { 1: './audio/chaab-md-open.wav'  }, buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'chaab_mc',  name: 'ฉาบกลาง ปิด',     gain: 0.85, urls: { 1: './audio/chaab-md-close.wav' }, buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'chaab_lo',  name: 'ฉาบใหญ่ เปิด',     gain: 0.88, urls: { 1: './audio/chaab-lg-open.wav'  }, buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'chaab_lc',  name: 'ฉาบใหญ่ ปิด',     gain: 0.85, urls: { 1: './audio/chaab-lg-close.wav' }, buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'pomang_1', name: 'เปิงมาง 1',      gain: 0.90, urls: { 1: './audio/pomang_1.wav' }, buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'pomang_2', name: 'เปิงมาง 2',      gain: 0.90, urls: { 1: './audio/pomang_2.wav' }, buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'pomang_3', name: 'เปิงมาง 3',      gain: 0.90, urls: { 1: './audio/pomang_3.wav' }, buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'pomang_4', name: 'เปิงมาง 4',      gain: 0.90, urls: { 1: './audio/pomang_4.wav' }, buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'pomang_m', name: 'เปิงมาง มิ้ว',    gain: 0.88, urls: { 1: './audio/pomang_m.wav' }, buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'ching_open',  name: 'ฉิ่ง เปิด',   gain: 0.85, urls: { 1: './audio/ching-open.wav' },  buffers: { 1: null }, steps: Array(16).fill(0) },
+      { id: 'ching_close', name: 'ฉิ่ง ปิด',   gain: 0.82, urls: { 1: './audio/ching-close.wav' }, buffers: { 1: null }, steps: Array(16).fill(0) }
     ];
+
+    // Curated default groove (Thai stage hybrid: Latin conga/bongo + Thai ching/chaab/khong + shaker/guiro).
+    // 1 = soft (ghost), 2 = medium, 3 = hard accent — accents land on beats for a forward-driving pocket.
+    const DEFAULT_GROOVE_STEPS = {
+      conga_lo:    [3,0,0,0, 0,0,2,0, 2,0,0,0, 0,0,2,0],
+      conga_hi:    [0,0,2,0, 0,0,3,0, 0,0,2,0, 0,0,3,0],
+      bongo_hi:    [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,2,1],
+      ching_open:  [2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+      ching_close: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0],
+      chaab_mo:    [0,0,2,0, 0,0,2,0, 0,0,2,0, 0,0,2,0],
+      khong_lg:    [3,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+      shaker_hi:   [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,1,0],
+      guiro_2:     [3,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0],
+      guiro_1:     [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0]
+    };
+    Object.keys(DEFAULT_GROOVE_STEPS).forEach((id) => {
+      const inst = percussionInstruments.find((i) => i.id === id);
+      if (inst) inst.steps = [...DEFAULT_GROOVE_STEPS[id]];
+    });
+
+    // Percussion category for the sound-selection picker: 'int' = international/world, 'thai' = Thai.
+    // Both categories stay fully usable together — this only groups the picker UI for easy selection.
+    const PERC_CAT = {
+      conga_hi: 'int', conga_hi_m: 'int', conga_lo: 'int', conga_lo_m: 'int',
+      bongo_hi: 'int', bongo_hi_m: 'int', bongo_lo: 'int', bongo_lo_m: 'int',
+      cowbell_1: 'int', cowbell_2: 'int', cowbell_3: 'int',
+      shaker_hi: 'int', shaker_lo: 'int', tambourine: 'int', claps: 'int',
+      guiro_1: 'int', guiro_2: 'int', timb14o: 'int', timb14r: 'int', timb15o: 'int', timb15r: 'int',
+      glong2_s: 'thai', glong2_L: 'thai', glong2_c: 'thai',
+      khong_lg: 'thai', khong_md: 'thai', khong_sm: 'thai',
+      chaab_mo: 'thai', chaab_mc: 'thai', chaab_lo: 'thai', chaab_lc: 'thai',
+      pomang_1: 'thai', pomang_2: 'thai', pomang_3: 'thai', pomang_4: 'thai', pomang_m: 'thai',
+      ching_open: 'thai', ching_close: 'thai'
+    };
+
+    // Percussion families for collapsing same-family instruments into one expandable grid row.
+    // Members listed in grid display order; instruments not listed here stay as standalone rows.
+    const PERC_GROUPS = [
+      { id: 'conga',   label: 'CONGA',        members: ['conga_hi', 'conga_hi_m', 'conga_lo', 'conga_lo_m'] },
+      { id: 'bongo',   label: 'BONGO',        members: ['bongo_hi', 'bongo_hi_m', 'bongo_lo', 'bongo_lo_m'] },
+      { id: 'cowbell', label: 'COWBELL',      members: ['cowbell_1', 'cowbell_2', 'cowbell_3'] },
+      { id: 'khong',   label: 'ฆ้อง',         members: ['khong_lg', 'khong_md', 'khong_sm'] },
+      { id: 'shaker',  label: 'SHAKER',       members: ['shaker_hi', 'shaker_lo'] },
+      { id: 'guiro',   label: 'GUIRO',        members: ['guiro_1', 'guiro_2'] },
+      { id: 'timbale', label: 'TIMBALE',      members: ['timb14o', 'timb14r', 'timb15o', 'timb15r'] },
+      { id: 'glong2',  label: 'กลองสองหน้า',  members: ['glong2_s', 'glong2_L', 'glong2_c'] },
+      { id: 'chaab',   label: 'ฉาบ',          members: ['chaab_mo', 'chaab_mc', 'chaab_lo', 'chaab_lc'] },
+      { id: 'pomang',  label: 'เปิงมาง',      members: ['pomang_1', 'pomang_2', 'pomang_3', 'pomang_4', 'pomang_m'] },
+      { id: 'ching',   label: 'ฉิ่ง',          members: ['ching_open', 'ching_close'] }
+    ];
+    const percGroupOfId = {};
+    PERC_GROUPS.forEach((g) => { g.members.forEach((id) => { percGroupOfId[id] = g; }); });
+    const percExpandedGroups = new Set();
+
+    // Ordered render units: each family becomes ONE unit, ungrouped instruments stay standalone.
+    // Shared by the GROOVE grid rows and the LIVE PAD sound browser so grouping stays consistent.
+    function percOrderedUnits() {
+      const units = [];
+      const handled = new Set();
+      percussionInstruments.forEach((inst) => {
+        if (handled.has(inst.id)) return;
+        const grp = percGroupOfId[inst.id];
+        if (grp) { units.push({ type: 'group', grp }); grp.members.forEach((m) => handled.add(m)); }
+        else { units.push({ type: 'inst', inst }); handled.add(inst.id); }
+      });
+      return units;
+    }
+
+    // Legacy groove/velocity lane ids → actual sampled instrument ids.
+    // The factory patterns/velocity grids were authored before the drum library was re-sampled and
+    // still reference cowbell / ching / chub / chab / gong which no longer exist as instruments.
+    // Without this mapping those lanes are SILENT (e.g. Thai cymbal+gong lanes, Latin cowbell).
+    const PERC_LANE_ALIASES = {
+      cowbell: ['cowbell_1'],
+      ching:   ['ching_open'],
+      chub:    ['ching_close'],
+      chab:    ['chaab_mo'],
+      gong:    ['khong_lg']
+    };
+    // Reverse map: real instrument id → legacy velocity-preset lane (see resolvePercPresetVelocity).
+    const PERC_INST_TO_LANE = {
+      cowbell_1: 'cowbell', cowbell_2: 'cowbell', cowbell_3: 'cowbell',
+      ching_open: 'ching', ching_close: 'chub',
+      chaab_mo: 'chab', chaab_mc: 'chab', chaab_lo: 'chab', chaab_lc: 'chab',
+      khong_lg: 'gong', khong_md: 'gong', khong_sm: 'gong'
+    };
 
     // ===== PERCUSSION FIXED GRID VELOCITY FORMULA PRESETS (ported from Rhythm Box) =====
     const VELOCITY_PRESET_OFF_ID = 'off';
@@ -1235,10 +1346,15 @@
       const safeGrid = (grid && typeof grid === 'object') ? grid : {};
       const fallback = BUILTIN_VELOCITY_PRESETS[0].grid;
       const out = {};
+      const defaultRow = Array(VELOCITY_GRID_STEPS).fill(80);
       percussionInstruments.forEach((inst) => {
-        const src = Array.isArray(safeGrid[inst.id]) ? safeGrid[inst.id] : fallback[inst.id];
+        // New instrument ids may not exist in the built-in/named preset grids yet —
+        // fall back to a default row instead of dereferencing undefined[0].
+        const src = Array.isArray(safeGrid[inst.id]) ? safeGrid[inst.id]
+                  : (Array.isArray(fallback[inst.id]) ? fallback[inst.id] : defaultRow);
+        if (!Array.isArray(src) || src.length === 0) { out[inst.id] = defaultRow.slice(); return; }
         out[inst.id] = Array.from({ length: VELOCITY_GRID_STEPS }, (_, idx) =>
-          clampVelocity(src ? src[idx] : fallback[inst.id][idx], fallback[inst.id][idx])
+          clampVelocity(src[idx], src[idx])
         );
       });
       return out;
@@ -1343,7 +1459,9 @@
 
     function resolvePercPresetVelocity(preset, instId, stepIdx) {
       if (!preset || preset.id === VELOCITY_PRESET_OFF_ID || !preset.grid) return null;
-      const row = preset.grid[instId];
+      // Fall back to the legacy lane row so velocity formulas still shape the re-sampled
+      // cymbal/gong/cowbell instruments (e.g. ching_open uses the old 'ching' velocity lane).
+      const row = preset.grid[instId] || preset.grid[PERC_INST_TO_LANE[instId]];
       if (!Array.isArray(row) || row.length === 0) return null;
       const idx = percStepToGrid16(stepIdx);
       return clampVelocity(row[idx], 90);
@@ -1475,7 +1593,26 @@
 
     function auditionPercussionLane(inst, vel) {
       try {
-        triggerPercussionLayer(inst, 3, (audioCtx ? audioCtx.currentTime : 0) + 0.02, clampVelocity(vel, 90));
+        triggerPercussionLayer(inst, 3, (audioCtx ? audioCtx.currentTime : 0) + 0.02, clampVelocity(vel, 90), true);
+      } catch (_) {}
+    }
+
+    // Robust audition helper: ensures the audio graph is up and running before
+    // triggering a sound, so tapping any instrument chip / pad is always audible.
+    async function auditionPercSound(inst, vel) {
+      try {
+        await initAudioGraph();
+        await ensureAudioRunning();
+        // Auditions always route to the always-on preview bus (audible even when the sequencer
+        // is stopped). Follow the perc fader, but keep a clearly audible centered level.
+        if (percPreviewGainL && percPreviewGainR) {
+          let lvl = Math.max(Number(state.percGainL) || 0, Number(state.percGainR) || 0);
+          if (!(lvl > 0.1)) lvl = 0.85;
+          const now = audioCtx.currentTime;
+          percPreviewGainL.gain.setTargetAtTime(lvl, now, 0.004);
+          percPreviewGainR.gain.setTargetAtTime(lvl, now, 0.004);
+        }
+        triggerPercussionLayer(inst, 3, audioCtx.currentTime + 0.02, clampVelocity(vel == null ? 95 : vel, null), true);
       } catch (_) {}
     }
 
@@ -1519,7 +1656,7 @@
       const tbody = document.createElement('tbody');
       percussionInstruments.forEach((inst) => {
         const tr = document.createElement('tr');
-        const rowVals = liveVelocityPreset.grid[inst.id];
+        const rowVals = liveVelocityPreset.grid[inst.id] || Array(16).fill(80);
         const tdLane = document.createElement('td');
         const laneBox = document.createElement('div');
         laneBox.className = 'vel-lane-cell';
@@ -1740,9 +1877,20 @@
     initVelocityFormulaUI();
 
     function makeGroove(overrides) {
+      // Expand legacy lane ids (cowbell/ching/chub/chab/gong) to the real re-sampled instrument ids
+      // so the authored patterns actually trigger those samples instead of silent lanes.
+      const expanded = { ...overrides };
+      Object.keys(PERC_LANE_ALIASES).forEach((lane) => {
+        const src = overrides[lane];
+        if (Array.isArray(src)) {
+          PERC_LANE_ALIASES[lane].forEach((target) => {
+            if (!Array.isArray(expanded[target])) expanded[target] = src;
+          });
+        }
+      });
       const base = {};
       percussionInstruments.forEach((inst) => {
-        const src = overrides[inst.id];
+        const src = expanded[inst.id];
         if (Array.isArray(src)) {
           base[inst.id] = src.length >= 32 ? src.slice(0, 32) : [...src.slice(0, 16), ...src.slice(0, 16)];
         } else {
@@ -1811,13 +1959,12 @@
         chab:       [0,0,2,0, 2,0,0,0, 0,0,2,0, 2,0,0,0],
         gong:       [3,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]
       }),
-      // Bossa Nova: Soft Conga pulse + 3-2 Bossa Clave on Cowbell/Bongo
+      // Bossa Nova: gentle surdo 2-feel (beats 1 & 3 + soft pickups) + bossa clave on bongo + ganza eighths
       bossa: makeGroove({
-        conga_lo:   [3,0,0,1, 2,0,0,1, 3,0,0,1, 2,0,0,1],
-        conga_hi_m: [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0],
-        bongo_hi:   [2,0,0,2, 0,0,2,0, 0,0,2,0, 0,2,0,0],
+        conga_lo:   [2,0,0,0, 0,0,1,0, 2,0,0,0, 0,0,1,0],
+        bongo_hi:   [3,0,0,2, 0,0,2,0, 0,0,2,0, 0,2,0,0],
         bongo_lo:   [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
-        cowbell:    [1,0,0,1, 0,0,1,0, 0,0,1,0, 0,1,0,0]
+        shaker_hi:  [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,1,0]
       }),
       // Samba: Surdo accent on 2 & 4 + Partido Alto on Cowbell/Bongo
       samba: makeGroove({
@@ -1976,13 +2123,12 @@
         bongo_lo:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,2,0],
         cowbell:    [1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,0,0]
       }),
-      // F2-05: Bossa Nova
+      // F2-05: Bossa Nova — gentle surdo 2-feel + bossa clave on bongo + ganza eighths
       fac_f2_05: makeGroove({
-        conga_lo:   [3,0,0,1, 2,0,0,1, 3,0,0,1, 2,0,0,1],
-        conga_hi_m: [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0],
-        bongo_hi:   [2,0,0,2, 0,0,2,0, 0,0,2,0, 0,2,0,0],
+        conga_lo:   [2,0,0,0, 0,0,1,0, 2,0,0,0, 0,0,1,0],
+        bongo_hi:   [3,0,0,2, 0,0,2,0, 0,0,2,0, 0,2,0,0],
         bongo_lo:   [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
-        cowbell:    [1,0,0,1, 0,0,1,0, 0,0,1,0, 0,1,0,0]
+        shaker_hi:  [2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,1,0]
       }),
       // F2-06: Samba
       fac_f2_06: makeGroove({
@@ -2387,12 +2533,12 @@
       { id: 22, code: 'C07', name: 'USER PAD C7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
       { id: 23, code: 'C08', name: 'USER PAD C8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
       // BANK D: 8 empty user pads (DATA / speaker side)
-      { id: 24, code: 'D01', name: 'USER PAD D1',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
-      { id: 25, code: 'D02', name: 'USER PAD D2',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
-      { id: 26, code: 'D03', name: 'USER PAD D3',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
-      { id: 27, code: 'D04', name: 'USER PAD D4',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
-      { id: 28, code: 'D05', name: 'USER PAD D5',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
-      { id: 29, code: 'D06', name: 'USER PAD D6',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
+      { id: 24, code: 'D01', name: 'เปิงมางรัว 1', synth: null, bundledUrl: './audio/pmr-1.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',   route: 'DATA', fileName: 'pmr-1.wav' },
+      { id: 25, code: 'D02', name: 'เปิงมางรัว 2', synth: null, bundledUrl: './audio/pmr-2.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',   route: 'DATA', fileName: 'pmr-2.wav' },
+      { id: 26, code: 'D03', name: 'เปิงมางรัว 3', synth: null, bundledUrl: './audio/pmr-3.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',   route: 'DATA', fileName: 'pmr-3.wav' },
+      { id: 27, code: 'D04', name: 'เปิงมางรัว 4', synth: null, bundledUrl: './audio/pmr-4.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',   route: 'DATA', fileName: 'pmr-4.wav' },
+      { id: 28, code: 'D05', name: 'เปิงมางรัว 5', synth: null, bundledUrl: './audio/pmr-5.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',   route: 'DATA', fileName: 'pmr-5.wav' },
+      { id: 29, code: 'D06', name: 'เปิงมางรัว 6', synth: null, bundledUrl: './audio/pmr-6.wav', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'teal',   route: 'DATA', fileName: 'pmr-6.wav' },
       { id: 30, code: 'D07', name: 'USER PAD D7',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
       { id: 31, code: 'D08', name: 'USER PAD D8',   synth: null, bundledUrl: '', mode: 'oneshot', poly: 'mono', muteGrp: 0, level: 1.0, tune: 0, color: 'steel', route: 'DATA', fileName: '' },
       // ===== RIGHT SIDE · เมโทรนอม (CLICK / metronome channel = drummer monitor) · Banks E–H =====
@@ -2441,6 +2587,7 @@
     let percSwapSourceIdx = null;
     const sfxHeld = new Map(); // pointerId -> padIdx for true multi-touch HOLD support
     const sfxRepeatTimers = new Map(); // pointerId -> Note Repeat interval
+    const sfxLastTap = {}; // padIdx -> last-trigger wall-clock time, for double-tap-stop
     const activeSfxVoices = new Set();
     let sfxProgressRafId = null;
 
@@ -2629,6 +2776,11 @@
     let clickGainR = null;
     let percGainNodeL = null;
     let percGainNodeR = null;
+    // Dedicated always-on preview bus for auditions (tapping a name/pad when the sequencer
+    // is NOT playing). The main perc bus is gated to 0 unless percPlaying, so previews must
+    // use their own path or they would be silent.
+    let percPreviewGainL = null;
+    let percPreviewGainR = null;
     let dataGainNodeL = null;
     let dataGainNodeR = null;
     let sfxGainNodeL = null;
@@ -3188,7 +3340,10 @@
         // Independent L & R limiters so heavy Percussion on L never ducks/alters Metronome click on R.
         // Each side = DynamicsCompressor (threshold gain-reduction) -> WaveShaper hard ceiling (anti-clip).
         const makeMonoLimiter = () => {
-          // NO compressor/limiter: transparent unity-gain passthrough
+          // Transparent unity-gain passthrough. (A DynamicsCompressor here caused audible gain-
+          // recovery "pumping" right after each loud percussion hit — the "ฟึ๊บ/หายใจ" artifact — so we
+          // keep the master path completely transparent. Peak protection / anti-clip is never allowed
+          // to color hits or alter velocity dynamics.)
           const g = audioCtx.createGain();
           g.channelCount = 1;
           g.channelCountMode = 'explicit';
@@ -3239,6 +3394,12 @@
         percGainNodeR = makeMonoGain();
         percGainNodeL.connect(limiterL);
         percGainNodeR.connect(limiterR);
+        percPreviewGainL = makeMonoGain();
+        percPreviewGainR = makeMonoGain();
+        percPreviewGainL.gain.value = 1;
+        percPreviewGainR.gain.value = 1;
+        percPreviewGainL.connect(limiterL);
+        percPreviewGainR.connect(limiterR);
         dataGainNodeL = makeMonoGain();
         dataGainNodeR = makeMonoGain();
         dataGainNodeL.connect(limiterL);
@@ -3955,7 +4116,7 @@
         // 3. 13-Piece Percussion (31 WAVs)
         percussionInstruments.forEach((inst) => {
           if (!inst.urls) return;
-          [1, 2, 3].forEach((lvl) => {
+          [1, 2, 3, 4].forEach((lvl) => {
             if (!inst.buffers[lvl] && inst.urls[lvl]) {
               jobs.push(async () => {
                 const buf = await fetchAndDecodeWav(inst.urls[lvl], cacheMap);
@@ -4031,9 +4192,17 @@
     const PERC_LAYER_BOUND = { softMed: 60, medHard: 100 };
     const PERC_LAYER_XFADE = 8;   // narrow crossfade half-width (velocity units) around each boundary
     const PERC_LAYER_CENTER = { 1: 30, 2: 80, 3: 114 };   // trim anchors (soft/med/hard centers)
+    // 4-layer (pp/p/mf/ff) boundaries + centers — used only when an instrument has buffers[4]
+    const PERC_LAYER_BOUND4 = { b12: 56, b23: 86, b34: 113 };
+    const PERC_LAYER_CENTER_4 = { 1: 40, 2: 72, 3: 100, 4: 127 };
     // Choke groups: playing this instrument cuts the listed instruments' ringing voices
     const PERC_CHOKES = {
-      chub: ['ching', 'chab'], ching: ['ching'], chab: ['chab'],
+      // Cymbals / ching: the closed hit cuts the ringing open; re-hitting open retriggers (mono)
+      chaab_mc: ['chaab_mo'], chaab_mo: ['chaab_mo'], chaab_lc: ['chaab_lo'], chaab_lo: ['chaab_lo'],
+      ching_close: ['ching_open'], ching_open: ['ching_open'],
+      // Muted / closed drums cut the ringing open hit of the same family (so ปิด/มิ้ว stops เปิด immediately)
+      glong2_c: ['glong2_s', 'glong2_L'],
+      pomang_m: ['pomang_1', 'pomang_2', 'pomang_3', 'pomang_4'],
       conga_hi_m: ['conga_hi'], conga_lo_m: ['conga_lo'], bongo_hi_m: ['bongo_hi'], bongo_lo_m: ['bongo_lo'],
       conga_hi: ['conga_hi_m'], conga_lo: ['conga_lo_m'], bongo_hi: ['bongo_hi_m'], bongo_lo: ['bongo_lo_m']
     };
@@ -4046,10 +4215,12 @@
         if (!set) return;
         set.forEach((v) => {
           try {
+            // Smooth, click-free choke: asymptotic fade to silence (fast, but no mid-ring hard cut),
+            // then stop the source after the fade has fully decayed so long cymbals (gong/ching/chaab)
+            // cut without an audible pop/discontinuity.
             v.gain.gain.cancelScheduledValues(time);
-            v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), time);
-            v.gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.014);
-            v.src.stop(time + 0.02);
+            v.gain.gain.setTargetAtTime(0.0001, time, 0.012);
+            v.src.stop(time + 0.09);
           } catch (_) {}
         });
         set.clear();
@@ -4059,8 +4230,20 @@
     // Continuous velocity -> layer weights: near-GM hard sample switch with a narrow equal-power
     // crossfade so ghost notes land on the quiet/muted "soft" sample (not the medium one), letting
     // the samples' intrinsic accent dynamics surface instead of flattening into a stiff timbre blend.
-    function percLayerWeights(v) {
-      const b = PERC_LAYER_BOUND.softMed, B = PERC_LAYER_BOUND.medHard, xw = PERC_LAYER_XFADE;
+    // Instruments with a 4th buffer (conga/bongo 4-layer) interpolate across 4 layers; others keep 3.
+    function percLayerWeights(v, four) {
+      const xw = PERC_LAYER_XFADE;
+      if (four) {
+        const b1 = PERC_LAYER_BOUND4.b12, b2 = PERC_LAYER_BOUND4.b23, b3 = PERC_LAYER_BOUND4.b34;
+        if (v <= b1 - xw) return [[1, 1]];
+        if (v >= b3 + xw) return [[4, 1]];
+        if (v < b1 + xw) { const x = (v - (b1 - xw)) / (2 * xw); return [[1, Math.cos(x * Math.PI / 2)], [2, Math.sin(x * Math.PI / 2)]]; }
+        if (v > b3 - xw) { const x = (v - (b3 - xw)) / (2 * xw); return [[3, Math.cos(x * Math.PI / 2)], [4, Math.sin(x * Math.PI / 2)]]; }
+        if (v > b2 - xw && v < b2 + xw) { const x = (v - (b2 - xw)) / (2 * xw); return [[2, Math.cos(x * Math.PI / 2)], [3, Math.sin(x * Math.PI / 2)]]; }
+        if (v < b2) return [[2, 1]];
+        return [[3, 1]];
+      }
+      const b = PERC_LAYER_BOUND.softMed, B = PERC_LAYER_BOUND.medHard;
       if (v <= b - xw) return [[1, 1]];
       if (v >= B + xw) return [[3, 1]];
       if (v < b + xw) {
@@ -4074,24 +4257,45 @@
       return [[2, 1]];
     }
 
-    function percVelTrim(v) {
+    function percVelTrim(v, four) {
       const s = state.percVelS ?? 0.50, m = state.percVelM ?? 0.75, h = state.percVelH ?? 1;
-      const c = PERC_LAYER_CENTER;
-      if (v <= c[1]) return s * (0.55 + 0.45 * Math.max(0, v) / c[1]);
-      if (v >= c[3]) return h;
-      // Exponential (linear-in-dB) interpolation for natural velocity dynamics —
-      // accents read clearly above ghost notes instead of feeling stiff/flat.
-      if (v < c[2]) {
-        const x = (v - c[1]) / (c[2] - c[1]);
-        return s * Math.pow(m / s, x);
+      if (!four) {
+        const c = PERC_LAYER_CENTER;
+        if (v <= c[1]) return s * (0.55 + 0.45 * Math.max(0, v) / c[1]);
+        if (v >= c[3]) return h;
+        // Exponential (linear-in-dB) interpolation for natural velocity dynamics —
+        // accents read clearly above ghost notes instead of feeling stiff/flat.
+        if (v < c[2]) {
+          const x = (v - c[1]) / (c[2] - c[1]);
+          return s * Math.pow(m / s, x);
+        }
+        const x = (v - c[2]) / (c[3] - c[2]);
+        return m * Math.pow(h / m, x);
       }
-      const x = (v - c[2]) / (c[3] - c[2]);
-      return m * Math.pow(h / m, x);
+      // 4-layer: interpolate exponentially across pp/p/mf/ff anchors
+      const c = PERC_LAYER_CENTER_4;                 // [40, 72, 100, 127]
+      const gs = [s, (s + m) / 2, m, h];             // gain anchors per layer
+      const cs = [c[1], c[2], c[3], c[4]];
+      const vx = Math.max(0, v);
+      if (vx <= cs[0]) return s * (0.5 + 0.5 * vx / cs[0]);
+      if (vx >= cs[3]) return h;
+      for (let i = 0; i < 3; i++) {
+        if (vx < cs[i + 1] && vx >= cs[i]) {
+          const x = (vx - cs[i]) / (cs[i + 1] - cs[i]);
+          return gs[i] * Math.pow(gs[i + 1] / gs[i], x);
+        }
+      }
+      return h;
     }
 
-    function triggerPercussionLayer(inst, layerLevel, time, rawVel = null) {
-      if (!audioCtx || !state.percEnabled || layerLevel <= 0) return;
+    function triggerPercussionLayer(inst, layerLevel, time, rawVel = null, preview = false) {
+      if (!audioCtx || layerLevel <= 0) return;
+      if (!state.percEnabled && !preview) return;
       if (state.isDataPlaying) return;
+      // Audition/preview sounds route through the always-on preview bus so they are audible
+      // even when the sequencer is stopped (the main perc bus is gated to 0 while not playing).
+      const outL = preview && percPreviewGainL ? percPreviewGainL : percGainNodeL;
+      const outR = preview && percPreviewGainR ? percPreviewGainR : percGainNodeR;
 
       // Choke groups (hi-hat style): e.g. CHUB closes CHING/CHAB, CHAB re-hit cuts previous CHAB, mute tones cut open tones
       const chokeIds = PERC_CHOKES[inst.id];
@@ -4103,6 +4307,13 @@
       const vel = Math.max(1, Math.min(127, baseVel + (Math.random() * 2 - 1) * scatter));
       const vn = vel / 127;
 
+      const four = Boolean(inst.buffers[4]);
+      // Single real layer (e.g. one buffer reused for all slots, or 1-layer cymbals):
+      // apply an explicit velocity -> gain curve so dynamic/velocity still reads clearly.
+      const presentLayers = [1, 2, 3, 4].filter((l) => inst.buffers[l]);
+      const distinctCount = new Set(presentLayers.map((l) => inst.buffers[l])).size;
+      const singleLayer = presentLayers.length <= 1 || distinctCount <= 1;
+
       // 2. Alternating-hand feel (no alternate samples exist, so L/R hand differ subtly in tone/level)
       percHandToggle[inst.id] = !percHandToggle[inst.id];
       const hand = percHandToggle[inst.id] ? 1 : -1;
@@ -4110,13 +4321,33 @@
       const handCents = hand * 5;
       const tuneCents = inst.tune || 0; // per-instrument tuning (cents)
 
-      const trim = percVelTrim(vel);
+      const trim = singleLayer ? (0.04 + 0.96 * Math.pow(vn, 1.4)) : percVelTrim(vel, four);
       let instVol = inst.gain ?? 1.0;
       const velBal = velocityBalanceTrims && velocityBalanceTrims[inst.id];
       if (velBal && velBal.gainMult !== 1) instVol *= velBal.gainMult;
       const cutoff = 1500 + Math.pow(vn, 1.6) * 17500;
 
-      const weights = percLayerWeights(vel).filter(([lvl]) => inst.buffers[lvl]);
+      // Layer->velocity mapping supports 1/2/3/4-layer instruments. A single real sample
+      // (gong/ching/chaab/pomang/kong) must ALWAYS resolve to that one buffer — otherwise the
+      // 3-layer helper would return layer 2/3 at high velocity, the filter would drop it, and
+      // the synth-oscillator fallback (a fake "beep") would play instead of the real sound.
+      let weights;
+      if (four) {
+        weights = percLayerWeights(vel, true);
+      } else if (distinctCount === 1 || presentLayers.length === 1) {
+        // Single real sample: play that buffer at full weight; dynamics come from the velocity->gain
+        // trim curve (singleLayer path), never from layer switching.
+        weights = [[presentLayers[0], 1]];
+      } else if (distinctCount === 2) {
+        const lo = Math.min(...presentLayers), hi = Math.max(...presentLayers);
+        const bnd = 70, xw2 = PERC_LAYER_XFADE;
+        if (vel <= bnd - xw2) weights = [[lo, 1]];
+        else if (vel >= bnd + xw2) weights = [[hi, 1]];
+        else { const x = (vel - (bnd - xw2)) / (2 * xw2); weights = [[lo, Math.cos(x * Math.PI / 2)], [hi, Math.sin(x * Math.PI / 2)]]; }
+      } else {
+        weights = percLayerWeights(vel, false);
+      }
+      weights = weights.filter(([lvl]) => inst.buffers[lvl]);
       if (!weights.length) {
         // Minimal synth fallback while WAVs finish decoding
         const velScale = 0.15 + 0.85 * vn;
@@ -4128,7 +4359,7 @@
         env.gain.setValueAtTime(0.001, time);
         env.gain.linearRampToValueAtTime(0.4 * velScale, time + 0.004);
         env.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
-        osc.connect(env); env.connect(percGainNodeL); env.connect(percGainNodeR);
+        osc.connect(env); env.connect(outL); env.connect(outR);
         osc.onended = () => { try { osc.disconnect(); env.disconnect(); } catch (_) {} };
         osc.start(time); osc.stop(time + 0.13);
         return;
@@ -4144,8 +4375,8 @@
       const hitGain = audioCtx.createGain();
       hitGain.gain.setValueAtTime(trim * instVol * handGain, time);
       tone.connect(hitGain);
-      hitGain.connect(percGainNodeL);
-      hitGain.connect(percGainNodeR);
+      hitGain.connect(outL);
+      hitGain.connect(outR);
 
       const voiceSet = percActiveVoices.get(inst.id) || new Set();
       percActiveVoices.set(inst.id, voiceSet);
@@ -7594,7 +7825,7 @@
           const inst = percussionInstruments.find((i) => i.id === ezSelectedInstId);
           if (!inst) return;
           await initAudioGraph(); await ensureAudioRunning();
-          triggerPercussionLayer(inst, 3, audioCtx.currentTime);
+          triggerPercussionLayer(inst, 3, audioCtx.currentTime, null, true);
           savePercTuneToDB();
         });
       }
@@ -7625,17 +7856,27 @@
     function renderEzInstPickerDrawer() {
       const drawer = document.getElementById('ezInstPickerDrawer');
       const toggleBtn = document.getElementById('ezToggleInstPickerBtn');
-      let visibleCount = 0;
-      percussionInstruments.forEach((inst) => {
-        const hasNotes = Array.isArray(inst.steps) && inst.steps.some((v) => v > 0);
-        if (hasNotes || percSelectedInstIds.has(inst.id)) visibleCount += 1;
+      const byInst = (id) => percussionInstruments.find((i) => i.id === id);
+      const units = percOrderedUnits();
+      const unitIdsOf = (u) => (u.type === 'group' ? u.grp.members.slice() : [u.inst.id]);
+
+      // Count active families/singles for the toggle label.
+      let visibleUnits = 0;
+      units.forEach((u) => {
+        const active = unitIdsOf(u).some((id) => {
+          const m = byInst(id);
+          return m && ((Array.isArray(m.steps) && m.steps.some((v) => v > 0)) || percSelectedInstIds.has(id));
+        });
+        if (active) visibleUnits += 1;
       });
       if (toggleBtn) {
-        toggleBtn.textContent = `🥁 เครื่องดนตรี (${visibleCount}/${percussionInstruments.length})`;
+        toggleBtn.textContent = `🥁 เครื่องดนตรี (${visibleUnits}/${units.length})`;
       }
       if (!drawer) return;
       const frag = document.createDocumentFragment();
-      percussionInstruments.forEach((inst) => {
+
+      // Single-instrument chip (TAMBOURINE, CLAPS, and any non-grouped instrument).
+      const makeChip = (inst) => {
         const hasNotes = Array.isArray(inst.steps) && inst.steps.some((v) => v > 0);
         const isAdded = percSelectedInstIds.has(inst.id);
         const chip = document.createElement('button');
@@ -7644,20 +7885,81 @@
         chip.textContent = (hasNotes ? '● ' : (isAdded ? '✓ ' : '+ ')) + inst.name;
         chip.addEventListener('click', () => {
           if (hasNotes) {
-            // Selecting an instrument that already has notes is intentionally a no-op (it is already
-            // visible); the previous selectEzInstrument() helper was never defined in the codebase.
             notify(`${inst.name} มีโน้ตอยู่แล้ว — ลบโน้ตออกก่อนหากต้องการซ่อน`, 2200);
             return;
           }
-          if (percSelectedInstIds.has(inst.id)) {
-            percSelectedInstIds.delete(inst.id);
-          } else {
-            percSelectedInstIds.add(inst.id);
-          }
+          if (percSelectedInstIds.has(inst.id)) percSelectedInstIds.delete(inst.id);
+          else percSelectedInstIds.add(inst.id);
           renderSequencerGrid(true);
         });
-        frag.appendChild(chip);
-      });
+        return chip;
+      };
+
+      // Family chip: ONE tap adds the whole family, so the grid below shows every variant
+      // of that family (e.g. tapping CONGA brings back all conga forms at once).
+      const makeFamilyChip = (grp) => {
+        const members = grp.members.map(byInst).filter(Boolean);
+        const ids = members.map((m) => m.id);
+        const noteIds = members.filter((m) => Array.isArray(m.steps) && m.steps.some((v) => v > 0)).map((m) => m.id);
+        const allSelected = ids.length > 0 && ids.every((id) => percSelectedInstIds.has(id));
+        const anySelected = ids.some((id) => percSelectedInstIds.has(id));
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        let cls = 'ez-inst-chip';
+        let prefix = '+ ';
+        if (allSelected) { cls += ' user-added'; prefix = '✓ '; }
+        else if (anySelected) { cls += ' user-added'; prefix = '◐ '; }
+        if (noteIds.length) cls += ' has-notes';
+        chip.className = cls;
+        chip.style.fontWeight = '700';
+        chip.textContent = prefix + grp.label;
+        chip.title = `${grp.label} · ${members.length} เสียง — กดครั้งเดียวเพื่อเพิ่มทั้งกลุ่ม`;
+        chip.addEventListener('click', () => {
+          if (!allSelected) {
+            // Bring in EVERY variant of the family and expand it in the grid.
+            ids.forEach((id) => percSelectedInstIds.add(id));
+            percExpandedGroups.add(grp.id);
+            renderSequencerGrid(true);
+            return;
+          }
+          // Already fully shown: remove only the variants that have no notes.
+          const removable = ids.filter((id) => !noteIds.includes(id));
+          if (!removable.length) {
+            notify(`${grp.label} มีโน้ตอยู่แล้ว — ลบโน้ตออกก่อนหากต้องการซ่อน`, 2200);
+            return;
+          }
+          removable.forEach((id) => percSelectedInstIds.delete(id));
+          percExpandedGroups.delete(grp.id);
+          renderSequencerGrid(true);
+        });
+        return chip;
+      };
+
+      const groupTitle = (title, color) => {
+        const h = document.createElement('div');
+        h.textContent = title;
+        h.style.fontWeight = 'bold';
+        h.style.fontSize = '0.72rem';
+        h.style.margin = '10px 4px 4px';
+        h.style.padding = '4px 6px';
+        h.style.color = color;
+        h.style.borderBottom = '1px solid rgba(255,255,255,.15)';
+        h.style.width = '100%';
+        h.style.flexBasis = '100%';
+        return h;
+      };
+      // Two categories (international / Thai), both remain fully usable together.
+      const drawCat = (cat, title, color) => {
+        const list = units.filter((u) => (PERC_CAT[(u.type === 'group' ? u.grp.members[0] : u.inst.id)] || 'int') === cat);
+        if (!list.length) return;
+        frag.appendChild(groupTitle(title, color));
+        list.forEach((u) => {
+          if (u.type === 'inst') frag.appendChild(makeChip(u.inst));
+          else frag.appendChild(makeFamilyChip(u.grp));
+        });
+      };
+      drawCat('int', '🌍 เพอร์คัสชันสากล', '#4fb3ff');
+      drawCat('thai', '🇹🇭 เครื่องไทย', '#ffb14f');
       const onlyNotesBtn = document.createElement('button');
       onlyNotesBtn.type = 'button';
       onlyNotesBtn.className = 'btn-sm';
@@ -7693,6 +7995,227 @@
         }
       });
     }
+
+    // ===== LIVE PAD · velocity-sensitive performance pads (assign any sampled sound) =====
+    const livePadSlots = Array(16).fill(null);
+    let livePadSelectedIdx = -1;
+    if (!state.livePadMode) state.livePadMode = false;
+
+    function livePadCatOf(id) {
+      return PERC_CAT && PERC_CAT[id] === 'thai' ? 'thai' : 'int';
+    }
+    function livePadSoundChip(inst) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      const used = livePadSlots.indexOf(inst.id) >= 0;
+      b.className = 'btn-sm';
+      b.style.fontSize = '0.68rem';
+      b.style.border = used ? '1px solid #34d399' : '1px solid rgba(255,255,255,.25)';
+      b.style.touchAction = 'manipulation';
+      b.style.userSelect = 'none';
+      b.style.webkitUserSelect = 'none';
+      try { b.style.webkitTouchCallout = 'none'; } catch (_) {}
+      b.textContent = (used ? '✓ ' : '+ ') + inst.name;
+
+      // Tap = preview (and assign if a pad is selected and this sound isn't placed yet).
+      // Press-and-hold (long-press) = assign this sound to the selected pad.
+      const assignToSelected = () => {
+        if (livePadSelectedIdx < 0) {
+          notify('แตะเลือกแป้นว่างก่อน แล้วกดค้างเสียงเพื่อใส่ลงแป้น', 2300);
+          return;
+        }
+        livePadSlots[livePadSelectedIdx] = inst.id;
+        const padNo = livePadSelectedIdx + 1;
+        notify(inst.name + ' → แป้น ' + padNo, 1600);
+        // Defer re-render so we don't tear down the chip mid-gesture.
+        setTimeout(() => { renderLivePadGrid(); renderLiveSoundBrowser(); }, 0);
+      };
+
+      let pressTimer = null, longFired = false, sx = 0, sy = 0;
+      const clearTimer = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+      b.addEventListener('pointerdown', (e) => {
+        if (e.button != null && e.button !== 0) return;
+        longFired = false; sx = e.clientX; sy = e.clientY;
+        clearTimer();
+        pressTimer = setTimeout(() => {
+          pressTimer = null; longFired = true;
+          auditionPercSound(inst, 95);
+          assignToSelected();
+        }, 480);
+      });
+      b.addEventListener('pointermove', (e) => {
+        if (!pressTimer) return;
+        // Moving (e.g. scrolling the list) cancels the long-press.
+        if (Math.abs(e.clientX - sx) > 12 || Math.abs(e.clientY - sy) > 12) clearTimer();
+      });
+      b.addEventListener('pointerup', () => {
+        const wasLong = longFired;
+        clearTimer();
+        if (wasLong) { longFired = false; return; }
+        // Quick tap: audition; assign only if a pad is selected and the sound is not already placed.
+        auditionPercSound(inst, 95);
+        if (livePadSelectedIdx >= 0 && livePadSlots.indexOf(inst.id) < 0) assignToSelected();
+      });
+      b.addEventListener('pointercancel', () => { clearTimer(); longFired = false; });
+      b.addEventListener('click', (e) => e.preventDefault());
+      return b;
+    }
+    function renderLiveSoundBrowser() {
+      const box = document.getElementById('liveSoundBrowser');
+      if (!box) return;
+      box.replaceChildren();
+
+      const catHeader = (title, color) => {
+        const t = document.createElement('div');
+        t.textContent = title;
+        t.style.width = '100%'; t.style.color = color; t.style.fontWeight = 'bold';
+        t.style.fontSize = '0.72rem'; t.style.margin = '8px 0 2px';
+        t.style.borderBottom = '1px solid rgba(255,255,255,.12)';
+        t.style.paddingBottom = '2px';
+        return t;
+      };
+      // One row per family (label + its chips) so it matches the GROOVE grid grouping.
+      const familyRow = (label, insts, color) => {
+        const rowEl = document.createElement('div');
+        rowEl.style.width = '100%';
+        rowEl.style.display = 'flex';
+        rowEl.style.flexWrap = 'wrap';
+        rowEl.style.gap = '6px';
+        rowEl.style.alignItems = 'center';
+        if (label) {
+          const l = document.createElement('span');
+          l.textContent = label;
+          l.style.fontSize = '0.64rem';
+          l.style.fontWeight = '800';
+          l.style.color = color;
+          l.style.opacity = '0.9';
+          l.style.minWidth = '60px';
+          l.style.flexShrink = '0';
+          rowEl.appendChild(l);
+        }
+        insts.forEach((inst) => rowEl.appendChild(livePadSoundChip(inst)));
+        return rowEl;
+      };
+
+      const byInst = (id) => percussionInstruments.find((i) => i.id === id);
+      const catOfUnit = (u) => PERC_CAT[(u.type === 'group' ? u.grp.members[0] : u.inst.id)] || 'int';
+      const units = percOrderedUnits();
+      const renderCat = (cat, title, color) => {
+        const catUnits = units.filter((u) => catOfUnit(u) === cat);
+        if (!catUnits.length) return;
+        box.appendChild(catHeader(title, color));
+        catUnits.forEach((u) => {
+          if (u.type === 'inst') {
+            box.appendChild(familyRow(null, [u.inst], color));
+          } else {
+            const insts = u.grp.members.map(byInst).filter(Boolean);
+            box.appendChild(familyRow(u.grp.label, insts, color));
+          }
+        });
+      };
+      renderCat('int', '🌍 เพอร์คัสชันสากล', '#4fb3ff');
+      renderCat('thai', '🇹🇭 เครื่องไทย', '#ffb14f');
+    }
+    function livePadVel(evt, pad) {
+      if (!pad) return 64;
+      const r = pad.getBoundingClientRect();
+      if (!r || r.height <= 0) return 64;
+      const y = evt.clientY != null ? (evt.clientY - r.top) / r.height : 0.5;
+      const c = Math.max(0, Math.min(1, y));
+      return Math.max(1, Math.round((1 - c) * 126 + 1));
+    }
+    function flashLivePad(pad) {
+      const orig = pad.style.background;
+      pad.style.background = 'rgba(52,211,153,.85)';
+      setTimeout(() => { try { if (document.body.contains(pad)) pad.style.background = orig; } catch (_) {} }, 130);
+    }
+    function renderLivePadGrid() {
+      const g = document.getElementById('livePadGrid');
+      if (!g) return;
+      g.replaceChildren();
+      livePadSlots.forEach((id, idx) => {
+        const inst = id ? percussionInstruments.find((i) => i.id === id) : null;
+        const pad = document.createElement('button');
+        pad.type = 'button';
+        pad.style.minHeight = '82px';
+        pad.style.borderRadius = '10px';
+        pad.style.border = '2px solid rgba(255,255,255,.22)';
+        pad.style.background = 'linear-gradient(180deg,#1d2b2e 0%,#0e171a 100%)';
+        pad.style.color = '#eaf7ff';
+        pad.style.fontSize = '0.74rem';
+        pad.style.position = 'relative';
+        pad.style.touchAction = 'none';
+        if (idx === livePadSelectedIdx) pad.style.outline = '3px solid #34d399';
+        const span = document.createElement('span');
+        span.textContent = inst ? inst.name : ('แป้น ' + (idx + 1));
+        if (!inst) span.style.opacity = 0.45;
+        pad.appendChild(span);
+        pad.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          const id2 = livePadSlots[idx];
+          const inst2 = id2 ? percussionInstruments.find((i) => i.id === id2) : null;
+          if (!inst2) {
+            livePadSelectedIdx = idx; renderLivePadGrid(); renderLiveSoundBrowser(); return;
+          }
+          const vel = livePadVel(e, pad);
+          if (audioCtx && audioCtx.state !== 'running') { try { audioCtx.resume(); } catch (_) {} }
+          triggerPercussionLayer(inst2, 3, audioCtx ? audioCtx.currentTime : 0, vel, true);
+          flashLivePad(pad);
+        });
+        g.appendChild(pad);
+      });
+    }
+    function assignAllLivePads() {
+      percussionInstruments.forEach((i, n) => { if (n < 16) livePadSlots[n] = i.id; });
+      livePadSelectedIdx = -1;
+      renderLivePadGrid(); renderLiveSoundBrowser();
+      notify('เติมเสียงอัตโนมัติลง 16 แป้นแล้ว', 2000);
+    }
+    function openLivePadFromMain() {
+      // Open the GROOVE STUDIO modal directly in LIVE PAD mode (the live pads live there)
+      const bd = document.getElementById('percEditorModalBackdrop');
+      if (bd) bd.classList.add('open');
+      if (!state.livePadMode) { toggleLivePadView(); }
+      else {
+        const grid = document.getElementById('sequencerGrid');
+        const lv = document.getElementById('livePadView');
+        const drawer = document.getElementById('ezInstPickerDrawer');
+        if (grid) grid.style.display = 'none';
+        if (lv) lv.style.display = '';
+        if (drawer) drawer.style.display = 'none';
+        renderLiveSoundBrowser(); renderLivePadGrid();
+      }
+    }
+    function toggleLivePadView() {
+      const on = !state.livePadMode;
+      state.livePadMode = on;
+      const grid = document.getElementById('sequencerGrid');
+      const lv = document.getElementById('livePadView');
+      const drawer = document.getElementById('ezInstPickerDrawer');
+      const tb = document.getElementById('percViewToggleBtn');
+      if (on) { renderLiveSoundBrowser(); renderLivePadGrid(); }
+      if (grid) grid.style.display = on ? 'none' : '';
+      if (lv) lv.style.display = on ? '' : 'none';
+      if (drawer) drawer.style.display = on ? 'none' : '';
+      if (tb) tb.textContent = on ? '🥁 GROOVE' : '🎹 LIVE PAD';
+    }
+    function initLivePadView() {
+      const tb = document.getElementById('percViewToggleBtn');
+      if (tb) tb.addEventListener('click', toggleLivePadView);
+      const tbMain = document.getElementById('percViewToggleBtnMain');
+      if (tbMain) tbMain.addEventListener('click', openLivePadFromMain);
+      const aa = document.getElementById('livePadAssignAllBtn');
+      if (aa) aa.addEventListener('click', assignAllLivePads);
+      const cl = document.getElementById('livePadClearBtn');
+      if (cl) cl.addEventListener('click', () => {
+        livePadSlots.forEach((_, i) => livePadSlots[i] = null);
+        livePadSelectedIdx = -1;
+        renderLivePadGrid(); renderLiveSoundBrowser();
+        notify('ล้างแป้นแล้ว', 1500);
+      });
+    }
+    initLivePadView();
 
     let prevHighlightedSeqCells = [];
 
@@ -7736,9 +8259,9 @@
       }
       seqFrag.appendChild(ruler);
 
-      percussionInstruments.forEach((inst) => {
+      const appendPercInstRow = (inst, force = false) => {
         const hasNotes = Array.isArray(inst.steps) && inst.steps.some((v) => v > 0);
-        if (!hasNotes && !percSelectedInstIds.has(inst.id)) return;
+        if (!force && !hasNotes && !percSelectedInstIds.has(inst.id)) return;
         const row = document.createElement('div');
         row.className = 'pad-row-16';
         row.style.gridTemplateColumns = gridCols;
@@ -7754,12 +8277,10 @@
         badge.className = 'pad-inst-badge';
         badge.textContent = `${Math.round((inst.gain ?? 1.0) * 100)}%`;
         head.append(nm, badge);
-        head.addEventListener('click', async () => {
+        head.addEventListener('click', () => {
           ezSelectedInstId = inst.id;
           syncEzInstInspector();
-          await initAudioGraph();
-          await ensureAudioRunning();
-          triggerPercussionLayer(inst, 3, audioCtx.currentTime);
+          auditionPercSound(inst, 95);
         });
         row.appendChild(head);
 
@@ -7820,7 +8341,7 @@
               if (inst.steps[absStep] > 0) {
                 try {
                   await initAudioGraph(); await ensureAudioRunning();
-                  triggerPercussionLayer(inst, inst.steps[absStep], audioCtx.currentTime);
+                  triggerPercussionLayer(inst, inst.steps[absStep], audioCtx.currentTime, null, true);
                 } catch (_) {}
               }
               autoSaveActivePercGroove();
@@ -7847,7 +8368,7 @@
             if (nextVal > 0 && !state.percPlaying) {
               try {
                 await initAudioGraph(); await ensureAudioRunning();
-                triggerPercussionLayer(inst, nextVal, audioCtx.currentTime);
+                triggerPercussionLayer(inst, nextVal, audioCtx.currentTime, null, true);
               } catch (_) {}
             }
             autoSaveActivePercGroove();
@@ -7855,7 +8376,63 @@
           row.appendChild(btn);
         }
         seqFrag.appendChild(row);
+      };
+
+      // Family grouping: collapse same-family instruments into one expandable header row.
+      const renderUnits = percOrderedUnits();
+
+      renderUnits.forEach((unit) => {
+        if (unit.type === 'inst') { appendPercInstRow(unit.inst); return; }
+        const grp = unit.grp;
+        const members = grp.members
+          .map((id) => percussionInstruments.find((i) => i.id === id))
+          .filter((m) => {
+            const hasNotes = m && Array.isArray(m.steps) && m.steps.some((v) => v > 0);
+            return hasNotes || percSelectedInstIds.has(m.id);
+          });
+        if (members.length === 0) return;
+
+        const expanded = percExpandedGroups.has(grp.id);
+        const header = document.createElement('div');
+        header.className = 'pad-group-header';
+        header.dataset.groupId = grp.id;
+        header.setAttribute('role', 'button');
+        header.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        header.tabIndex = 0;
+        if ((PERC_CAT[grp.members[0]] || 'int') === 'thai') header.classList.add('is-thai');
+
+        const activeCount = grp.members.filter((id) => {
+          const m = percussionInstruments.find((i) => i.id === id);
+          return m && Array.isArray(m.steps) && m.steps.some((v) => v > 0);
+        }).length;
+        const chev = document.createElement('span');
+        chev.className = 'pad-group-chev';
+        chev.textContent = expanded ? '▼' : '▶';
+        const lbl = document.createElement('span');
+        lbl.className = 'pad-group-label';
+        lbl.textContent = grp.label;
+        const meta = document.createElement('span');
+        meta.className = 'pad-group-meta';
+        meta.textContent = `${grp.members.length} เสียง${activeCount ? ` · ${activeCount} มีโน้ต` : ''}`;
+        header.append(chev, lbl, meta);
+
+        const toggle = () => {
+          if (percExpandedGroups.has(grp.id)) percExpandedGroups.delete(grp.id);
+          else percExpandedGroups.add(grp.id);
+          renderSequencerGrid(true);
+        };
+        header.addEventListener('click', toggle);
+        header.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+        });
+        seqFrag.appendChild(header);
+
+        if (expanded) grp.members.forEach((id) => {
+          const m = percussionInstruments.find((i) => i.id === id);
+          if (m) appendPercInstRow(m, true);
+        });
       });
+
       sequencerGridEl.replaceChildren(seqFrag);
       syncEzInstInspector();
     }
@@ -8648,6 +9225,14 @@
 
           // Main pad body (lower 66%): instant zero-latency live trigger!
           sfxHeld.set(e.pointerId, idx);
+          // Double-tap this pad to STOP its playback (prevents getting stuck on long sounds)
+          const tapNow = performance.now() / 1000;
+          if (sfxLastTap[idx] && (tapNow - sfxLastTap[idx]) < 0.3) {
+            sfxLastTap[idx] = 0;
+            stopSfxPadVoices(idx, 0.03);
+            return;
+          }
+          sfxLastTap[idx] = tapNow;
           // MPC-style Y-axis velocity when FULL LEVEL is OFF (bottom=soft, top=hard)
           const bodyRelY = Math.max(0, Math.min(1, (relY - 0.34) / 0.66));
           const touchVel = 0.35 + (1 - bodyRelY) * 0.65;
@@ -10556,6 +11141,13 @@
         syncPercSelectedInstsForCurrentPattern();
         const pickerDrawer = document.getElementById('ezInstPickerDrawer');
         if (pickerDrawer) pickerDrawer.classList.remove('open');
+        // Always land on the GROOVE grid view (LIVE PAD is opened only from the main-page button now)
+        state.livePadMode = false;
+        const _seqGrid = document.getElementById('sequencerGrid');
+        const _liveView = document.getElementById('livePadView');
+        if (_seqGrid) _seqGrid.style.display = '';
+        if (_liveView) _liveView.style.display = 'none';
+        if (pickerDrawer) pickerDrawer.style.display = '';
         requestAnimationFrame(() => {
           if (state.isRunning && typeof scheduler === 'function') {
             try { scheduler(); } catch (_) {}
@@ -10567,6 +11159,8 @@
       function closePercEditorModal() {
         const bd = document.getElementById('percEditorModalBackdrop');
         if (bd) bd.classList.remove('open');
+        // Leaving LIVE PAD active would make the next GROOVE open show the pads; reset to grid.
+        state.livePadMode = false;
         editingPresetKey = null;
       }
 
