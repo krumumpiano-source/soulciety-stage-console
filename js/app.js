@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.0.5';
+    const APP_VERSION = '1.0.6';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -31,23 +31,6 @@
             syncSetupMpcPadSelect();
           }
         });
-      });
-    });
-
-    // 🎛 Quick Mixer — เปิดหน้า SETUP → มิกเซอร์ ตรง ๆ
-    document.addEventListener('DOMContentLoaded', () => {
-      const btn = document.getElementById('btnQuickMixer');
-      if (!btn) return;
-      btn.addEventListener('click', () => {
-        const setupView = document.getElementById('view-setup');
-        if (!setupView || !setupView.classList.contains('active')) {
-          document.querySelector('[data-right-tab="setup"]')?.click();
-        }
-        setTimeout(() => {
-          document.querySelector('.setup-subtab[data-setup-tab="mixer"]')?.click();
-          const t = document.getElementById('rightViewTitle');
-          if (t) t.textContent = 'SETUP · MIXER';
-        }, 40);
       });
     });
 
@@ -2496,11 +2479,10 @@
       percBank: 'F1',
       sfxSelectedPad: 0,
       sfxFullLevel: true,
-      limiterThreshL: -3.0,
-      limiterThreshR: -3.0,
-      limiterCeilingL: -1.0,
-      limiterCeilingR: -1.0,
       masterOutGain: 1.0,
+      limiterOn: false,
+      limiterThresh: -1.0,
+      limiterCeiling: -0.5,
       scMixerEq: null
     };
 
@@ -2665,11 +2647,10 @@
         sfxRoute: state.sfxRoute,
         sfxFullLevel: state.sfxFullLevel,
         sfxBank: state.sfxBank,
-        limiterThreshL: state.limiterThreshL,
-        limiterThreshR: state.limiterThreshR,
-        limiterCeilingL: state.limiterCeilingL,
-        limiterCeilingR: state.limiterCeilingR,
         masterOutGain: state.masterOutGain,
+        limiterOn: state.limiterOn,
+        limiterThresh: state.limiterThresh,
+        limiterCeiling: state.limiterCeiling,
         scMixerEq: serializeScBusEq(),
         scMixerRev: { on: state.revOn, amount: state.revAmount, sends: { ...(state.busRev || {}) } },
         percBank: state.percBank,
@@ -2763,13 +2744,12 @@
     let pitchWorkletPromise = null;
     let masterSafetyGain = null;
     let masterOutGain = null;
+    let limiterComp = null;
+    let limiterCeilingGain = null;
     let masterAnalyser = null;
     let rtaAnalyserNode = null;
-    let masterLimiterNode = null;
     let limiterL = null;
     let limiterR = null;
-    let ceilingShaperL = null;
-    let ceilingShaperR = null;
     let meterAnalysers = null;
     let meterRafId = null;
     const meterStates = {};
@@ -3328,7 +3308,7 @@
       if (!audioCtx) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
-        audioCtx = new AudioContextClass({ latencyHint: 'interactive' });
+        audioCtx = new AudioContextClass({ latencyHint: 'playback' });
         startBackgroundAudioKeepAlive();
         audioCtx.addEventListener('statechange', () => {
           if (audioCtx.state !== 'running' && (state.isRunning || state.isDataPlaying)) {
@@ -3338,13 +3318,10 @@
         masterSafetyGain = audioCtx.createGain();
         masterSafetyGain.gain.setValueAtTime(state.panicMutedAll ? 0 : 1, audioCtx.currentTime);
         masterSafetyGain.connect(audioCtx.destination);
-        // Independent L & R limiters so heavy Percussion on L never ducks/alters Metronome click on R.
-        // Each side = DynamicsCompressor (threshold gain-reduction) -> WaveShaper hard ceiling (anti-clip).
-        const makeMonoLimiter = () => {
-          // Transparent unity-gain passthrough. (A DynamicsCompressor here caused audible gain-
-          // recovery "pumping" right after each loud percussion hit — the "ฟึ๊บ/หายใจ" artifact — so we
-          // keep the master path completely transparent. Peak protection / anti-clip is never allowed
-          // to color hits or alter velocity dynamics.)
+        // Master L / R sum buses. Each channel bus (metronome/percussion/data/sfx) is mono and
+        // feeds the matching L or R side here; mergerNode then combines them into stereo.
+        // (No limiter/compressor/ceiling: imported WAVs are already level-standardized.)
+        const makeMonoBus = () => {
           const g = audioCtx.createGain();
           g.channelCount = 1;
           g.channelCountMode = 'explicit';
@@ -3359,23 +3336,25 @@
           g.channelInterpretation = 'speakers';
           return g;
         };
-        limiterL = makeMonoLimiter();
-        limiterR = makeMonoLimiter();
-        ceilingShaperL = audioCtx.createWaveShaper();
-        ceilingShaperL.oversample = '2x';
-        ceilingShaperL.curve = makeCeilingCurve(0);
-        ceilingShaperR = audioCtx.createWaveShaper();
-        ceilingShaperR.oversample = '2x';
-        ceilingShaperR.curve = makeCeilingCurve(0);
+        limiterL = makeMonoBus();
+        limiterR = makeMonoBus();
         mergerNode = audioCtx.createChannelMerger(2);
-        limiterL.connect(ceilingShaperL);
-        ceilingShaperL.connect(mergerNode, 0, 0);
-        limiterR.connect(ceilingShaperR);
-        ceilingShaperR.connect(mergerNode, 0, 1);
+        limiterL.connect(mergerNode, 0, 0);
+        limiterR.connect(mergerNode, 0, 1);
         masterOutGain = audioCtx.createGain();
         masterOutGain.gain.setValueAtTime(Number.isFinite(state.masterOutGain) ? state.masterOutGain : 1, audioCtx.currentTime);
         mergerNode.connect(masterOutGain);
-        masterOutGain.connect(masterSafetyGain);
+        limiterComp = audioCtx.createDynamicsCompressor();
+        limiterComp.knee.value = 0;
+        limiterComp.ratio.value = 20;
+        limiterComp.attack.value = 0.002;
+        limiterComp.release.value = 0.08;
+        limiterCeilingGain = audioCtx.createGain();
+        limiterCeilingGain.gain.value = 1;
+        masterOutGain.connect(limiterComp);
+        limiterComp.connect(limiterCeilingGain);
+        limiterCeilingGain.connect(masterSafetyGain);
+        applyLimiterSettings();
         masterAnalyser = audioCtx.createAnalyser();
         masterAnalyser.fftSize = 1024;
         masterAnalyser.smoothingTimeConstant = 0.7;
@@ -3386,7 +3365,6 @@
         rtaAnalyserNode.minDecibels = -90;
         rtaAnalyserNode.maxDecibels = -4;
         masterOutGain.connect(rtaAnalyserNode);
-        masterLimiterNode = mergerNode;
         clickGainL = makeMonoGain();
         clickGainR = makeMonoGain();
         clickGainL.connect(limiterL);
@@ -3422,7 +3400,19 @@
         scEnsureRevState();
         const mkImpulse = (sec, decay) => {
           const rate = audioCtx.sampleRate, n = Math.floor(rate * sec), b = audioCtx.createBuffer(2, n, rate);
-          for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay); }
+          for (let c = 0; c < 2; c++) {
+            const d = b.getChannelData(c);
+            let lp = 0;
+            for (let i = 0; i < n; i++) {
+              const t = i / n;
+              const env = Math.pow(1 - t, decay);
+              // Time-varying one-pole lowpass: bright early, duller toward the tail (natural
+              // reverb — high frequencies decay faster than lows). Also flushes denormals.
+              const coef = 0.35 + (1 - t) * 0.45;
+              lp += coef * ((Math.random() * 2 - 1) * env - lp);
+              d[i] = Math.abs(lp) < 1e-12 ? 0 : lp;
+            }
+          }
           return b;
         };
         scRevSend = audioCtx.createGain(); scRevSend.gain.value = 0.6;
@@ -3456,7 +3446,6 @@
         applyPercGains();
         applyDataGains();
         applySfxGains();
-        applyLimiterSettings();
         ensureBundledSamplesLoaded();
       }
       if (!pitchWorkletReady && audioCtx.audioWorklet) {
@@ -3484,9 +3473,24 @@
     }
 
     async function ensureAudioRunning() {
+      if (!audioCtx) return;
+      if (audioCtx.state === 'closed') {
+        // A closed AudioContext can never be resumed — recreate the whole graph.
+        audioCtx = null;
+        await initAudioGraph();
+      }
       if (audioCtx && audioCtx.state !== 'running') {
         try { await audioCtx.resume(); } catch (_) {}
       }
+    }
+
+    // decodeAudioData returns a Promise on modern browsers (Safari >= 14.1); older Safari
+    // used the callback form and returned undefined. This shim supports both.
+    function decodeAudio(ctx, buffer) {
+      return new Promise((resolve, reject) => {
+        const p = ctx.decodeAudioData(buffer, resolve, reject);
+        if (p && typeof p.then === 'function') p.then(resolve, reject);
+      });
     }
 
     function applyPanicMuteGain() {
@@ -3495,32 +3499,25 @@
       }
     }
 
-    // Soft-knee brickwall curve for the per-side limiter ceiling (input samples mapped so |out| <= 10^(ceilDb/20))
-    function makeCeilingCurve(ceilDb) {
-      const N = 2048;
-      const curve = new Float32Array(N + 1);
-      const ceil = Math.max(0.02, Math.pow(10, (Number(ceilDb) || -1.0) / 20));
-      const knee = Math.max(0.01, Math.min(ceil * 0.85, 0.85));
-      for (let i = 0; i <= N; i++) {
-        const x = -1 + 2 * i / N;
-        const ax = Math.abs(x);
-        if (ax <= knee) { curve[i] = x; }
-        else { curve[i] = Math.sign(x) * (knee + (ceil - knee) * Math.tanh((ax - knee) / (ceil - knee))); }
-      }
-      return curve;
-    }
-
+    // Transparent Master Safety Limiter (DynamicsCompressor as brickwall + output ceiling trim).
+    // OFF = threshold 0 dB + unity ceiling -> fully bypassed (no coloration). ON = user threshold/ceiling.
     function applyLimiterSettings() {
-      // No compressor/limiter — transparent passthrough (ceiling 0 dBFS).
-      if (ceilingShaperL) { try { ceilingShaperL.curve = makeCeilingCurve(0); } catch (_) {} }
-      if (ceilingShaperR) { try { ceilingShaperR.curve = makeCeilingCurve(0); } catch (_) {} }
+      if (!audioCtx || !limiterComp || !limiterCeilingGain) return;
+      const on = state.limiterOn === true;
+      const thresh = Number.isFinite(state.limiterThresh) ? Math.max(-30, Math.min(0, state.limiterThresh)) : -1;
+      const ceil = Number.isFinite(state.limiterCeiling) ? Math.max(-12, Math.min(0, state.limiterCeiling)) : -0.5;
+      limiterComp.threshold.value = on ? thresh : 0;
+      limiterCeilingGain.gain.setTargetAtTime(on ? Math.pow(10, ceil / 20) : 1, audioCtx.currentTime, 0.01);
     }
 
+
+    const METER_SCRATCH = new Float32Array(4096);
     function readPeakDb(analyser) {
-      const buf = new Float32Array(analyser.fftSize);
+      const buf = METER_SCRATCH;
       analyser.getFloatTimeDomainData(buf);
+      const n = analyser.fftSize;
       let peak = 0;
-      for (let i = 0; i < buf.length; i++) { const a = Math.abs(buf[i]); if (a > peak) peak = a; }
+      for (let i = 0; i < n; i++) { const a = Math.abs(buf[i]); if (a > peak) peak = a; }
       if (peak < 1e-6) return -60;
       return 20 * Math.log10(peak);
     }
@@ -3679,7 +3676,7 @@
       await initAudioGraph();
       notify('กำลังวัดความดังเพลง...', 2500);
       let decoded;
-      try { decoded = await audioCtx.decodeAudioData(song.audioData.slice(0)); }
+      try { decoded = await decodeAudio(audioCtx, song.audioData.slice(0)); }
       catch (_) { notify('decode ไฟล์เสียงไม่สำเร็จ ตรวจสอบไฟล์', 4500); return; }
       const { rms, gain } = await measureBufferLoudness(decoded);
       if (!Number.isFinite(gain)) { notify('วัดความดังไม่สำเร็จ', 4500); return; }
@@ -4072,7 +4069,7 @@
             const resp = await fetch(url);
             if (!resp.ok) return null;
             const raw = await resp.arrayBuffer();
-            return await audioCtx.decodeAudioData(raw);
+            return await decodeAudio(audioCtx, raw);
           } catch (_) {
             if (attempt === 0) await new Promise((r) => setTimeout(r, 120));
           }
@@ -4098,7 +4095,7 @@
           const resp = await fetch(inst.urls[lvl]);
           if (!resp.ok) return;
           const raw = await resp.arrayBuffer();
-          const buf = await audioCtx.decodeAudioData(raw);
+          const buf = await decodeAudio(audioCtx, raw);
           if (buf && !inst.buffers[lvl]) inst.buffers[lvl] = buf;
         } catch (_) {}
       })).finally(() => percBufferLoadPromises.delete(inst.id));
@@ -4548,14 +4545,38 @@
     }
 
     function stopDataSourceImmediate(atTime = null) {
-      if (state.dataSourceNode) {
-        try { if (atTime !== null) state.dataSourceNode.stop(atTime); else state.dataSourceNode.stop(); } catch (_) {}
-        state.dataSourceNode.disconnect();
-        state.dataSourceNode = null;
+      const src = state.dataSourceNode;
+      const srcGain = state.dataSourceGain;
+      const doFade = !!(src && srcGain && audioCtx && atTime === null);
+      if (src) {
+        if (doFade) {
+          // Click-free stop: fade the source gain briefly, then let onended disconnect the chain.
+          const t0 = audioCtx.currentTime;
+          try {
+            srcGain.gain.cancelScheduledValues(t0);
+            srcGain.gain.setValueAtTime(srcGain.gain.value, t0);
+            srcGain.gain.linearRampToValueAtTime(0.0001, t0 + 0.012);
+          } catch (_) {}
+          try { src.stop(t0 + 0.014); } catch (_) {}
+        } else {
+          try { if (atTime !== null) src.stop(atTime); else src.stop(); } catch (_) {}
+          try { src.disconnect(); } catch (_) {}
+          if (srcGain) { try { srcGain.disconnect(); } catch (_) {} }
+          if (state.dataPitchNodeL) { try { state.dataPitchNodeL.disconnect(); } catch (_) {} }
+          if (state.dataPitchNodeR) { try { state.dataPitchNodeR.disconnect(); } catch (_) {} }
+          if (state.dataDelayR) { try { state.dataDelayR.disconnect(); } catch (_) {} }
+        }
       }
-      if (state.dataPitchNodeL) { try { state.dataPitchNodeL.disconnect(); } catch (_) {} state.dataPitchNodeL = null; }
-      if (state.dataPitchNodeR) { try { state.dataPitchNodeR.disconnect(); } catch (_) {} state.dataPitchNodeR = null; }
-      if (state.dataDelayR) { try { state.dataDelayR.disconnect(); } catch (_) {} state.dataDelayR = null; }
+      state.dataSourceNode = null;
+      state.dataSourceGain = null;
+      if (!doFade) {
+        if (state.dataPitchNodeL) { try { state.dataPitchNodeL.disconnect(); } catch (_) {} }
+        if (state.dataPitchNodeR) { try { state.dataPitchNodeR.disconnect(); } catch (_) {} }
+        if (state.dataDelayR) { try { state.dataDelayR.disconnect(); } catch (_) {} }
+      }
+      state.dataPitchNodeL = null;
+      state.dataPitchNodeR = null;
+      state.dataDelayR = null;
       state.isDataPlaying = false;
       state.dataSourceStartTime = 0;
       state.dataSourceEndTime = 0;
@@ -4823,7 +4844,7 @@
       if (!song || !song.audioData) return null;
       const queueEntry = (setlistIdx >= 0 && state.setlistItems && state.setlistItems[setlistIdx]) ? state.setlistItems[setlistIdx] : null;
       await initAudioGraph();
-      const decoded = await audioCtx.decodeAudioData(song.audioData.slice(0));
+      const decoded = await decodeAudio(audioCtx, song.audioData.slice(0));
       const detected = analyzeRightChannelClicks(decoded);
       const songBpm = detected.found ? detected.bpm : (song.songBpm || 120);
       const savedFileTrim = song.fileName ? await loadSettingFromDB(`trim_by_file::${song.fileName}`) : null;
@@ -5148,8 +5169,9 @@
       const oldPitchL = state.dataPitchNodeL;
       const oldPitchR = state.dataPitchNodeR;
       const oldDelayR = state.dataDelayR;
+      const oldGain = state.dataSourceGain;
       state.retiringDataSrc = null;
-      state.dataSourceNode = null; state.dataSplitterNode = null; state.dataPitchNodeL = null; state.dataPitchNodeR = null; state.dataDelayR = null;
+      state.dataSourceNode = null; state.dataSplitterNode = null; state.dataPitchNodeL = null; state.dataPitchNodeR = null; state.dataDelayR = null; state.dataSourceGain = null;
       {
         const nowT = audioCtx.currentTime;
         const future = scheduledTime > nowT + 0.02;
@@ -5157,9 +5179,9 @@
           oldSrc.onended = null;
           try { if (future) oldSrc.stop(scheduledTime); else oldSrc.stop(); } catch (_) {}
         }
-        if (oldSrc || oldSplitter || oldPitchL || oldPitchR || oldDelayR) {
+        if (oldSrc || oldSplitter || oldPitchL || oldPitchR || oldDelayR || oldGain) {
           setTimeout(() => {
-            [oldSrc, oldSplitter, oldPitchL, oldPitchR, oldDelayR].forEach((n) => { try { if (n) n.disconnect(); } catch (_) {} });
+            [oldSrc, oldSplitter, oldPitchL, oldPitchR, oldDelayR, oldGain].forEach((n) => { try { if (n) n.disconnect(); } catch (_) {} });
           }, Math.max(0, scheduledTime - nowT) * 1000 + 150);
         }
       }
@@ -5189,7 +5211,10 @@
       const remainingFileSec = Math.max(0.02, endSec - fileStartSec);
       const remainingPlayableSec = remainingFileSec / speedRate;
 
-      src.connect(splitter);
+      const srcGain = audioCtx.createGain();
+      state.dataSourceGain = srcGain;
+      src.connect(srcGain);
+      srcGain.connect(splitter);
       const pitchRatio = getEffectiveWorkletPitchRatio();
       let pitchL = null;
       let pitchR = null;
@@ -5219,6 +5244,7 @@
 
       src.onended = () => {
         try { src.disconnect(); } catch (_) {}
+        try { srcGain.disconnect(); } catch (_) {}
         try { splitter.disconnect(); } catch (_) {}
         if (pitchL) { try { pitchL.disconnect(); } catch (_) {} }
         if (pitchR) { try { pitchR.disconnect(); } catch (_) {} }
@@ -6029,7 +6055,8 @@
         const src = audioCtx.createBufferSource();
         src.buffer = activeBuf;
         const g = audioCtx.createGain();
-        g.gain.setValueAtTime(safeScale, safeTime);
+        g.gain.setValueAtTime(0, safeTime);
+        g.gain.linearRampToValueAtTime(safeScale, safeTime + 0.0015);
         src.connect(g);
         g.connect(clickGainL);
         g.connect(clickGainR);
@@ -6085,7 +6112,8 @@
         const src = audioCtx.createBufferSource();
         src.buffer = slot.buffer;
         const g = audioCtx.createGain();
-        g.gain.setValueAtTime(vcVol, safeTime);
+        g.gain.setValueAtTime(0, safeTime);
+        g.gain.linearRampToValueAtTime(vcVol, safeTime + 0.002);
         src.connect(g);
         g.connect(clickGainL);
         g.connect(clickGainR);
@@ -7413,7 +7441,7 @@
         await initAudioGraph();
         await ensureAudioRunning();
         const raw = await file.arrayBuffer();
-        metroSampleSlots[key].buffer = await audioCtx.decodeAudioData(raw.slice(0));
+        metroSampleSlots[key].buffer = await decodeAudio(audioCtx, raw.slice(0));
         metroSampleSlots[key].name = file.name;
         await saveSettingToDB(`metro_slot_${key}`, { name: file.name, audioData: raw.slice(0) });
         refreshMetroSlotUI();
@@ -7451,7 +7479,7 @@
           const saved = await loadSettingFromDB(`metro_slot_${key}`);
           if (saved && saved.audioData) {
             await initAudioGraph();
-            metroSampleSlots[key].buffer = await audioCtx.decodeAudioData(saved.audioData.slice(0));
+            metroSampleSlots[key].buffer = await decodeAudio(audioCtx, saved.audioData.slice(0));
             metroSampleSlots[key].name = saved.name || `Custom ${key}`;
           }
         } catch (_) {}
@@ -7516,7 +7544,7 @@
       for (const file of files) {
         try {
           const raw = await file.arrayBuffer();
-          const decoded = await audioCtx.decodeAudioData(raw.slice(0));
+          const decoded = await decodeAudio(audioCtx, raw.slice(0));
           const detected = analyzeRightChannelClicks(decoded);
           const title = file.name.replace(/\.[^/.]+$/, '').trim() || file.name;
           const savedTrim = await loadSettingFromDB(`trim_by_file::${file.name}`);
@@ -7589,9 +7617,6 @@
         document.getElementById('view-mixer').classList.toggle('active', target === 'mixer');
         document.getElementById('rightPane').dataset.modeTheme = target;
         syncConsoleFullWidth();
-        // Rhythm Box full-screen embed is superseded by the in-pane Studio One mixer console.
-        const rbEmbed = document.getElementById('rbMixerEmbed');
-        if (rbEmbed) rbEmbed.hidden = true;
         // Never silence percussion when switching between METRONOME, PERCUSSION, SETUP, MIXER
 
         if (target === 'percussion') {
@@ -7625,29 +7650,7 @@
     }
     syncConsoleFullWidth();
 
-    // Rhythm Box console embed — ปุ่มกลับจากคอนโซลกลับเข้าหน้า SoulCiety
-    const rbBackBtn = document.getElementById('rbMixerBackBtn');
-    if (rbBackBtn) {
-      rbBackBtn.addEventListener('click', () => {
-        const rbEmbed = document.getElementById('rbMixerEmbed');
-        if (rbEmbed) rbEmbed.hidden = true;
-        state.rightView = 'metronome';
-        document.getElementById('view-metronome').classList.add('active');
-        document.getElementById('view-percussion').classList.remove('active');
-        document.getElementById('view-setup').classList.remove('active');
-        document.getElementById('view-mixer').classList.remove('active');
-        document.getElementById('rightPane').dataset.modeTheme = 'metronome';
-        syncConsoleFullWidth();
-        const t = document.getElementById('rightViewTitle');
-        if (t) t.textContent = 'METRONOME';
-        document.querySelectorAll('[data-right-tab]').forEach((b) => {
-          const on = b.dataset.rightTab === 'metronome';
-          b.classList.toggle('active', on);
-          b.setAttribute('aria-selected', String(on));
-        });
-        updateModeBadge();
-      });
-    }
+
 
 
     function ensure32StepsOnInstruments() {
@@ -8486,7 +8489,7 @@
       await ensureAudioRunning();
       let decoded;
       try {
-        decoded = await audioCtx.decodeAudioData(song.audioData.slice(0));
+        decoded = await decodeAudio(audioCtx, song.audioData.slice(0));
       } catch (_) {
         if (String(songId).startsWith('gdrive_')) {
           try { await deleteSongFromDB(songId); } catch (_) {}
@@ -9308,7 +9311,7 @@
         if (saved.audioData) {
           try {
             await initAudioGraph();
-            sfxPads[i].buffer = await audioCtx.decodeAudioData(saved.audioData.slice(0));
+            sfxPads[i].buffer = await decodeAudio(audioCtx, saved.audioData.slice(0));
           } catch (_) {}
         }
       }
@@ -9324,7 +9327,7 @@
         await initAudioGraph();
         await ensureAudioRunning();
         const raw = await file.arrayBuffer();
-        const decoded = await audioCtx.decodeAudioData(raw.slice(0));
+        const decoded = await decodeAudio(audioCtx, raw.slice(0));
         sfxPads[idx].buffer = decoded;
         sfxPads[idx].fileName = file.name;
         sfxPads[idx].name = file.name.replace(/\.[^/.]+$/, '').slice(0, 18).toUpperCase();
@@ -10727,7 +10730,7 @@
         await initAudioGraph();
         await ensureAudioRunning();
         const raw = await file.arrayBuffer();
-        const decoded = await audioCtx.decodeAudioData(raw.slice(0));
+        const decoded = await decodeAudio(audioCtx, raw.slice(0));
         haltDataPlaybackForLoad();
         state.currentSongId = null; state.activeSetlistIndex = -1;
         state.currentAudioArrayBuffer = raw.slice(0); state.currentFileName = file.name;
@@ -11279,19 +11282,6 @@
     })();
     document.querySelectorAll('[data-bpm-delta]').forEach((b) => b.addEventListener('click', () => requestBpmChange((state.pendingBpm || state.bpm) + Number(b.dataset.bpmDelta))));
 
-    const bpmDirectInput = document.getElementById('bpmDirectInput');
-    bpmDirectInput.addEventListener('focus', () => bpmDirectInput.select());
-    bpmDirectInput.addEventListener('change', () => {
-      const val = Number(bpmDirectInput.value);
-      if (Number.isFinite(val) && val >= 30 && val <= 280) requestBpmChange(val);
-      else bpmDirectInput.value = state.bpm;
-    });
-    bpmDirectInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        bpmDirectInput.blur();
-      }
-    });
-
     const bpmKeypadBox = document.getElementById('bpmKeypadBox');
     const bpmKeypadReadout = document.getElementById('bpmKeypadReadout');
     const toggleBpmKeypadBtn = document.getElementById('toggleBpmKeypadBtn');
@@ -11305,7 +11295,7 @@
       const nextOpen = forceState !== null ? forceState : !isCurrentlyOpen;
       bpmKeypadBox.classList.toggle('open', nextOpen);
       bpmKeypadBox.classList.toggle('target-next', bpmKeypadTarget === 'next');
-      toggleBpmKeypadBtn.classList.toggle('btn-on', nextOpen);
+      if (toggleBpmKeypadBtn) toggleBpmKeypadBtn.classList.toggle('btn-on', nextOpen);
       const titleEl = document.getElementById('bpmKeypadTitle');
       if (titleEl) {
         titleEl.textContent = bpmKeypadTarget === 'next' ? 'ENTER NEXT BPM (30–280)' : 'ENTER BPM (30–280)';
@@ -11317,10 +11307,12 @@
       }
     }
 
-    toggleBpmKeypadBtn.addEventListener('click', () => {
-      toggleBpmKeypad(null, 'now');
-      toggleBpmKeypadBtn.setAttribute('aria-expanded', String(bpmKeypadBox.classList.contains('open')));
-    });
+    if (toggleBpmKeypadBtn) {
+      toggleBpmKeypadBtn.addEventListener('click', () => {
+        toggleBpmKeypad(null, 'now');
+        toggleBpmKeypadBtn.setAttribute('aria-expanded', String(bpmKeypadBox.classList.contains('open')));
+      });
+    }
     const bpmNowTapEl = document.getElementById('bpmNowTapArea');
     const bpmNextTapEl = document.getElementById('bpmNextTapArea');
     const bpmNowCardEl = document.getElementById('bpmNowCard');
@@ -11710,7 +11702,7 @@
         await initAudioGraph();
         await ensureAudioRunning();
         const raw = await file.arrayBuffer();
-        voiceCountSlots[idx].buffer = await audioCtx.decodeAudioData(raw.slice(0));
+        voiceCountSlots[idx].buffer = await decodeAudio(audioCtx, raw.slice(0));
         voiceCountSlots[idx].name = file.name;
         voiceCountSlots[idx].cleared = false;
         await saveSettingToDB(`voice_count_${idx}`, { name: file.name, audioData: raw.slice(0) });
@@ -11754,7 +11746,7 @@
         if (s && s.audioData) {
           try {
             await initAudioGraph();
-            voiceCountSlots[i].buffer = await audioCtx.decodeAudioData(s.audioData.slice(0));
+            voiceCountSlots[i].buffer = await decodeAudio(audioCtx, s.audioData.slice(0));
             voiceCountSlots[i].name = s.name || `Count ${i + 1}`;
             voiceCountSlots[i].cleared = false;
           } catch (_) {}
@@ -11849,20 +11841,6 @@
         if (s) s.value = val;
         if (l) l.textContent = pct(val);
       });
-    }
-
-    function syncLimiterSlidersUI() {
-      const dB = (v) => `${(Number(v) || 0).toFixed(1)} dB`;
-      const set = (sliderId, valId, val) => {
-        const s = document.getElementById(sliderId);
-        const l = document.getElementById(valId);
-        if (s) s.value = val;
-        if (l) l.textContent = dB(val);
-      };
-      set('limCeilingLSlider', 'limCeilingLVal', state.limiterCeilingL);
-      set('limCeilingRSlider', 'limCeilingRVal', state.limiterCeilingR);
-      set('limThreshLSlider', 'limThreshLVal', state.limiterThreshL);
-      set('limThreshRSlider', 'limThreshRVal', state.limiterThreshR);
     }
 
     document.getElementById('setupDataLSlider')?.addEventListener('input', (e) => {
@@ -11989,22 +11967,6 @@
     document.getElementById('scRevOnBtn')?.addEventListener('click', () => { state.revOn = !state.revOn; scApplyRevAll(); scRevLoadUI(); persistConsolePreferences(); });
     scRevLoadUI();
 
-    document.getElementById('limCeilingLSlider')?.addEventListener('input', (e) => {
-      state.limiterCeilingL = Number(e.target.value);
-      applyLimiterSettings(); syncLimiterSlidersUI(); persistConsolePreferences();
-    });
-    document.getElementById('limCeilingRSlider')?.addEventListener('input', (e) => {
-      state.limiterCeilingR = Number(e.target.value);
-      applyLimiterSettings(); syncLimiterSlidersUI(); persistConsolePreferences();
-    });
-    document.getElementById('limThreshLSlider')?.addEventListener('input', (e) => {
-      state.limiterThreshL = Number(e.target.value);
-      applyLimiterSettings(); syncLimiterSlidersUI(); persistConsolePreferences();
-    });
-    document.getElementById('limThreshRSlider')?.addEventListener('input', (e) => {
-      state.limiterThreshR = Number(e.target.value);
-      applyLimiterSettings(); syncLimiterSlidersUI(); persistConsolePreferences();
-    });
     document.getElementById('saveMasterMixerBtn')?.addEventListener('click', async () => {
       await persistConsolePreferences();
       await savePercMixerGainsToDB();
@@ -12373,11 +12335,11 @@
         if (typeof prefs.sfxGain === 'number') state.sfxGain = prefs.sfxGain;
         if (typeof prefs.sfxRoute === 'string') state.sfxRoute = prefs.sfxRoute === 'L' ? 'L' : 'LR';
         if (typeof prefs.sfxFullLevel === 'boolean') state.sfxFullLevel = prefs.sfxFullLevel;
-        if (typeof prefs.limiterThreshL === 'number') state.limiterThreshL = Math.max(-30, Math.min(0, prefs.limiterThreshL));
-        if (typeof prefs.limiterThreshR === 'number') state.limiterThreshR = Math.max(-30, Math.min(0, prefs.limiterThreshR));
-        if (typeof prefs.limiterCeilingL === 'number') state.limiterCeilingL = Math.max(-12, Math.min(0, prefs.limiterCeilingL));
-        if (typeof prefs.limiterCeilingR === 'number') state.limiterCeilingR = Math.max(-12, Math.min(0, prefs.limiterCeilingR));
         if (typeof prefs.masterOutGain === 'number') state.masterOutGain = Math.max(0, Math.min(2, prefs.masterOutGain));
+        if (typeof prefs.limiterOn === 'boolean') state.limiterOn = prefs.limiterOn;
+        if (typeof prefs.limiterThresh === 'number') state.limiterThresh = Math.max(-30, Math.min(0, prefs.limiterThresh));
+        if (typeof prefs.limiterCeiling === 'number') state.limiterCeiling = Math.max(-12, Math.min(0, prefs.limiterCeiling));
+        try { applyLimiterSettings(); } catch (_) {}
         if (prefs.scMixerEq) state.scMixerEq = prefs.scMixerEq;
         if (prefs.scMixerRev) {
           try { scEnsureRevState(); } catch (_) {}
@@ -12387,7 +12349,6 @@
           ['data','metro','perc','sfx'].forEach((k) => { if (typeof sends[k] === 'number') state.busRev[k] = Math.max(0, Math.min(1, sends[k])); });
           if (typeof scApplyRevAll === 'function') { try { scApplyRevAll(); } catch (_) {} }
         }
-        if (typeof syncLimiterSlidersUI === 'function') syncLimiterSlidersUI();
         if (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].includes(prefs.sfxBank)) state.sfxBank = prefs.sfxBank;
       if (PERC_ALL_BANKS.includes(prefs.percBank) || LEGACY_PERC_BANK_MAP[prefs.percBank]) {
         setPercBank(prefs.percBank);
@@ -12462,6 +12423,7 @@
 
       syncAllMixerSlidersUI();
       syncMetroAndPercLayerSliders();
+      syncLimiterUI();
 
       syncPercGrooveControlsUI();
       stepLen8Btn.classList.toggle('btn-on', false);
@@ -14209,6 +14171,33 @@
     if (!masterOutGain) return;
     try { masterOutGain.gain.setTargetAtTime(masterOn ? (state.masterOutGain || 1) : 0, audioCtx.currentTime, 0.006); } catch (_) {}
   }
+
+  function syncLimiterUI() {
+    const on = state.limiterOn === true;
+    const th = Number.isFinite(state.limiterThresh) ? state.limiterThresh : -1;
+    const ce = Number.isFinite(state.limiterCeiling) ? state.limiterCeiling : -0.5;
+    const btn = $('limiterOnBtn');
+    if (btn) { btn.classList.toggle('btn-on', on); btn.setAttribute('aria-pressed', String(on)); btn.textContent = on ? 'LIM: ON' : 'LIM: OFF'; }
+    const ths = $('limiterThreshSlider'); if (ths) ths.value = String(th);
+    const ces = $('limiterCeilingSlider'); if (ces) ces.value = String(ce);
+    const thv = $('limiterThreshVal'); if (thv) thv.textContent = th.toFixed(1);
+    const cev = $('limiterCeilingVal'); if (cev) cev.textContent = ce.toFixed(1);
+  }
+  $('limiterOnBtn')?.addEventListener('click', () => {
+    state.limiterOn = !state.limiterOn;
+    applyLimiterSettings(); syncLimiterUI();
+    try { persistConsolePreferences(); } catch (_) {}
+  });
+  $('limiterThreshSlider')?.addEventListener('input', (e) => {
+    state.limiterThresh = Number(e.target.value);
+    applyLimiterSettings(); syncLimiterUI();
+  });
+  $('limiterThreshSlider')?.addEventListener('change', () => { try { persistConsolePreferences(); } catch (_) {} });
+  $('limiterCeilingSlider')?.addEventListener('input', (e) => {
+    state.limiterCeiling = Number(e.target.value);
+    applyLimiterSettings(); syncLimiterUI();
+  });
+  $('limiterCeilingSlider')?.addEventListener('change', () => { try { persistConsolePreferences(); } catch (_) {} });
   const mf = $('scMasterFader');
   if (mf) {
     mf.value = String(state.masterOutGain || 1);
@@ -14228,6 +14217,9 @@
   $('btnScMasterReset')?.addEventListener('click', () => {
     [['perc', 1], ['data', 1], ['metro', 1], ['sfx', 0.85]].forEach(([k, v]) => { scGain[k] = v; state.busPan[k] = 0; applyStrip(k); });
     state.masterOutGain = 1; masterOn = true;
+    state.limiterOn = false; state.limiterThresh = -1.0; state.limiterCeiling = -0.5;
+    try { applyLimiterSettings(); } catch (_) {}
+    syncLimiterUI();
     const p = $('scMasterPower'); if (p) { p.classList.add('is-on'); p.textContent = 'ON'; }
     const mf2 = $('scMasterFader'); if (mf2) mf2.value = '1';
     const md = $('scMasterDb'); if (md) md.textContent = '0.0 dB';
@@ -14617,13 +14609,15 @@
   });
 
   /* ---------------- RTA live capture + meters (dedicated RAF loop) ---------------- */
+  const ANALYSER_SCRATCH = new Float32Array(4096);
   function analyserLevel(a) {
     if (!a || !a.getFloatTimeDomainData || !audioCtx) return 0;
     try {
-      const buf = new Float32Array(a.fftSize);
+      const buf = ANALYSER_SCRATCH;
+      const n = a.fftSize;
       a.getFloatTimeDomainData(buf);
-      let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-      return Math.sqrt(sum / buf.length);
+      let sum = 0; for (let i = 0; i < n; i++) sum += buf[i] * buf[i];
+      return Math.sqrt(sum / n);
     } catch (_) { return 0; }
   }
   let rtaFreq = null;
@@ -14639,7 +14633,7 @@
       });
       if (rtaAnalyserNode && !_rtaTapped.length) setRtaSource(_rtaTarget);
       const rtaAna = rtaAnalyserNode || masterAnalyser;
-      if (rtaAna) {
+      if (rtaOn && rtaAna) {
         if (!rtaFreq || rtaFreq.length !== rtaAna.frequencyBinCount) rtaFreq = new Uint8Array(rtaAna.frequencyBinCount);
         rtaAna.getByteFrequencyData(rtaFreq);
         // AnalyserNode has no `.sampleRate` — read the sample rate from the AudioContext

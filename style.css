@@ -90,6 +90,7 @@
       font-family: var(--font-sans);
       font-size: 16px;
       line-height: 1.4;
+      min-height: 100vh;
       min-height: 100dvh;
       -webkit-font-smoothing: antialiased;
     }
@@ -185,6 +186,12 @@
 
     @media (max-width: 960px) {
       #offlineReadyBadge { display: none; }
+    }
+
+    @media (max-width: 700px) {
+      #appVersionBadge, #updateAvailablePill, #transitionStatus { display: none !important; }
+      .topbar-safety { gap: 4px; }
+      .topbar-safety button { padding: 4px 7px; font-size: 0.7rem; min-height: 32px; }
     }
 
     /* Standalone iPadOS PWA: keep all topbar text/buttons strictly below the 24px system status bar blur zone */
@@ -2120,7 +2127,7 @@
     }
 
     /* ===== IPAD LAYOUT: ONE SCREEN, NO PAGE SCROLL, KEY CONTROLS ON TOP ===== */
-    html, body { height: 100dvh; overflow: hidden; }
+    html, body { height: 100vh; height: 100dvh; overflow: hidden; }
     body { display: flex; flex-direction: column; }
     .split-console {
       flex: 1 1 auto;
@@ -2439,7 +2446,7 @@
     /* Categorized SETUP sub-tabs */
     .setup-subtabs {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 4px;
       background: var(--well);
       border: 1px solid var(--line-strong);
@@ -2844,10 +2851,10 @@
       bottom: 4px;
       right: 6px;
       font-family: var(--font-mono);
-      font-size: 0.56rem;
+      font-size: 0.62rem;
       font-weight: 700;
       letter-spacing: 0.05em;
-      color: rgba(255, 255, 255, 0.32);
+      color: rgba(255, 255, 255, 0.62);
       pointer-events: none;
     }
     #view-percussion .perc-preset-grid button[data-preset].btn-on {
@@ -3019,12 +3026,12 @@
     #percEditorModalBackdrop .ez-toolbar-row { flex-shrink: 0; }
     #percEditorModalBackdrop .perc-pad-meta-bar { gap: 6px; padding: 2px 0; }
     #percEditorModalBackdrop .pad-tools { gap: 4px; }
-    #percEditorModalBackdrop .pad-tools .btn-sm { padding: 1px 6px; min-height: 21px; font-size: 0.64rem; }
+    #percEditorModalBackdrop .pad-tools .btn-sm { padding: 1px 6px; min-height: 34px; font-size: 0.72rem; }
     #percEditorModalBackdrop .perc-groove-bar { padding: 3px 6px; gap: 5px; }
     #percEditorModalBackdrop .perc-groove-bar input[type="range"] { height: 22px; }
     #percEditorModalBackdrop .perc-groove-bar select { min-height: 22px; padding-top: 1px; padding-bottom: 1px; }
     #percEditorModalBackdrop .ez-toolbar-row { padding: 3px 6px; gap: 4px; }
-    #percEditorModalBackdrop .ez-toolbar-row .btn-sm { min-height: 24px; padding: 2px 7px; font-size: 0.68rem; }
+    #percEditorModalBackdrop .ez-toolbar-row .btn-sm { min-height: 34px; padding: 2px 7px; font-size: 0.72rem; }
     #percEditorModalBackdrop .ez-inst-inspector { gap: 6px; min-width: 220px; }
     #percEditorModalBackdrop .ez-inst-slider-wrap { min-width: 120px; }
     #percEditorModalBackdrop .pad-row-16 { margin-bottom: 1px; }
@@ -3040,7 +3047,7 @@
     #percEditorModalBackdrop .perc-groove-bar .section-label { font-size: 0.6rem; }
     #percEditorModalBackdrop .perc-groove-bar select { min-height: 20px !important; padding: 1px 5px !important; font-size: 0.62rem !important; }
     #percEditorModalBackdrop .perc-groove-bar .btn-sm,
-    #percEditorModalBackdrop [data-swing-preset] { min-height: 18px !important; padding: 0 5px !important; font-size: 0.56rem !important; }
+    #percEditorModalBackdrop [data-swing-preset] { min-height: 28px !important; padding: 0 6px !important; font-size: 0.62rem !important; }
     #percEditorModalBackdrop #percSwingSlider { width: 52px !important; height: 18px !important; }
     #percEditorModalBackdrop #percEditorHumanSlider { width: 42px !important; height: 18px !important; }
     #percEditorModalBackdrop .perc-swing-wrap input[type="range"],
