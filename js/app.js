@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.1.1';
+    const APP_VERSION = '1.1.2';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -13421,11 +13421,15 @@
           try { localStorage.setItem('soulciety_drive_catalog_v1', JSON.stringify(catPayload)); } catch (_) {}
           await refreshDriveCachedIdSet();
           renderDriveLibraryList();
-          if (forceNoCache) notify(`ซิงก์ Google Drive สำเร็จ: พบ ${data.files.length} เพลง ✓`);
+          if (forceNoCache) {
+            notify(data.files.length
+              ? `ซิงก์ Google Drive สำเร็จ: พบ ${data.files.length} เพลง ✓`
+              : 'ซิงก์เสร็จแล้วแต่พบ 0 เพลง — โฟลเดอร์ต้องแชร์สาธารณะ (\'ทุกคนที่มีลิ้งก์ดูได้\') และต้องมีไฟล์เสียง (.mp3/.wav/.m4a…) อยู่', 8000);
+          }
           runDriveBackgroundCache(false);
         }
       } catch (_) {
-        if (forceNoCache) notify('ซิงก์ Google Drive ไม่สำเร็จ — ตรวจสอบลิ้งก์และสิทธิ์แชร์ ("ทุกคนที่มีลิ้งก์ดูได้")', 6000);
+        if (forceNoCache) notify('ซิงก์ Google Drive ไม่สำเร็จ — โฟลเดอร์ต้องแชร์เป็น \'ทุกคนที่มีลิ้งก์ดูได้\' (เปิดเองใน incognito เช็คก่อนได้) และต้องใช้ลิงก์โฟลเดอร์ /folders ไม่ใช่ลิงก์ไฟล์', 8500);
       } finally {
         driveState.syncing = false;
         if (syncBtn) syncBtn.textContent = '↻ SYNC NOW';
@@ -13457,7 +13461,10 @@
         const raw = (linkInput?.value || '').trim();
         const parsedId = parseDriveFolderIdFromInput(raw);
         if (!parsedId) {
-          notify('ลิ้งก์โฟลเดอร์ Google Drive ไม่ถูกต้อง — กรุณาวางลิ้งก์โฟลเดอร์หรือ Folder ID', 5500);
+          const isFileLink = /\/file\/d\/[a-zA-Z0-9_-]{10,80}/.test(raw);
+          notify(isFileLink
+            ? 'ลิงก์นี้เป็นลิงก์ไฟล์ (ไฟล์เดียว) ไม่ใช่โฟลเดอร์ — ให้เปิดโฟลเดอร์นั้น แล้ว copy ลิงก์จากแถบที่อยู่ (/drive/folders/…)'
+            : 'ลิ้งก์โฟลเดอร์ Google Drive ไม่ถูกต้อง — กรุณาวางลิ้งก์โฟลเดอร์ (/drive/folders/…) หรือ Folder ID', 7500);
           return;
         }
         const canonicalUrl = raw.startsWith('http') ? raw : `https://drive.google.com/drive/folders/${parsedId}`;
