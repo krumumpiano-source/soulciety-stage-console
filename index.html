@@ -211,6 +211,13 @@
           <button id="resetDataGain100Btn" class="btn-sm guard" style="display:none;">L/R 100%</button>
           <button type="button" id="saveSongSettingsBtn" class="btn-sm btn-on guard" title="บันทึกค่า TRIM + ความดัง L/R ไว้สำหรับเพลงนี้ เปิดเพลงนี้ครั้งหน้าจะได้ค่าที่บันทึกไว้">💾 SAVE TRIM + L/R</button>
           <button type="button" id="scAutoNormBtn" class="btn-sm guard" title="วัดความดึงของเพลง Data อัตโนมัติ แล้วตั้งค่า Data ให้เท่ากันทุกเพลง (เป้า -16 LUFS)">🔊 AUTO NORM</button>
+          <label class="dim-txt" style="font-size:0.7rem;display:inline-flex;align-items:center;gap:4px;" title="เลือกฝั่งที่มีแทร็กคลิกเมโทรนอมฝังอยู่ในไฟล์ Data (music จะอยู่ฝั่งตรงข้าม)">
+            <span>CLICK CH</span>
+            <select id="clickChannelSelect" class="guard" style="color:var(--accent-hi);">
+              <option value="R" selected>R (ขวา)</option>
+              <option value="L">L (ซ้าย)</option>
+            </select>
+          </label>
         </div>
         <div class="lr-pair">
           <div class="lr-box">
@@ -944,8 +951,8 @@ OFF</button>
             </div>
             <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
               <div class="lr-box" style="flex:1;min-width:180px;">
-                <div class="lr-head"><span class="l-txt">THRESHOLD</span><span id="limiterThreshVal">-1.0 dB</span></div>
-                <input id="limiterThreshSlider" type="range" min="-30" max="0" step="0.5" value="-1" aria-label="Limiter Threshold" />
+                <div class="lr-head"><span class="l-txt">THRESHOLD</span><span id="limiterThreshVal">0.0 dB</span></div>
+                <input id="limiterThreshSlider" type="range" min="-30" max="0" step="0.5" value="0" aria-label="Limiter Threshold" />
               </div>
               <div class="lr-box" style="flex:1;min-width:160px;">
                 <div class="lr-head"><span class="l-txt">CEILING</span><span id="limiterCeilingVal">-0.5 dB</span></div>
@@ -1005,6 +1012,13 @@ OFF</button>
         <div class="s1-dual-title-wrap">
           <span class="analog-mod-title">LIVE 4-BAND EQ</span>
           <span class="s1-dual-target-tag" id="scEqTargetTag">PERC</span>
+          <select id="scEqBusSel" class="stage-slope-sel" aria-label="เลือกบัสเป้าหมายของ EQ" title="เลือกบัสที่จะแก้ EQ · DATA CLICK = เมโทรนอมที่ฝังในไฟล์ดาต้า (แชนแนล R)">
+            <option value="perc">PERC</option>
+            <option value="data">DATA</option>
+            <option value="dataclick">DATA CLICK</option>
+            <option value="metro">METRO</option>
+            <option value="sfx">SFX</option>
+          </select>
         </div>
         <div class="s1-dual-actions stage-eq-head-actions">
           <button type="button" id="btnScRta" class="btn-sm btn-eq-on" aria-pressed="true" title="เปิด/ปิด Real-Time Spectrum Analyzer (RTA) หลังกราฟ EQ">RTA: ON</button>
@@ -1868,6 +1882,6 @@ OFF</button>
     </div>
   </div>
 
-  <script src="./js/app.js?v=1.1.8" defer></script>
+  <script src="./js/app.js?v=1.1.9" defer></script>
 </body>
 </html>
