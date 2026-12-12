@@ -78,6 +78,7 @@
       const mkCut = () => [0, 1, 2, 3].map(() => { const f = scCtx.createBiquadFilter(); f.type = 'peaking'; f.frequency.value = 1000; f.Q.value = 0.707; f.gain.value = 0; return f; });
       const mkEq = () => EB_DEFAULTS.map((d) => { const f = scCtx.createBiquadFilter(); f.type = d.type; f.frequency.value = d.freq; f.Q.value = d.Q; f.gain.value = 0; return f; });
       const mk = (g, end) => {
+        if (!g || !end) return null;
         try { g.disconnect(); } catch (_) {}
         const hpf = mkCut();
         const eq = mkEq();
@@ -101,7 +102,8 @@
         const g = effOn ? b.gain : 0;
         const effType = effOn ? b.type : 'peaking';
         ['L', 'R'].forEach((side) => {
-          const n = ns[side].eq[i];
+          const sn = ns[side]; if (!sn) return;
+          const n = sn.eq[i];
           n.type = effType;
           n.gain.setTargetAtTime(g, now, 0.01);
           n.frequency.setTargetAtTime(b.freq, now, 0.01);
@@ -115,14 +117,15 @@
       const lpfSpec = (!bypassed && s.lpfEnabled) ? (CUT_SLOPE_STAGES[normalizeCutSlope(s.lpfSlope)] || []) : [];
       const lpfFreq = Math.max(1000, Math.min(20000, Number(s.lpfFreq) || 18000));
       ['L', 'R'].forEach((side) => {
-        ns[side].hpf.forEach((node, i) => {
+        const sn = ns[side]; if (!sn) return;
+        sn.hpf.forEach((node, i) => {
           const spec = hpfSpec[i];
           if (!spec) { if (node.type !== 'peaking') node.type = 'peaking'; node.gain.setTargetAtTime(0, now, 0.015); return; }
           if (node.type !== 'highpass') node.type = 'highpass';
           node.frequency.setTargetAtTime(Math.max(18, Math.min(20000, hpfFreq * spec.mult)), now, 0.015);
           node.Q.setTargetAtTime(spec.q, now, 0.015);
         });
-        ns[side].lpf.forEach((node, i) => {
+        sn.lpf.forEach((node, i) => {
           const spec = lpfSpec[i];
           if (!spec) { if (node.type !== 'peaking') node.type = 'peaking'; node.gain.setTargetAtTime(0, now, 0.015); return; }
           if (node.type !== 'lowpass') node.type = 'lowpass';
@@ -3471,10 +3474,11 @@
         sfxGainNodeR.connect(limiterR);
         // Per-bus 4-band EQ (StageRhythm-style) inserted into the real audio graph
         scCtx = audioCtx;
-        scEqCreateBus('data',  dataGainNodeL,  dataGainNodeR,  limiterL, limiterR);
-        scEqCreateBus('metro', clickGainL,     clickGainR,     limiterL, limiterR);
-        scEqCreateBus('perc',  percGainNodeL,  percGainNodeR,  limiterL, limiterR);
-        scEqCreateBus('sfx',   sfxGainNodeL,   sfxGainNodeR,   limiterL, limiterR);
+        scEqCreateBus('data',      dataGainNodeL,  null,           limiterL, limiterR);
+        scEqCreateBus('dataclick', null,           dataGainNodeR,  limiterL, limiterR);
+        scEqCreateBus('metro',     clickGainL,     clickGainR,     limiterL, limiterR);
+        scEqCreateBus('perc',      percGainNodeL,  percGainNodeR,  limiterL, limiterR);
+        scEqCreateBus('sfx',       sfxGainNodeL,   sfxGainNodeR,   limiterL, limiterR);
         scApplyAllBusEq();
         try { restoreScBusEq(state.scMixerEq); } catch (_) {}
         try { if (typeof window.__scSyncConsole === 'function') window.__scSyncConsole(); } catch (_) {}
@@ -13725,8 +13729,8 @@
   const canvas = $('scEqCanvas');
   if (!canvas) return;
 
-  const BUSES = ['perc', 'data', 'metro', 'sfx'];
-  const BUS_LABELS = { perc: 'PERC', data: 'DATA', metro: 'METRO', sfx: 'SFX' };
+  const BUSES = ['perc', 'data', 'dataclick', 'metro', 'sfx'];
+  const BUS_LABELS = { perc: 'PERC', data: 'DATA', dataclick: 'DATA CLICK', metro: 'METRO', sfx: 'SFX' };
   const BAND_DEFAULTS = [
     { type: 'lowshelf',  freq: 80,   q: 0.7, gain: 0 },
     { type: 'peaking',   freq: 350,  q: 1.4, gain: 0 },
@@ -13780,7 +13784,7 @@
     ] }
   };
 
-  if (!state.busPan) state.busPan = { perc: 0, data: 0, metro: 0, sfx: 0 };
+  if (!state.busPan) state.busPan = { perc: 0, data: 0, dataclick: 0, metro: 0, sfx: 0 };
 
   let curBus = 'perc';
   let masterOn = true;
@@ -13954,6 +13958,7 @@
     try { if (masterOutGain) masterOutGain.disconnect(rtaAnalyserNode); } catch (_) {}
     const map = {
       data: [dataGainNodeL, dataGainNodeR],
+      dataclick: [dataGainNodeR],
       metro: [clickGainL, clickGainR],
       perc: [percGainNodeL, percGainNodeR],
       sfx: [sfxGainNodeL, sfxGainNodeR]
@@ -14168,7 +14173,7 @@
   });
   $('btnScEqFlat')?.addEventListener('click', () => $('scEqFlatBtn') && $('scEqFlatBtn').click());
   function syncEqLed() {
-    ['perc','data','metro','sfx'].forEach((k) => {
+    ['perc','data','dataclick','metro','sfx'].forEach((k) => {
       const led = $('scEqLed-' + k);
       if (led) led.classList.toggle('is-active', !!(scBusEq[k] && scBusEq[k].on));
     });

@@ -1012,6 +1012,13 @@ OFF</button>
         <div class="s1-dual-title-wrap">
           <span class="analog-mod-title">LIVE 4-BAND EQ</span>
           <span class="s1-dual-target-tag" id="scEqTargetTag">PERC</span>
+          <select id="scEqBusSel" class="stage-slope-sel" aria-label="เลือกบัสเป้าหมายของ EQ" title="เลือกบัสที่จะแก้ EQ · DATA CLICK = เมโทรนอมที่ฝังในไฟล์ดาต้า (แชนแนล R)">
+            <option value="perc">PERC</option>
+            <option value="data">DATA</option>
+            <option value="dataclick">DATA CLICK</option>
+            <option value="metro">METRO</option>
+            <option value="sfx">SFX</option>
+          </select>
         </div>
         <div class="s1-dual-actions stage-eq-head-actions">
           <button type="button" id="btnScRta" class="btn-sm btn-eq-on" aria-pressed="true" title="เปิด/ปิด Real-Time Spectrum Analyzer (RTA) หลังกราฟ EQ">RTA: ON</button>
