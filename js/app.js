@@ -1,6 +1,6 @@
 
     const APP_NAME = 'STAGE CONSOLE';
-    const APP_VERSION = '1.1.9';
+    const APP_VERSION = '1.1.10';
 
     // ===== UPDATE / INSTALL NUDGE CONTROL =====
     // false = เปิดใช้งานระบบเตือนอัปเดต (แบนเนอร์ / ป้าย / Toast) และปุ่มติดตั้งตามปกติ
@@ -3518,6 +3518,7 @@
         };
         meterAnalysers.dataL = mkAna(); dataGainNodeL.connect(meterAnalysers.dataL);
         meterAnalysers.dataR = mkAna(); dataGainNodeR.connect(meterAnalysers.dataR);
+        meterAnalysers.dataclickR = meterAnalysers.dataR;
         meterAnalysers.metroL = mkAna(); clickGainL.connect(meterAnalysers.metroL);
         meterAnalysers.metroR = mkAna(); clickGainR.connect(meterAnalysers.metroR);
         meterAnalysers.percL = mkAna(); percGainNodeL.connect(meterAnalysers.percL);
@@ -12038,7 +12039,7 @@
 
 
     // StageRhythm-style vertical-fader MIXER (look & function)
-    const scGain = { data: Math.max(state.dataGainL || 0, state.dataGainR || 0), metro: Math.max(state.gainL || 0, state.gainR || 0), perc: Math.max(state.percGainL || 0, state.percGainR || 0), sfx: state.sfxGain };
+    const scGain = { data: state.dataGainL || 0, dataclick: state.dataGainR || 0, metro: Math.max(state.gainL || 0, state.gainR || 0), perc: Math.max(state.percGainL || 0, state.percGainR || 0), sfx: state.sfxGain };
     const scMute = {};
     let scSolo = null;
     const scBuses = {
@@ -13868,7 +13869,8 @@
     const lf = 1 - Math.max(0, pan);
     const rf = 1 - Math.max(0, -pan);
     const L = val * lf, R = val * rf;
-    if (id === 'data') { state.dataGainL = L; state.dataGainR = R; try { applyDataGains(); } catch (_) {} }
+    if (id === 'data') { state.dataGainL = L; try { applyDataGains(); } catch (_) {} }
+    else if (id === 'dataclick') { state.dataGainR = R; try { applyDataGains(); } catch (_) {} }
     else if (id === 'metro') {
       // Metronome click is mono, hard-routed to the click channel (L/R). The fader /
       // MUTE / SOLO only change LEVEL on that side — never pan it to the centre.
@@ -14411,7 +14413,7 @@
     setMaster();
   });
   $('btnScMasterReset')?.addEventListener('click', () => {
-    [['perc', 1], ['data', 1], ['metro', 1], ['sfx', 0.85]].forEach(([k, v]) => { scGain[k] = v; state.busPan[k] = 0; applyStrip(k); });
+    [['perc', 1], ['data', 1], ['dataclick', 1], ['metro', 1], ['sfx', 0.85]].forEach(([k, v]) => { scGain[k] = v; state.busPan[k] = 0; applyStrip(k); });
     state.masterOutGain = 1; masterOn = true;
     state.limiterOn = true; state.limiterThresh = 0; state.limiterCeiling = -0.5; // reset returns limiter to ON (transparent default)
     try { applyLimiterSettings(); } catch (_) {}
@@ -14819,7 +14821,7 @@
   let rtaFreq = null;
   function tick() {
     try {
-      ['perc','data','metro','sfx'].forEach((id) => {
+      ['perc','data','dataclick','metro','sfx'].forEach((id) => {
         const al = meterAnalysers && meterAnalysers[id + 'L'];
         const ar = meterAnalysers && meterAnalysers[id + 'R'];
         let peak = 0;
@@ -14896,7 +14898,8 @@
   // also pushes the corrected gains into clickGainL/R, percGainL/R and dataGainL/R.
   try {
     scGain.metro = Math.max(0, Number(state.gainL) || 0, Number(state.gainR) || 0);
-    scGain.data  = Math.max(0, Number(state.dataGainL) || 0, Number(state.dataGainR) || 0);
+    scGain.data  = Math.max(0, Number(state.dataGainL) || 0);
+    scGain.dataclick = Math.max(0, Number(state.dataGainR) || 0);
     scGain.perc  = Math.max(0, Number(state.percGainL) || 0, Number(state.percGainR) || 0);
     BUSES.forEach((id) => applyStrip(id));
   } catch (_) {}

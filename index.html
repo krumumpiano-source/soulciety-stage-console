@@ -1235,6 +1235,12 @@ OFF</button>
           <div class="v-fader-well"><div class="ch-v-meter"><div class="ch-v-meter-fill" id="scMeter-data"></div><div class="ch-v-meter-peak"></div></div><div class="v-fader-scale"><span>+3</span><span>0</span><span>-6</span><span>-12</span></div><input type="range" class="v-fader-input" id="scCtlFader-data" min="0" max="1.5" step="0.01" value="1" aria-label="DATA volume fader" /></div>
           <div class="fader-db-readout" id="scDb-data">0.0 dB</div>
         </div>
+        <div class="fader-strip" id="scStrip-dataclick" data-bus="dataclick">
+          <div class="strip-top-row"><button type="button" class="btn-ch-sel" data-sc-sel="dataclick" title="เลือก DATA CLICK (เมโทรนอมที่ฝังในไฟล์ดาต้า) เพื่อแก้ EQ">CLICK</button><span class="eq-led" id="scEqLed-dataclick" title="สถานะ EQ"></span></div>
+          <div class="strip-ms-row"><button type="button" class="btn-mute" data-sc-mute="dataclick" aria-pressed="false" title="Mute">M</button><button type="button" class="btn-solo" data-sc-solo="dataclick" aria-pressed="false" title="Solo">S</button></div>
+          <div class="v-fader-well"><div class="ch-v-meter"><div class="ch-v-meter-fill" id="scMeter-dataclick"></div><div class="ch-v-meter-peak"></div></div><div class="v-fader-scale"><span>+3</span><span>0</span><span>-6</span><span>-12</span></div><input type="range" class="v-fader-input" id="scCtlFader-dataclick" min="0" max="1.5" step="0.01" value="1" aria-label="DATA CLICK volume fader" /></div>
+          <div class="fader-db-readout" id="scDb-dataclick">0.0 dB</div>
+        </div>
         <div class="fader-strip" id="scStrip-metro" data-bus="metro">
           <div class="strip-top-row"><button type="button" class="btn-ch-sel" data-sc-sel="metro" title="เลือก METRONOME เพื่อแก้ EQ">METRO</button><span class="eq-led" id="scEqLed-metro" title="สถานะ EQ"></span></div>
           <div class="strip-ms-row"><button type="button" class="btn-mute" data-sc-mute="metro" aria-pressed="false" title="Mute">M</button><button type="button" class="btn-solo" data-sc-solo="metro" aria-pressed="false" title="Solo">S</button></div>
@@ -1882,6 +1888,6 @@ OFF</button>
     </div>
   </div>
 
-  <script src="./js/app.js?v=1.1.9" defer></script>
+  <script src="./js/app.js?v=1.1.10" defer></script>
 </body>
 </html>
