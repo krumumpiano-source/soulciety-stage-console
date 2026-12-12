@@ -899,7 +899,29 @@
       return idbOpenPromise;
     }
 
+    function computeAudioFingerprint(buf) {
+      if (!buf || !buf.byteLength) return null;
+      const bytes = new Uint8Array(buf);
+      const len = bytes.byteLength;
+      let h = 0x811c9dc5;
+      const probe = (i) => { h ^= bytes[i]; h = Math.imul(h, 0x01000193); };
+      const chunk = 262144; // head/mid/tail 256 KB sampling — fast, and reliable for byte-identical duplicates
+      if (len <= chunk * 3) {
+        for (let i = 0; i < len; i++) probe(i);
+      } else {
+        for (let i = 0; i < chunk; i++) probe(i);
+        for (let i = (len >> 1); i < (len >> 1) + chunk; i++) probe(i);
+        for (let i = len - chunk; i < len; i++) probe(i);
+      }
+      return `${len}:${(h >>> 0).toString(16).padStart(8, '0')}`;
+    }
+
     async function saveSongRecordToDB(record) {
+      // Stamp a content fingerprint on any record carrying audio so duplicate downloads/imports
+      // of the same file can later be identified and auto-removed.
+      if (record && record.audioData && record.audioData.byteLength && !record.fingerprint) {
+        try { record.fingerprint = computeAudioFingerprint(record.audioData); } catch (_) {}
+      }
       const db = await openStageDatabase();
       return new Promise((res, rej) => {
         const tx = db.transaction('songs', 'readwrite');
@@ -908,6 +930,58 @@
         tx.onerror = () => rej(tx.error || new Error('IDB saveSong error'));
         tx.onabort = () => rej(tx.error || new Error('IDB saveSong aborted'));
       });
+    }
+
+    // Auto-remove byte-identical duplicate song records (same audio under different ids),
+    // keeping one canonical copy. Safely skips any song that is currently loaded or queued.
+    async function dedupeDuplicateSongs() {
+      let songs;
+      try { songs = await getAllSongsFromDB(); } catch (_) { return 0; }
+      if (!Array.isArray(songs) || songs.length < 2) return 0;
+
+      const protectedIds = new Set();
+      if (state && state.currentSongId) protectedIds.add(state.currentSongId);
+      for (const it of (state && state.setlistItems) || []) if (it && it.songId) protectedIds.add(it.songId);
+
+      const groups = new Map();
+      for (const s of songs) {
+        if (!s || !s.audioData || !s.audioData.byteLength) continue;
+        const fp = s.fingerprint || computeAudioFingerprint(s.audioData);
+        if (!fp) continue;
+        if (!groups.has(fp)) groups.set(fp, []);
+        groups.get(fp).push(s);
+      }
+
+      const idsToDelete = [];
+      for (const [, list] of groups) {
+        if (list.length < 2) continue;
+        // Keeper preference: queue/current reference > canonical gdrive id > oldest record.
+        list.sort((a, b) => {
+          const ra = protectedIds.has(a.id) ? 1 : 0;
+          const rb = protectedIds.has(b.id) ? 1 : 0;
+          if (ra !== rb) return rb - ra;
+          const ga = /^gdrive_/.test(a.id || '') ? 1 : 0;
+          const gb = /^gdrive_/.test(b.id || '') ? 1 : 0;
+          if (ga !== gb) return gb - ga;
+          return (a.syncedAt || 0) - (b.syncedAt || 0);
+        });
+        const keeper = list[0];
+        for (let i = 1; i < list.length; i++) {
+          const dup = list[i];
+          if (dup.id === keeper.id) continue;
+          if (protectedIds.has(dup.id)) continue; // never delete an actively referenced song
+          idsToDelete.push(dup.id);
+        }
+      }
+
+      if (!idsToDelete.length) return 0;
+      for (const id of idsToDelete) {
+        try { await deleteSongFromDB(id); } catch (_) {}
+      }
+      try { await refreshDriveCachedIdSet(); } catch (_) {}
+      try { refreshOfflineSongCountButton(); } catch (_) {}
+      try { if (typeof renderDriveLibraryList === 'function') renderDriveLibraryList(); } catch (_) {}
+      return idsToDelete.length;
     }
 
     async function getAllSongsFromDB() {
@@ -2481,7 +2555,7 @@
       sfxFullLevel: true,
       masterOutGain: 1.0,
       limiterOn: true, // default ON: master limiter active protects the output
-      limiterThresh: -1.0,
+      limiterThresh: 0, // 0 dB = transparent; only hard-limits true >0 dB peaks (was -1.0, which caused the "compressed/บีบ" sound)
       limiterCeiling: -0.5,
       scMixerEq: null
     };
@@ -3609,12 +3683,18 @@
       if (state.dataDelayR) state.dataDelayR.delayTime.setTargetAtTime(getWorkletLatencySec(ratio), now, 0.02);
     }
 
+    // Fixed calibration pad for the app metronome. Bundled click samples peak near 0 dBFS while
+    // Data Tracks are auto-normalized ~ -12 dBFS RMS, so without this trim the click blares hotter
+    // than the music and constantly triggers the master limiter (the "limiter grabs the metronome"
+    // symptom) and makes data vs. metro levels feel wildly mismatched.
+    const METRO_CLICK_TRIM = Math.pow(10, -9 / 20); // ≈ -9 dB (tune here if the click is still too hot)
+
     function applyClickGains(atTime = null) {
       if (!audioCtx || !clickGainL || !clickGainR) return;
       const now = audioCtx.currentTime;
       // Fader value is the single source of truth (0% = channel off)
-      const valL = state.isDataPlaying ? 0 : Math.max(0, Number(state.gainL) || 0);
-      const valR = state.isDataPlaying ? 0 : Math.max(0, Number(state.gainR) || 0);
+      const valL = state.isDataPlaying ? 0 : Math.max(0, Number(state.gainL) || 0) * METRO_CLICK_TRIM;
+      const valR = state.isDataPlaying ? 0 : Math.max(0, Number(state.gainR) || 0) * METRO_CLICK_TRIM;
       if (atTime !== null && atTime > now) {
         clickGainL.gain.cancelScheduledValues(atTime);
         clickGainR.gain.cancelScheduledValues(atTime);
@@ -4594,6 +4674,39 @@
       applyClickGains(); applyPercGains(); updateModeBadge();
     }
 
+    // When a Data Track reaches its natural end (no auto-next, no handoff), retire it from the
+    // deck so the waveform graph and queue no longer keep showing a finished song as "loaded".
+    function clearFinishedDataDeck() {
+      state.currentSongId = null;
+      state.currentAudioArrayBuffer = null;
+      state.dataBuffer = null;
+      state.waveformPeaks = null;
+      state.detectedClickSync = null;
+      state.currentSongTitle = '';
+      state.currentFileName = null;
+      state.activeSetlistIndex = -1;
+      state.seekOffsetSec = 0;
+      state.dataSourceNode = null;
+      state.dataSourceGain = null;
+      state.dataPitchNodeL = null;
+      state.dataPitchNodeR = null;
+      state.dataDelayR = null;
+      state.dataSplitterNode = null;
+      state.retiringDataSrc = null;
+      state.dataSourceStartTime = 0;
+      state.dataSourceEndTime = 0;
+      state.dataPlayableDurationSec = 0;
+      state.preloadedNextSong = null;
+      state.queuedManualNextSong = null;
+      try {
+        if (songTitleInput) songTitleInput.value = '';
+        const fn = document.getElementById('dataFileName'); if (fn) fn.textContent = '';
+        const dl = document.getElementById('dataDurationLabel'); if (dl) dl.textContent = '';
+      } catch (_) {}
+      try { drawWaveformCanvas(); } catch (_) {}
+      try { renderSetlistQueueList(); } catch (_) {}
+    }
+
     function analyzeRightChannelClicks(buffer) {
       if (!buffer || !buffer.length) {
         return { found: false, clicks: [], intervalSec: 0, bpm: 0 };
@@ -5263,6 +5376,7 @@
             handoffDataToMetronomeAt(Math.max(audioCtx.currentTime + 0.005, eof.handoffTime), eof.startBeat);
           } else {
             stopMasterClock();
+            clearFinishedDataDeck();
           }
         }
       };
@@ -6482,6 +6596,7 @@
             handoffDataToMetronomeAt(handoffAt, eof.startBeat);
           } else if (now >= state.dataSourceEndTime) {
             stopMasterClock();
+            clearFinishedDataDeck();
             return;
           }
         }
@@ -10939,6 +11054,10 @@
       saveSongSettingsNow();
     });
 
+    document.getElementById('playDataBtn').addEventListener('pointerdown', () => {
+      try { initAudioGraph().catch(() => {}); } catch (_) {}
+      try { ensureBundledSamplesLoaded().catch(() => {}); } catch (_) {}
+    });
     document.getElementById('playDataBtn').addEventListener('click', async () => {
       if (!state.dataBuffer) return notify('กรุณาโหลดเพลงดาต้าก่อนครับ');
       await initAudioGraph();
@@ -10990,6 +11109,9 @@
     toggleBtn.addEventListener('pointerdown', () => {
       toggleDidHoldStop = false;
       clearTimeout(toggleHoldTimer);
+      // Warm the audio context + decode bundled samples on finger-down so START/STOP reacts instantly.
+      try { initAudioGraph().catch(() => {}); } catch (_) {}
+      try { ensureBundledSamplesLoaded().catch(() => {}); } catch (_) {}
       if (state.isRunning && !state.isDataPlaying) {
         toggleHoldTimer = setTimeout(() => {
           toggleDidHoldStop = true;
@@ -12448,6 +12570,10 @@
         if (typeof prefs.sfxRoute === 'string') state.sfxRoute = prefs.sfxRoute === 'L' ? 'L' : 'LR';
         if (typeof prefs.sfxFullLevel === 'boolean') state.sfxFullLevel = prefs.sfxFullLevel;
         if (typeof prefs.masterOutGain === 'number') state.masterOutGain = Math.max(0, Math.min(2, prefs.masterOutGain));
+        // Migrate the old limiter default (-1.0 dB threshold) that made everything sound compressed.
+        if (prefs.limiterThresh === -1.0 && prefs.limiterCeiling === -0.5) {
+          prefs.limiterThresh = 0;
+        }
         if (typeof prefs.limiterOn === 'boolean') state.limiterOn = prefs.limiterOn;
         if (typeof prefs.limiterThresh === 'number') state.limiterThresh = Math.max(-30, Math.min(0, prefs.limiterThresh));
         if (typeof prefs.limiterCeiling === 'number') state.limiterCeiling = Math.max(-12, Math.min(0, prefs.limiterCeiling));
@@ -12665,6 +12791,8 @@
       initInstallAppPrompt();
       initOfflineSongPicker();
       initGoogleDriveLibrary();
+      // Auto-clean byte-identical duplicate cached songs once the whole script has initialised.
+      setTimeout(() => { dedupeDuplicateSongs().catch(() => {}); }, 1500);
     })();
 
     // ===== KEYBOARD-AWARE SEARCH LAYOUT (iPad on-screen keyboard) =====
@@ -14366,7 +14494,7 @@
   $('btnScMasterReset')?.addEventListener('click', () => {
     [['perc', 1], ['data', 1], ['metro', 1], ['sfx', 0.85]].forEach(([k, v]) => { scGain[k] = v; state.busPan[k] = 0; applyStrip(k); });
     state.masterOutGain = 1; masterOn = true;
-    state.limiterOn = true; state.limiterThresh = -1.0; state.limiterCeiling = -0.5; // reset returns limiter to ON (default)
+    state.limiterOn = true; state.limiterThresh = 0; state.limiterCeiling = -0.5; // reset returns limiter to ON (transparent default)
     try { applyLimiterSettings(); } catch (_) {}
     syncLimiterUI();
     const p = $('scMasterPower'); if (p) { p.classList.add('is-on'); p.textContent = 'ON'; }
