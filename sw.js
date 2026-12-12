@@ -1,4 +1,4 @@
-const APP_VERSION = '1.1.9';
+const APP_VERSION = '1.1.10';
 const CACHE_NAME = `stage-console-v${APP_VERSION}`;
 const SHELL_ASSETS = [
   './',
