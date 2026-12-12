@@ -6866,7 +6866,6 @@
     const aTempoBtn = document.getElementById('aTempoBtn');
     const toggleTempoMapBtn = document.getElementById('toggleTempoMapBtn');
     const bpmDisplay = document.getElementById('bpmDisplay');
-    const bpmSlider = document.getElementById('bpmSlider');
     const toggleBtn = document.getElementById('toggleBtn');
     const tapBtn = document.getElementById('tapBtn');
     const beatLedsEl = document.getElementById('beatLeds');
@@ -8342,16 +8341,12 @@
       const grid = document.getElementById('sequencerGrid');
       const lv = document.getElementById('livePadView');
       const drawer = document.getElementById('ezInstPickerDrawer');
-      const tb = document.getElementById('percViewToggleBtn');
       if (on) { renderLiveSoundBrowser(); renderLivePadGrid(); }
       if (grid) grid.style.display = on ? 'none' : '';
       if (lv) lv.style.display = on ? '' : 'none';
       if (drawer) drawer.style.display = on ? 'none' : '';
-      if (tb) tb.textContent = on ? '🥁 GROOVE' : '🎹 LIVE PAD';
     }
     function initLivePadView() {
-      const tb = document.getElementById('percViewToggleBtn');
-      if (tb) tb.addEventListener('click', toggleLivePadView);
       const tbMain = document.getElementById('percViewToggleBtnMain');
       if (tbMain) tbMain.addEventListener('click', openLivePadFromMain);
       const aa = document.getElementById('livePadAssignAllBtn');
@@ -10704,11 +10699,8 @@
       state.bpm = Math.max(30, Math.min(280, Math.round(nextBpm)));
       if (!keepAnchor) state.baseAnchorBpm = state.bpm;
       bpmDisplay.textContent = state.bpm;
-      if (bpmSlider) bpmSlider.value = state.bpm;
       if (typeof syncVerticalBpmFaderUI === 'function') syncVerticalBpmFaderUI(state.bpm);
       if (typeof updateToggleButton === 'function') updateToggleButton();
-      const directEl = document.getElementById('bpmDirectInput');
-      if (directEl && document.activeElement !== directEl) directEl.value = state.bpm;
       updatePlaybackRateIfPlaying();
       updateDataProgressMeter();
       if (shouldPersist) persistConsolePreferences();
@@ -11153,9 +11145,6 @@
       }
     });
 
-    if (bpmSlider) {
-      bpmSlider.addEventListener('input', (e) => requestBpmChange(Number(e.target.value)));
-    }
 
     function syncVerticalBpmFaderUI() {
       const nowBpm = Math.max(30, Math.min(280, Math.round(Number(state.bpm) || 120)));
@@ -11518,7 +11507,6 @@
 
     const bpmKeypadBox = document.getElementById('bpmKeypadBox');
     const bpmKeypadReadout = document.getElementById('bpmKeypadReadout');
-    const toggleBpmKeypadBtn = document.getElementById('toggleBpmKeypadBtn');
     let bpmKeypadBuffer = '';
 
     let bpmKeypadTarget = 'now'; // 'now' | 'next'
@@ -11529,7 +11517,6 @@
       const nextOpen = forceState !== null ? forceState : !isCurrentlyOpen;
       bpmKeypadBox.classList.toggle('open', nextOpen);
       bpmKeypadBox.classList.toggle('target-next', bpmKeypadTarget === 'next');
-      if (toggleBpmKeypadBtn) toggleBpmKeypadBtn.classList.toggle('btn-on', nextOpen);
       const titleEl = document.getElementById('bpmKeypadTitle');
       if (titleEl) {
         titleEl.textContent = bpmKeypadTarget === 'next' ? 'ENTER NEXT BPM (30–280)' : 'ENTER BPM (30–280)';
@@ -11541,12 +11528,6 @@
       }
     }
 
-    if (toggleBpmKeypadBtn) {
-      toggleBpmKeypadBtn.addEventListener('click', () => {
-        toggleBpmKeypad(null, 'now');
-        toggleBpmKeypadBtn.setAttribute('aria-expanded', String(bpmKeypadBox.classList.contains('open')));
-      });
-    }
     const bpmNowTapEl = document.getElementById('bpmNowTapArea');
     const bpmNextTapEl = document.getElementById('bpmNextTapArea');
     const bpmNowCardEl = document.getElementById('bpmNowCard');
@@ -11805,26 +11786,13 @@
       persistConsolePreferences();
     });
 
-    const nextCueBpmInput = document.getElementById('nextCueBpmInput');
     const nextCueTsSelect = document.getElementById('nextCueTsSelect');
     const countInNextBtn = document.getElementById('countInNextBtn');
 
     function setNextCueBpm(val) {
       state.nextCueBpm = Math.max(30, Math.min(280, Math.round(Number(val) || 120)));
-      if (nextCueBpmInput) nextCueBpmInput.value = state.nextCueBpm;
       updateNextCueButtonUI();
       persistConsolePreferences();
-    }
-
-    if (nextCueBpmInput) {
-      nextCueBpmInput.addEventListener('change', (e) => setNextCueBpm(e.target.value));
-      nextCueBpmInput.addEventListener('input', (e) => {
-        const v = Number(e.target.value);
-        if (v >= 30 && v <= 280) {
-          state.nextCueBpm = Math.round(v);
-          updateNextCueButtonUI();
-        }
-      });
     }
 
     document.querySelectorAll('[data-next-bpm-delta]').forEach((btn) => {
@@ -11845,12 +11813,6 @@
       countInNextBtn.addEventListener('click', async () => {
         await initAudioGraph();
         await ensureAudioRunning();
-
-        // Sync latest typed BPM before firing
-        if (nextCueBpmInput) {
-          state.nextCueBpm = Math.max(30, Math.min(280, Math.round(Number(nextCueBpmInput.value) || state.nextCueBpm || 120)));
-          nextCueBpmInput.value = state.nextCueBpm;
-        }
 
         // Toggle off if already armed (also undo the exit-to-live we armed ourselves)
         if (state.armNextTempoCountIn) {
@@ -12056,18 +12018,11 @@
       const pairs = [
         ['dataGainLSlider', 'dataGainLVal', state.dataGainL],
         ['dataGainRSlider', 'dataGainRVal', state.dataGainR],
-        ['setupDataLSlider', 'setupDataLVal', state.dataGainL],
-        ['setupDataRSlider', 'setupDataRVal', state.dataGainR],
         ['gainLSlider', 'gainLVal', state.gainL],
         ['gainRSlider', 'gainRVal', state.gainR],
-        ['setupMetroLSlider', 'setupMetroLVal', state.gainL],
-        ['setupMetroRSlider', 'setupMetroRVal', state.gainR],
         ['percGainLSlider', 'percGainLVal', state.percGainL],
         ['percGainRSlider', 'percGainRVal', state.percGainR],
-        ['setupPercLSlider', 'setupPercLVal', state.percGainL],
-        ['setupPercRSlider', 'setupPercRVal', state.percGainR],
-        ['sfxGainSlider', 'sfxGainVal', state.sfxGain],
-        ['setupSfxSlider', 'setupSfxVal', state.sfxGain]
+        ['sfxGainSlider', 'sfxGainVal', state.sfxGain]
       ];
       pairs.forEach(([sliderId, valId, val]) => {
         const s = document.getElementById(sliderId);
@@ -12077,34 +12032,6 @@
       });
     }
 
-    document.getElementById('setupDataLSlider')?.addEventListener('input', (e) => {
-      state.dataGainL = Number(e.target.value);
-      applyDataGains(); syncAllMixerSlidersUI(); persistConsolePreferences(); autoSaveLoadedSongMeta();
-    });
-    document.getElementById('setupDataRSlider')?.addEventListener('input', (e) => {
-      state.dataGainR = Number(e.target.value);
-      applyDataGains(); syncAllMixerSlidersUI(); persistConsolePreferences(); autoSaveLoadedSongMeta();
-    });
-    document.getElementById('setupMetroLSlider')?.addEventListener('input', (e) => {
-      state.gainL = Number(e.target.value);
-      applyClickGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
-    });
-    document.getElementById('setupMetroRSlider')?.addEventListener('input', (e) => {
-      state.gainR = Number(e.target.value);
-      applyClickGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
-    });
-    document.getElementById('setupPercLSlider')?.addEventListener('input', (e) => {
-      state.percGainL = Number(e.target.value);
-      applyPercGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
-    });
-    document.getElementById('setupPercRSlider')?.addEventListener('input', (e) => {
-      state.percGainR = Number(e.target.value);
-      applyPercGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
-    });
-    document.getElementById('setupSfxSlider')?.addEventListener('input', (e) => {
-      state.sfxGain = Number(e.target.value);
-      applySfxGains(); syncAllMixerSlidersUI(); persistConsolePreferences();
-    });
 
     // StageRhythm-style vertical-fader MIXER (look & function)
     const scGain = { data: Math.max(state.dataGainL || 0, state.dataGainR || 0), metro: Math.max(state.gainL || 0, state.gainR || 0), perc: Math.max(state.percGainL || 0, state.percGainR || 0), sfx: state.sfxGain };
@@ -12201,13 +12128,6 @@
     document.getElementById('scRevOnBtn')?.addEventListener('click', () => { state.revOn = !state.revOn; scApplyRevAll(); scRevLoadUI(); persistConsolePreferences(); });
     scRevLoadUI();
 
-    document.getElementById('saveMasterMixerBtn')?.addEventListener('click', async () => {
-      await persistConsolePreferences();
-      await savePercMixerGainsToDB();
-      const btn = document.getElementById('saveMasterMixerBtn');
-      btn.textContent = 'SAVED ✓';
-      setTimeout(() => { btn.textContent = 'SAVE MIXER'; }, 1400);
-    });
 
     function applyClickChannelSetting(ch, resetFaders = false) {
       const side = ch === 'L' ? 'L' : 'R';
@@ -12218,14 +12138,10 @@
 
       const dL = document.getElementById('dataGainLLabel');
       const dR = document.getElementById('dataGainRLabel');
-      const sdL = document.getElementById('setupDataLLabel');
-      const sdR = document.getElementById('setupDataRLabel');
       const leftDataText = side === 'L' ? 'METRONOME DATA' : 'DATA';
       const rightDataText = side === 'L' ? 'DATA' : 'METRONOME DATA';
       if (dL) dL.textContent = leftDataText;
       if (dR) dR.textContent = rightDataText;
-      if (sdL) sdL.textContent = leftDataText;
-      if (sdR) sdR.textContent = rightDataText;
 
       const mL = document.getElementById('metroGainLLabel');
       const mR = document.getElementById('metroGainRLabel');
@@ -12241,10 +12157,10 @@
       const metroRDef = side === 'R' ? '1' : '0';
       const percLDef = side === 'R' ? '1' : '0';
       const percRDef = side === 'L' ? '1' : '0';
-      ['gainLSlider', 'setupMetroLSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = metroLDef; });
-      ['gainRSlider', 'setupMetroRSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = metroRDef; });
-      ['percGainLSlider', 'setupPercLSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = percLDef; });
-      ['percGainRSlider', 'setupPercRSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = percRDef; });
+      ['gainLSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = metroLDef; });
+      ['gainRSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = metroRDef; });
+      ['percGainLSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = percLDef; });
+      ['percGainRSlider'].forEach((id) => { const e = document.getElementById(id); if (e) e.dataset.defaultValue = percRDef; });
 
       if (resetFaders) {
         state.gainL = side === 'L' ? 1.0 : 0.0;
@@ -12371,7 +12287,6 @@
       transitionStatusEl.textContent = 'PERC LAYERS RESET';
     });
 
-    const percGridModeSelect = document.getElementById('percGridModeSelect');
     const percRateSelect = document.getElementById('percRateSelect');
     const percSwingSlider = document.getElementById('percSwingSlider');
     const percSwingVal = document.getElementById('percSwingVal');
@@ -12619,7 +12534,6 @@
 
       percEnableBtn.classList.toggle('btn-on', state.percEnabled);
       percEnableBtn.textContent = `PERC: ${state.percEnabled ? 'ON' : 'OFF'}`;
-      if (nextCueBpmInput) nextCueBpmInput.value = state.nextCueBpm;
       if (nextCueTsSelect) nextCueTsSelect.value = state.nextCueTs || 'SAME';
       updateNextCueButtonUI();
 
